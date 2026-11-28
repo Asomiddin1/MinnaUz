@@ -4,12 +4,18 @@
   "description": "Production-ready Model Context Protocol (MCP) Server for MinnaUz Japanese Learning Platform",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
     "dev": "tsx watch src/index.ts",
     "stdio": "tsx src/transport/stdio.ts",
+    "login": "tsx src/cli/login.ts login",
+    "logout": "tsx src/cli/login.ts logout",
+    "whoami": "tsx src/cli/login.ts whoami",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"

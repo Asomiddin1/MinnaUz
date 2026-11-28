@@ -3,6 +3,9 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ShopService } from './shop.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { UnifiedJwtAuthGuard } from '../oauth/guards/unified-jwt-auth.guard';
+import { McpScopesGuard } from '../oauth/guards/mcp-scopes.guard';
+import { McpScopes } from '../oauth/decorators/mcp-scopes.decorator';
 
 @ApiTags('Raqamli Doʻkon va Tangalar (Shop & Coins)')
 @Controller('shop')
@@ -16,7 +19,8 @@ export class ShopController {
   }
 
   @Get('inventory')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('read:profile')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Foydalanuvchining sotib olgan buyumlari (Inventar)',
@@ -54,7 +58,8 @@ export class CoinsController {
   constructor(private readonly shopService: ShopService) {}
 
   @Get('balance')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('read:profile')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Foydalanuvchining joriy tanga balansi va streak holati',
@@ -64,7 +69,8 @@ export class CoinsController {
   }
 
   @Get('history')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('read:profile')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Tangalar kirim-chiqim tranzaksiyalari tarixi' })
   async getHistory(@CurrentUser('id') userId: string) {
@@ -72,7 +78,8 @@ export class CoinsController {
   }
 
   @Post('daily-checkin')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Kunlik faollik (Streak) tangalarini yigʻish' })
   async dailyCheckin(@CurrentUser('id') userId: string) {

@@ -1,0 +1,166 @@
+import { z } from 'zod';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { MinnaUzApiClient } from '../../services/api-client.js';
+import { ContextAccessor, registerProtectedTool } from '../../core/tool-registry.js';
+
+const SUPER_ADMIN_ONLY = ['SUPER_ADMIN'];
+
+export function registerAdminTools(
+  server: McpServer,
+  apiClient: MinnaUzApiClient,
+  getContext: ContextAccessor
+) {
+  registerProtectedTool(
+    server,
+    getContext,
+    'admin_get_platform_analytics',
+    'Get platform-wide analytics (users, active Pro subscribers, courses, tests, coins, active OAuth grants). Super Admin only.',
+    { tier: 4, requiredScopes: ['admin:read'], allowedRoles: SUPER_ADMIN_ONLY },
+    {},
+    async (_args, context) =>
+      apiClient.adminGetPlatformAnalytics(context.rawBearerToken!)
+  );
+
+  registerProtectedTool(
+    server,
+    getContext,
+    'admin_list_audit_logs',
+    'Inspect MCP and Admin security audit logs. Super Admin only.',
+    { tier: 4, requiredScopes: ['admin:read'], allowedRoles: SUPER_ADMIN_ONLY },
+    {
+      limit: z.number().int().min(1).max(200).default(50),
+      action: z.string().optional(),
+    },
+    async ({ limit, action }, context) =>
+      apiClient.adminGetAuditLogs(limit, action, context.rawBearerToken!)
+  );
+
+  registerProtectedTool(
+    server,
+    getContext,
+    'admin_list_users',
+    'Search and list platform users. Super Admin only.',
+    { tier: 4, requiredScopes: ['admin:users'], allowedRoles: SUPER_ADMIN_ONLY },
+    {
+      search: z.string().optional(),
+      role: z.enum(['USER', 'TEACHER', 'ADMIN', 'SUPER_ADMIN']).optional(),
+      page: z.number().int().min(1).default(1),
+      limit: z.number().int().min(1).max(100).default(20),
+    },
+    async (query, context) =>
+      apiClient.adminListUsers(query, context.rawBearerToken!)
+  );
+
+  registerProtectedTool(
+    server,
+    getContext,
+    'admin_update_user',
+    'Update user profile, verification status, or role. Super Admin only; requires explicit confirmation (confirm=true).',
+    {
+      tier: 4,
+      requiredScopes: ['admin:users'],
+      allowedRoles: SUPER_ADMIN_ONLY,
+      requiresConfirmation: true,
+    },
+    {
+      userId: z.string(),
+      fullName: z.string().optional(),
+      role: z.enum(['USER', 'TEACHER', 'ADMIN', 'SUPER_ADMIN']).optional(),
+      isVerified: z.boolean().optional(),
+      confirm: z.boolean().optional(),
+      confirmationToken: z.string().optional(),
+    },
+    async ({ userId, fullName, role, isVerified }, context) =>
+      apiClient.adminUpdateUser(
+        userId,
+        { fullName, role, isVerified },
+        context.rawBearerToken!
+      )
+  );
+
+  registerProtectedTool(
+    server,
+    getContext,
+    'admin_list_vouchers',
+    'List all promo/discount vouchers. Super Admin only.',
+    { tier: 4, requiredScopes: ['admin:finance'], allowedRoles: SUPER_ADMIN_ONLY },
+    {},
+    async (_args, context) => apiClient.adminListVouchers(context.rawBearerToken!)
+  );
+
+  registerProtectedTool(
+    server,
+    getContext,
+    'admin_create_voucher',
+    'Create a new platform voucher/promo code. Super Admin only; requires explicit confirmation (confirm=true).',
+    {
+      tier: 4,
+      requiredScopes: ['admin:finance'],
+      allowedRoles: SUPER_ADMIN_ONLY,
+      requiresConfirmation: true,
+    },
+    {
+      code: z.string().min(3).max(40),
+      discountPercent: z.number().int().min(1).max(100).optional(),
+      bonusCoins: z.number().int().min(1).optional(),
+      maxUses: z.number().int().min(1).default(1),
+      expiresAt: z.string().optional(),
+      confirm: z.boolean().optional(),
+      confirmationToken: z.string().optional(),
+    },
+    async ({ code, discountPercent, bonusCoins, maxUses, expiresAt }, context) =>
+      apiClient.adminCreateVoucher(
+        { code, discountPercent, bonusCoins, maxUses, expiresAt },
+        context.rawBearerToken!
+      )
+  );
+
+  registerProtectedTool(
+    server,
+    getContext,
+    'admin_adjust_user_coins',
+    'Adjust a user coin balance with a mandatory audit reason. Super Admin only; requires explicit confirmation (confirm=true).',
+    {
+      tier: 4,
+      requiredScopes: ['admin:finance'],
+      allowedRoles: SUPER_ADMIN_ONLY,
+      requiresConfirmation: true,
+    },
+    {
+      userId: z.string(),
+      delta: z.number().int(),
+      reason: z.string().min(3),
+      confirm: z.boolean().optional(),
+      confirmationToken: z.string().optional(),
+    },
+    async ({ userId, delta, reason }, context) =>
+      apiClient.adminAdjustUserCoins({ userId, delta, reason }, context.rawBearerToken!)
+  );
+
+  registerProtectedTool(
+    server,
+    getContext,
+    'admin_grant_subscription',
+    'Manually grant a Pro subscription to a user. Super Admin only; requires explicit confirmation (confirm=true).',
+    {
+      tier: 4,
+      requiredScopes: ['admin:finance'],
+      allowedRoles: SUPER_ADMIN_ONLY,
+      requiresConfirmation: true,
+    },
+    {
+      userId: z.string(),
+      planId: z.string().optional(),
+      tier: z.enum(['MONTHLY', 'QUARTERLY', 'ANNUAL', 'LIFETIME']).optional(),
+      durationDays: z.number().int().min(1).optional(),
+      notes: z.string().optional(),
+      confirm: z.boolean().optional(),
+      confirmationToken: z.string().optional(),
+    },
+    async ({ userId, planId, tier, durationDays, notes }, context) =>
+      apiClient.adminGrantSubscription(
+        { userId, planId, tier, durationDays, notes },
+        context.rawBearerToken!
+      )
+  );
+}

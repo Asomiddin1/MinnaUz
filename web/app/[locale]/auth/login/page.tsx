@@ -61,12 +61,27 @@ function LoginForm() {
     setMounted(true)
   }, [])
 
+  const getSafeRedirect = (): string | null => {
+    if (typeof window === 'undefined') return null
+    const params = new URLSearchParams(window.location.search)
+    const raw = params.get('redirect')
+    if (raw && raw.startsWith('/') && !raw.startsWith('//')) {
+      return raw
+    }
+    return null
+  }
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      const safeRedirect = getSafeRedirect();
       if (params.get('revoked') === 'true') {
         setError('Sessiyangiz admin tomonidan yoki boshqa qurilmadan bekor qilingan. Iltimos, qaytadan kiring.');
       } else if (isAuthenticated) {
+        if (safeRedirect) {
+          router.replace(safeRedirect);
+          return;
+        }
         router.replace(
           user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN'
             ? `/${lang}/admin`
@@ -85,7 +100,8 @@ function LoginForm() {
   useEffect(() => {
     if (step === 'code') boxes.current[0]?.focus()
     if (step === 'done') {
-      const id = window.setTimeout(() => router.push(`/${lang}/dashboard`), 1200)
+      const target = getSafeRedirect() || `/${lang}/dashboard`
+      const id = window.setTimeout(() => router.push(target), 1200)
       return () => window.clearTimeout(id)
     }
   }, [step, router, lang])
@@ -168,6 +184,12 @@ function LoginForm() {
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID
 
     if (clientId && typeof window !== 'undefined') {
+      const safeRedirect = getSafeRedirect()
+      if (safeRedirect) {
+        sessionStorage.setItem('minna_post_login_redirect', safeRedirect)
+      } else {
+        sessionStorage.removeItem('minna_post_login_redirect')
+      }
       const redirectUri = `${window.location.origin}/auth/google/callback`
       const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${encodeURIComponent(
         redirectUri,

@@ -1,7 +1,9 @@
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-dotenv.config();
+if (!process.env.VITEST) {
+  dotenv.config();
+}
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -13,6 +15,7 @@ const envSchema = z.object({
   API_TIMEOUT_MS: z.coerce.number().default(10000),
   DEV_BEARER_TOKEN: z.string().optional().default(''),
   CORS_ORIGINS: z.string().default('*'),
+  MCP_CREDENTIALS_PATH: z.string().optional().default(''),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;
@@ -27,4 +30,3 @@ function loadEnv(): EnvConfig {
 }
 
 export const env = loadEnv();
-

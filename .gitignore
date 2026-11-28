@@ -24,3 +24,4 @@ api/storage/
 *.log
 # Yuklangan media fayllar
 api/uploads/
+api/.oauth-dev-keys.json

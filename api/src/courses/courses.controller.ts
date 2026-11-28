@@ -6,7 +6,6 @@ import {
   Body,
   Param,
   UseGuards,
-  Req,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -14,7 +13,6 @@ import {
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-import { JwtService } from '@nestjs/jwt';
 import { CoursesService } from './courses.service';
 import {
   UpdateProgressDto,
@@ -25,45 +23,30 @@ import {
   ToggleKanjiFlashcardDto,
   BatchKanjiFlashcardDto,
 } from './dto/course.dto';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import type { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { UnifiedJwtAuthGuard } from '../oauth/guards/unified-jwt-auth.guard';
+import { OptionalUnifiedJwtAuthGuard } from '../oauth/guards/optional-unified-jwt-auth.guard';
+import { McpScopesGuard } from '../oauth/guards/mcp-scopes.guard';
+import { McpScopes } from '../oauth/decorators/mcp-scopes.decorator';
 
 @ApiTags('Kurslar va Darslar (Courses & Lessons)')
 @Controller('courses')
 export class CoursesController {
-  constructor(
-    private readonly coursesService: CoursesService,
-    private readonly jwtService: JwtService,
-  ) {}
-
-  private extractUserId(req: any): string | undefined {
-    try {
-      if (req.user?.id) return req.user.id;
-      const authHeader = req.headers?.authorization;
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        const token = authHeader.substring(7);
-        const payload = this.jwtService.verify<JwtPayload>(token);
-        return payload?.sub;
-      }
-    } catch {
-      // ignore invalid/expired tokens — treated as anonymous
-    }
-    return undefined;
-  }
+  constructor(private readonly coursesService: CoursesService) {}
 
   @Get('user/stats')
+  @UseGuards(OptionalUnifiedJwtAuthGuard)
   @ApiOperation({
     summary:
       'Foydalanuvchining oʻrganish statistikasi (streak, oʻrganilgan soʻzlar, darslar)',
   })
-  async getUserStats(@Req() req: any) {
-    const userId = this.extractUserId(req);
+  async getUserStats(@CurrentUser('id') userId?: string) {
     return this.coursesService.getUserStats(userId);
   }
 
   @Post('user/study-time')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Foydalanuvchi platformada oʻtkazgan oʻrganish vaqtini saqlash',
@@ -76,7 +59,8 @@ export class CoursesController {
   }
 
   @Get('user/study-plan')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('read:profile')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Foydalanuvchining shaxsiy oʻrganish rejasini olish',
@@ -86,7 +70,8 @@ export class CoursesController {
   }
 
   @Post('user/study-plan')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
   @ApiBearerAuth()
   @ApiOperation({
     summary:
@@ -101,16 +86,26 @@ export class CoursesController {
 
   // === VOCABULARY & FLASHCARDS ===
   @Get('vocab/all')
+  @UseGuards(OptionalUnifiedJwtAuthGuard)
   @ApiOperation({
     summary: 'Foydalanuvchiga ochiq boʻlgan barcha kurslar lugʻatlarini olish',
   })
-  async getAllVocab(@Req() req: any) {
-    const userId = this.extractUserId(req);
+  async getAllVocab(@CurrentUser('id') userId?: string) {
     return this.coursesService.getAllUserVocab(userId);
   }
 
+  @Get('grammar/all')
+  @UseGuards(OptionalUnifiedJwtAuthGuard)
+  @ApiOperation({
+    summary: 'Foydalanuvchiga ochiq boʻlgan barcha kurslar grammatikasini olish',
+  })
+  async getAllGrammar(@CurrentUser('id') userId?: string) {
+    return this.coursesService.getAllUserGrammar(userId);
+  }
+
   @Get('vocab/stats')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('read:progress')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Lugʻat va flashcard statistikasi (yodlangan / yodlanayotgan)',
@@ -120,7 +115,8 @@ export class CoursesController {
   }
 
   @Post('vocab/flashcards')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Soʻzni flashcardga qoʻshish yoki holatini almashtirish',
@@ -137,7 +133,8 @@ export class CoursesController {
   }
 
   @Post('vocab/flashcards/batch')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Bir nechta soʻzlarni birvarakay flashcardga qoʻshish',
@@ -154,7 +151,8 @@ export class CoursesController {
   }
 
   @Delete('vocab/flashcards/:kotobaId')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Soʻzni flashcard toʻplamidan olib tashlash' })
   async removeFlashcard(
@@ -165,7 +163,8 @@ export class CoursesController {
   }
 
   @Post('vocab/flashcards/batch-remove')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Bir nechta soʻzlarni birvarakay flashcard toʻplamidan chiqarish',
@@ -179,16 +178,17 @@ export class CoursesController {
 
   // === KANJI & FLASHCARDS ===
   @Get('kanji/all')
+  @UseGuards(OptionalUnifiedJwtAuthGuard)
   @ApiOperation({
     summary: 'Foydalanuvchiga ochiq boʻlgan barcha kurslar Kanjilarini olish',
   })
-  async getAllKanji(@Req() req: any) {
-    const userId = this.extractUserId(req);
+  async getAllKanji(@CurrentUser('id') userId?: string) {
     return this.coursesService.getAllUserKanji(userId);
   }
 
   @Get('kanji/stats')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('read:progress')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Kanji va flashcard statistikasi (yodlangan / yodlanayotgan)',
@@ -198,7 +198,8 @@ export class CoursesController {
   }
 
   @Post('kanji/flashcards')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Kanjini flashcardga qoʻshish yoki holatini almashtirish',
@@ -215,7 +216,8 @@ export class CoursesController {
   }
 
   @Post('kanji/flashcards/batch')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Bir nechta Kanjilarni birvarakay flashcardga qoʻshish',
@@ -232,7 +234,8 @@ export class CoursesController {
   }
 
   @Delete('kanji/flashcards/:kanjiId')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Kanjini flashcard toʻplamidan olib tashlash' })
   async removeKanjiFlashcard(
@@ -243,7 +246,8 @@ export class CoursesController {
   }
 
   @Post('kanji/flashcards/batch-remove')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Bir nechta Kanjilarni birvarakay flashcard toʻplamidan chiqarish',
@@ -256,35 +260,42 @@ export class CoursesController {
   }
 
   @Get()
+  @UseGuards(OptionalUnifiedJwtAuthGuard)
   @ApiOperation({
     summary: 'Barcha kurslar roʻyxatini olish (oʻzlashtirish progressi bilan)',
   })
-  async getCourses(@Req() req: any) {
-    const userId = this.extractUserId(req);
+  async getCourses(@CurrentUser('id') userId?: string) {
     return this.coursesService.getCourses(userId);
   }
 
   @Get(':idOrSlug')
+  @UseGuards(OptionalUnifiedJwtAuthGuard)
   @ApiOperation({
     summary: 'Bitta kurs tafsilotlari, modullar va darslar xaritasi (Roadmap)',
   })
-  async getCourseDetails(@Param('idOrSlug') idOrSlug: string, @Req() req: any) {
-    const userId = this.extractUserId(req);
+  async getCourseDetails(
+    @Param('idOrSlug') idOrSlug: string,
+    @CurrentUser('id') userId?: string,
+  ) {
     return this.coursesService.getCourseDetails(idOrSlug, userId);
   }
 
   @Get(':courseId/lessons/:lessonId')
+  @UseGuards(OptionalUnifiedJwtAuthGuard)
   @ApiOperation({
     summary:
       'Dars tafsilotlari va 5 ta boʻlim kontenti (Kotoba, Bunpou, Kanji, Renshuu, Kaiwa)',
   })
-  async getLesson(@Param('lessonId') lessonId: string, @Req() req: any) {
-    const userId = this.extractUserId(req);
+  async getLesson(
+    @Param('lessonId') lessonId: string,
+    @CurrentUser('id') userId?: string,
+  ) {
     return this.coursesService.getLesson(lessonId, userId);
   }
 
   @Post(':courseId/lessons/:lessonId/progress')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Dars boʻlimi yoki test natijasi progressini saqlash',

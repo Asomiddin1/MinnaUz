@@ -41,6 +41,12 @@ export default function GoogleCallbackPage() {
         }
 
         await loginWithGoogle(token);
+        const postRedirect = sessionStorage.getItem('minna_post_login_redirect');
+        sessionStorage.removeItem('minna_post_login_redirect');
+        if (postRedirect && postRedirect.startsWith('/') && !postRedirect.startsWith('//')) {
+          router.replace(postRedirect);
+          return;
+        }
         router.replace(`/${currentLang}/dashboard`);
       } catch (err: any) {
         console.error('Google auth callback error:', err);

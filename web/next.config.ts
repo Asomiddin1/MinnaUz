@@ -45,6 +45,11 @@ const nextConfig: NextConfig = {
         destination: '/uz/auth/:path*',
         permanent: false,
       },
+      {
+        source: '/oauth/:path*',
+        destination: '/uz/oauth/:path*',
+        permanent: false,
+      },
     ];
   },
 };

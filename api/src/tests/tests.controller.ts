@@ -12,9 +12,11 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { TestsService } from './tests.service';
 import { SubmitTestDto } from './dto/submit-test.dto';
 import { QueryTestsDto } from './dto/query-tests.dto';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { UnifiedJwtAuthGuard } from '../oauth/guards/unified-jwt-auth.guard';
+import { OptionalUnifiedJwtAuthGuard } from '../oauth/guards/optional-unified-jwt-auth.guard';
+import { McpScopesGuard } from '../oauth/guards/mcp-scopes.guard';
+import { McpScopes } from '../oauth/decorators/mcp-scopes.decorator';
 
 @ApiTags('JLPT Testlar (JLPT Tests & Mock Exams)')
 @Controller('tests')
@@ -22,7 +24,7 @@ export class TestsController {
   constructor(private readonly testsService: TestsService) {}
 
   @Get()
-  @UseGuards(OptionalJwtAuthGuard)
+  @UseGuards(OptionalUnifiedJwtAuthGuard)
   @ApiOperation({ summary: 'Barcha JLPT testlar roʻyxati (filtrlash bilan)' })
   async getTests(
     @Query() query: QueryTestsDto,
@@ -32,7 +34,8 @@ export class TestsController {
   }
 
   @Get('stats')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('read:tests')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Foydalanuvchining JLPT test topshirish statistikasi',
@@ -42,7 +45,8 @@ export class TestsController {
   }
 
   @Get('history')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('read:tests')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Foydalanuvchining topshirgan JLPT testlari tarixi',
@@ -55,7 +59,7 @@ export class TestsController {
   }
 
   @Get(':slug')
-  @UseGuards(OptionalJwtAuthGuard)
+  @UseGuards(OptionalUnifiedJwtAuthGuard)
   @ApiOperation({
     summary: 'Bitta test maʼlumotlari va savollari (slug yoki ID boʻyicha)',
   })
@@ -67,7 +71,8 @@ export class TestsController {
   }
 
   @Post(':id/submit')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:tests')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Test javoblarini topshirish va baholash' })
   async submitTest(
@@ -79,7 +84,8 @@ export class TestsController {
   }
 
   @Get('results/:resultId')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('read:tests')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Oldin topshirilgan test natijasi tafsilotlari' })
   async getResult(

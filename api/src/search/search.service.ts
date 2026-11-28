@@ -43,6 +43,14 @@ export interface GlobalSearchResult {
       strokeCount?: number | null;
       courseLevel: string;
     }[];
+    grammar: {
+      id: string;
+      title: string;
+      structure?: string | null;
+      explanationUz: string;
+      courseLevel: string;
+      lessonOrder: number;
+    }[];
     tests: {
       id: string;
       title: string;
@@ -78,6 +86,7 @@ export class SearchService {
           lessons: [],
           vocab: [],
           kanji: [],
+          grammar: [],
           tests: [],
           pages: this.getDefaultPages(),
         },
@@ -91,7 +100,7 @@ export class SearchService {
 
     try {
       // Run parallel searches
-      const [courses, lessons, vocab, kanji, tests] = await Promise.all([
+      const [courses, lessons, vocab, kanji, grammar, tests] = await Promise.all([
         // 1. Published Courses
         this.prisma.course.findMany({
           where: {
@@ -196,7 +205,36 @@ export class SearchService {
           take: 8,
         }),
 
-        // 5. JLPT Tests
+        // 5. Grammar (Bunpou)
+        this.prisma.bunpouItem.findMany({
+          where: {
+            lesson: {
+              isPublished: true,
+              module: { course: { isPublished: true } },
+            },
+            OR: [
+              { title: { contains: q, mode: 'insensitive' } },
+              { structure: { contains: q, mode: 'insensitive' } },
+              { explanationUz: { contains: q, mode: 'insensitive' } },
+            ],
+          },
+          include: {
+            lesson: {
+              include: {
+                module: {
+                  include: {
+                    course: {
+                      select: { level: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          take: 8,
+        }),
+
+        // 6. JLPT Tests
         this.prisma.jlptTest.findMany({
           where: {
             isPublished: true,
@@ -255,6 +293,16 @@ export class SearchService {
         courseLevel: k.lesson.module.course.level,
       }));
 
+      // Format Grammar
+      const formattedGrammar = grammar.map((g) => ({
+        id: g.id,
+        title: g.title,
+        structure: g.structure,
+        explanationUz: g.explanationUz,
+        courseLevel: g.lesson.module.course.level,
+        lessonOrder: g.lesson.order,
+      }));
+
       // Check matching quick pages
       const matchedPages = this.filterPages(lowerQ);
 
@@ -263,6 +311,7 @@ export class SearchService {
         formattedLessons.length +
         formattedVocab.length +
         formattedKanji.length +
+        formattedGrammar.length +
         tests.length +
         matchedPages.length;
 
@@ -274,6 +323,7 @@ export class SearchService {
           lessons: formattedLessons,
           vocab: formattedVocab,
           kanji: formattedKanji,
+          grammar: formattedGrammar,
           tests: tests,
           pages: matchedPages,
         },
@@ -288,6 +338,7 @@ export class SearchService {
           lessons: [],
           vocab: [],
           kanji: [],
+          grammar: [],
           tests: [],
           pages: this.filterPages(lowerQ),
         },

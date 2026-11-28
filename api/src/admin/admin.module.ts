@@ -5,12 +5,14 @@ import { AdminCoursesService } from './admin-courses.service';
 import { AdminCoursesController } from './admin-courses.controller';
 import { AdminTeachersService } from './admin-teachers.service';
 import { AdminTeachersController } from './admin-teachers.controller';
+import { AdminMcpController } from './admin-mcp.controller';
 
 @Module({
   controllers: [
     AdminController,
     AdminCoursesController,
     AdminTeachersController,
+    AdminMcpController,
   ],
   providers: [AdminService, AdminCoursesService, AdminTeachersService],
   exports: [AdminService, AdminCoursesService, AdminTeachersService],
