@@ -18,16 +18,20 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Role } from '../auth/roles.enum';
+import { UnifiedJwtAuthGuard } from '../oauth/guards/unified-jwt-auth.guard';
+import { McpScopesGuard } from '../oauth/guards/mcp-scopes.guard';
+import { McpScopes } from '../oauth/decorators/mcp-scopes.decorator';
 
 @ApiTags('Teacher Portal - Boshqaruv & Talabalar')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
 @Roles(Role.TEACHER, Role.ADMIN, Role.SUPER_ADMIN)
 @Controller('teacher')
 export class TeacherController {
   constructor(private readonly teacherService: TeacherService) {}
 
   @Get('stats')
+  @McpScopes('teacher:read')
   @ApiOperation({
     summary: 'Oʻqituvchining asosiy statistikasi va oxirgi faolliklar',
   })
@@ -35,7 +39,34 @@ export class TeacherController {
     return this.teacherService.getTeacherStats(user.id);
   }
 
+  @Get('analytics')
+  @McpScopes('teacher:read')
+  @ApiOperation({
+    summary: 'Oʻqituvchining kurslar kesimidagi talabalar tahlili',
+  })
+  async getAnalytics(@CurrentUser() user: any) {
+    return this.teacherService.getTeacherAnalytics(user.id);
+  }
+
+  @Get('groups')
+  @McpScopes('teacher:read')
+  @ApiOperation({ summary: 'Oʻqituvchining guruhlari roʻyxati' })
+  async getGroups(@CurrentUser() user: any) {
+    return this.teacherService.getTeacherGroups(user.id);
+  }
+
+  @Post('groups')
+  @McpScopes('teacher:write')
+  @ApiOperation({ summary: 'Yangi oʻquvchi guruhi yaratish' })
+  async createGroup(
+    @Body() body: { name: string; description?: string; courseId?: string },
+    @CurrentUser() user: any,
+  ) {
+    return this.teacherService.createTeacherGroup(user.id, body);
+  }
+
   @Get('students')
+  @McpScopes('teacher:read')
   @ApiOperation({
     summary: 'Oʻqituvchining barcha talabalari roʻyxati va oʻzlashtirish foizi',
   })
@@ -48,6 +79,7 @@ export class TeacherController {
   }
 
   @Get('students/:studentId')
+  @McpScopes('teacher:read')
   @ApiOperation({ summary: 'Bitta talabaning toʻliq oʻqish tarixi va tahlili' })
   async getStudentDetail(
     @Param('studentId') studentId: string,
@@ -57,6 +89,7 @@ export class TeacherController {
   }
 
   @Post('students/feedback')
+  @McpScopes('teacher:write')
   @ApiOperation({
     summary: 'Talabaga shaxsiy fikr-mulohaza (Feedback) va baho yuborish',
   })
@@ -68,6 +101,7 @@ export class TeacherController {
   }
 
   @Get('feedbacks')
+  @McpScopes('teacher:read')
   @ApiOperation({
     summary: 'Oʻqituvchi tomonidan yuborilgan barcha feedbacklar tarixi',
   })
@@ -79,6 +113,7 @@ export class TeacherController {
   }
 
   @Post('announcements')
+  @McpScopes('teacher:write')
   @ApiOperation({ summary: 'Kurs talabalariga eʼlon/xabarnoma yuborish' })
   async sendAnnouncement(
     @Body() dto: CreateTeacherAnnouncementDto,

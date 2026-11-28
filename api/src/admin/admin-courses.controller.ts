@@ -21,11 +21,15 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Role } from '../auth/roles.enum';
+import { UnifiedJwtAuthGuard } from '../oauth/guards/unified-jwt-auth.guard';
+import { McpScopesGuard } from '../oauth/guards/mcp-scopes.guard';
+import { McpScopes } from '../oauth/decorators/mcp-scopes.decorator';
 
 @ApiTags('Admin Panel - Kurslar va Darslar Boshqaruvi')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.TEACHER)
+@UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
+@Roles(Role.ADMIN, Role.SUPER_ADMIN)
+@McpScopes('admin:courses')
 @Controller('admin/courses')
 export class AdminCoursesController {
   constructor(private readonly adminCoursesService: AdminCoursesService) {}
@@ -42,12 +46,14 @@ export class AdminCoursesController {
 
   // === COURSES ===
   @Get()
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Barcha kurslar roʻyxatini olish (Admin/Teacher)' })
   async getAllCourses(@CurrentUser() user: any) {
     return this.adminCoursesService.getAllCourses(user);
   }
 
   @Get(':id')
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Bitta kurs tafsilotlari va modullari' })
   async getCourseById(@Param('id') id: string, @CurrentUser() user: any) {
     return this.adminCoursesService.getCourseById(id, user);

@@ -236,6 +236,16 @@ export class MinnaUzApiClient {
     }
   }
 
+  async getAllGrammar(token?: string): Promise<{ grammar: any[]; totalCount: number; lockedGrammarCount?: number }> {
+    try {
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const response = await this.client.get(resolveApiPath('/courses/grammar/all'), { headers });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'fetching grammar list');
+    }
+  }
+
   async getKanjiStats(token: string): Promise<{ total: number; mastered: number; learning: number; notStarted: number }> {
     try {
       const response = await this.client.get(resolveApiPath('/courses/kanji/stats'), {
@@ -259,6 +269,7 @@ export class MinnaUzApiClient {
         lessons: data.lessons || [],
         vocab: data.vocab || [],
         kanji: data.kanji || [],
+        grammar: data.grammar || [],
         tests: data.tests || [],
       };
     } catch (error) {
@@ -320,6 +331,406 @@ export class MinnaUzApiClient {
       return response.data;
     } catch (error) {
       this.handleError(error, 'fetching test history');
+    }
+  }
+
+  async getTestStats(token: string) {
+    try {
+      const response = await this.client.get(resolveApiPath('/tests/stats'), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'fetching test statistics');
+    }
+  }
+
+  async submitTestAnswers(
+    testId: string,
+    dto: { answers: Array<{ questionId: string; selectedAnswer: string }>; timeSpentSeconds?: number },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(resolveApiPath(`/tests/${testId}/submit`), dto, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `submitting answers for test ${testId}`);
+    }
+  }
+
+  // === USER COINS, INVENTORY & TIER 2 WRITES ===
+  async getCoinsAndInventory(token: string) {
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const [balance, history, inventory] = await Promise.all([
+        this.client.get(resolveApiPath('/coins/balance'), { headers }),
+        this.client.get(resolveApiPath('/coins/history'), { headers }),
+        this.client.get(resolveApiPath('/shop/inventory'), { headers }),
+      ]);
+      return {
+        balance: balance.data,
+        recentTransactions: Array.isArray(history.data) ? history.data.slice(0, 20) : history.data,
+        inventory: inventory.data,
+      };
+    } catch (error) {
+      this.handleError(error, 'fetching coins and inventory');
+    }
+  }
+
+  async updateLessonProgress(
+    courseId: string,
+    lessonId: string,
+    dto: { completedSections?: string[]; quizScore?: number; isCompleted?: boolean },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath(`/courses/${courseId}/lessons/${lessonId}/progress`),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `updating lesson progress for ${lessonId}`);
+    }
+  }
+
+  async logStudyTime(minutes: number, token: string) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath('/courses/user/study-time'),
+        { minutes },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'logging study time');
+    }
+  }
+
+  async saveStudyPlan(
+    dto: {
+      targetLevel?: string;
+      weeklyGoalHours?: number;
+      dailyMinutes?: number;
+      targetMonths?: number;
+    },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(resolveApiPath('/courses/user/study-plan'), dto, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'saving study plan');
+    }
+  }
+
+  async manageVocabFlashcard(
+    action: 'set' | 'remove',
+    kotobaId: string,
+    status: 'LEARNING' | 'MASTERED' | undefined,
+    token: string
+  ) {
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      if (action === 'remove') {
+        const response = await this.client.delete(
+          resolveApiPath(`/courses/vocab/flashcards/${kotobaId}`),
+          { headers }
+        );
+        return response.data;
+      }
+      const response = await this.client.post(
+        resolveApiPath('/courses/vocab/flashcards'),
+        { kotobaId, status },
+        { headers }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `managing vocab flashcard ${kotobaId}`);
+    }
+  }
+
+  async manageKanjiFlashcard(
+    action: 'set' | 'remove',
+    kanjiId: string,
+    status: 'LEARNING' | 'MASTERED' | undefined,
+    token: string
+  ) {
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      if (action === 'remove') {
+        const response = await this.client.delete(
+          resolveApiPath(`/courses/kanji/flashcards/${kanjiId}`),
+          { headers }
+        );
+        return response.data;
+      }
+      const response = await this.client.post(
+        resolveApiPath('/courses/kanji/flashcards'),
+        { kanjiId, status },
+        { headers }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `managing kanji flashcard ${kanjiId}`);
+    }
+  }
+
+  async claimDailyCheckin(token: string) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath('/coins/daily-checkin'),
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'claiming daily check-in');
+    }
+  }
+
+  // === TIER 3: TEACHER PORTAL ===
+  async getTeacherStats(token: string) {
+    try {
+      const response = await this.client.get(resolveApiPath('/teacher/stats'), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'fetching teacher stats');
+    }
+  }
+
+  async getTeacherStudents(courseId: string | undefined, search: string | undefined, token: string) {
+    try {
+      const params: Record<string, string> = {};
+      if (courseId) params.courseId = courseId;
+      if (search) params.search = search;
+      const response = await this.client.get(resolveApiPath('/teacher/students'), {
+        headers: { Authorization: `Bearer ${token}` },
+        params,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'fetching teacher students');
+    }
+  }
+
+  async getTeacherStudentDetail(studentId: string, token: string) {
+    try {
+      const response = await this.client.get(
+        resolveApiPath(`/teacher/students/${studentId}`),
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `fetching student detail for ${studentId}`);
+    }
+  }
+
+  async getTeacherAnalytics(token: string) {
+    try {
+      const response = await this.client.get(resolveApiPath('/teacher/analytics'), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'fetching teacher analytics');
+    }
+  }
+
+  async getTeacherGroups(token: string) {
+    try {
+      const response = await this.client.get(resolveApiPath('/teacher/groups'), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'fetching teacher groups');
+    }
+  }
+
+  async createTeacherGroup(
+    dto: { name: string; description?: string; courseId?: string },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(resolveApiPath('/teacher/groups'), dto, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'creating teacher group');
+    }
+  }
+
+  async getTeacherCourses(token: string) {
+    try {
+      const response = await this.client.get(resolveApiPath('/teacher/courses'), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'fetching teacher courses');
+    }
+  }
+
+  async sendTeacherFeedback(
+    dto: {
+      studentId: string;
+      courseId?: string;
+      lessonId?: string;
+      title?: string;
+      comment: string;
+      rating?: number;
+    },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath('/teacher/students/feedback'),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'sending student feedback');
+    }
+  }
+
+  async sendTeacherAnnouncement(
+    dto: { courseId: string; title: string; message: string },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath('/teacher/announcements'),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'sending course announcement');
+    }
+  }
+
+  // === TIER 4: SUPER ADMIN ===
+  async adminGetPlatformAnalytics(token: string) {
+    try {
+      const response = await this.client.get(resolveApiPath('/admin/mcp/analytics'), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'fetching platform analytics');
+    }
+  }
+
+  async adminGetAuditLogs(limit: number, action: string | undefined, token: string) {
+    try {
+      const params: Record<string, string | number> = { limit };
+      if (action) params.action = action;
+      const response = await this.client.get(resolveApiPath('/admin/mcp/audit-logs'), {
+        headers: { Authorization: `Bearer ${token}` },
+        params,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'fetching audit logs');
+    }
+  }
+
+  async adminListUsers(
+    query: { search?: string; role?: string; page?: number; limit?: number },
+    token: string
+  ) {
+    try {
+      const response = await this.client.get(resolveApiPath('/admin/users'), {
+        headers: { Authorization: `Bearer ${token}` },
+        params: query,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'listing users');
+    }
+  }
+
+  async adminUpdateUser(
+    id: string,
+    dto: { fullName?: string; role?: string; isVerified?: boolean },
+    token: string
+  ) {
+    try {
+      const response = await this.client.patch(resolveApiPath(`/admin/users/${id}`), dto, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `updating user ${id}`);
+    }
+  }
+
+  async adminListVouchers(token: string) {
+    try {
+      const response = await this.client.get(resolveApiPath('/admin/mcp/vouchers'), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'listing vouchers');
+    }
+  }
+
+  async adminCreateVoucher(
+    dto: {
+      code: string;
+      discountPercent?: number;
+      bonusCoins?: number;
+      maxUses?: number;
+      expiresAt?: string;
+    },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(resolveApiPath('/admin/mcp/vouchers'), dto, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'creating voucher');
+    }
+  }
+
+  async adminAdjustUserCoins(
+    dto: { userId: string; delta: number; reason: string },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(resolveApiPath('/admin/mcp/coins/adjust'), dto, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `adjusting coins for user ${dto.userId}`);
+    }
+  }
+
+  async adminGrantSubscription(
+    dto: { userId: string; planId?: string; tier?: string; durationDays?: number; notes?: string },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(resolveApiPath('/admin/subscriptions/grant'), dto, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `granting subscription to ${dto.userId}`);
     }
   }
 }

@@ -26,11 +26,15 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Role } from '../auth/roles.enum';
+import { UnifiedJwtAuthGuard } from '../oauth/guards/unified-jwt-auth.guard';
+import { McpScopesGuard } from '../oauth/guards/mcp-scopes.guard';
+import { McpScopes } from '../oauth/decorators/mcp-scopes.decorator';
 
 @ApiTags('Admin Panel - Foydalanuvchilar (Users CRUD)')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
 @Roles(Role.ADMIN, Role.SUPER_ADMIN)
+@McpScopes('admin:users')
 @Controller('admin/users')
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}

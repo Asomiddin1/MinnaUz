@@ -191,6 +191,7 @@ export interface GlobalSearchResultItem {
   lessons: Array<{ id: string; title: string; japaneseTitle?: string | null; courseTitle: string; courseLevel: string }>;
   vocab: Array<{ id: string; word: string; furigana?: string | null; meaningUz: string; courseLevel: string }>;
   kanji: Array<{ id: string; character: string; onyomi?: string | null; meaningUz: string; courseLevel: string }>;
+  grammar?: Array<{ id: string; title: string; structure?: string | null; explanationUz: string; courseLevel: string }>;
   tests: Array<{ id: string; title: string; slug: string; level: string; category: string }>;
 }
 

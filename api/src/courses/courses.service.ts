@@ -1019,6 +1019,70 @@ export class CoursesService {
     };
   }
 
+  async getAllUserGrammar(userId?: string) {
+    const isPro = await this.checkUserIsPro(userId);
+
+    const lessons = await this.prisma.lesson.findMany({
+      where: {
+        isPublished: true,
+        module: { course: { isPublished: true } },
+        ...(isPro ? {} : { isFree: true }),
+      },
+      include: {
+        module: {
+          include: {
+            course: {
+              select: { id: true, title: true, slug: true, level: true },
+            },
+          },
+        },
+        bunpouItems: {
+          orderBy: { order: 'asc' },
+        },
+      },
+      orderBy: [{ module: { order: 'asc' } }, { order: 'asc' }],
+    });
+
+    let lockedGrammarCount = 0;
+    if (!isPro) {
+      lockedGrammarCount = await this.prisma.bunpouItem.count({
+        where: {
+          lesson: {
+            isPublished: true,
+            isFree: false,
+            module: { course: { isPublished: true } },
+          },
+        },
+      });
+    }
+
+    const grammar = lessons.flatMap((l) =>
+      l.bunpouItems.map((b) => ({
+        id: b.id,
+        title: b.title,
+        structure: b.structure,
+        explanationUz: b.explanationUz,
+        explanationRu: b.explanationRu,
+        examples: b.examples,
+        order: b.order,
+        lessonId: l.id,
+        lessonTitle: l.title,
+        lessonJapaneseTitle: l.japaneseTitle,
+        lessonOrder: l.order,
+        courseId: l.module.course.id,
+        courseTitle: l.module.course.title,
+        courseLevel: l.module.course.level,
+      })),
+    );
+
+    return {
+      grammar,
+      totalCount: grammar.length,
+      lockedGrammarCount,
+      isPro,
+    };
+  }
+
   async setFlashcardStatus(
     userId: string,
     kotobaId: string,

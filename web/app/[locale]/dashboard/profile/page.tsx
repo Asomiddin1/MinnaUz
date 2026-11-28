@@ -30,6 +30,7 @@ import { StudyPlanModal } from '@/components/dashboard/study-plan-modal';
 import { AvatarModal } from '@/components/dashboard/avatar-modal';
 import { EditProfileModal } from '@/components/dashboard/profile/edit-profile-modal';
 import { ProfileFramesCard } from '@/components/dashboard/profile/profile-frames-card';
+import { ConnectedAppsCard } from '@/components/dashboard/profile/connected-apps-card';
 import { UserAvatar } from '@/components/shared/user-avatar';
 
 export default function ProfilePage() {
@@ -453,7 +454,10 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      {/* 4. Account Actions */}
+      {/* 4. Connected AI Apps (MCP OAuth Grants) */}
+      <ConnectedAppsCard />
+
+      {/* 5. Account Actions */}
       <div className="flex justify-end pt-2">
         <button
           type="button"

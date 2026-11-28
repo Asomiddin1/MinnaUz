@@ -59,6 +59,34 @@ export class TeacherService {
     return lesson;
   }
 
+  private async verifyStudentBelongsToTeacher(
+    studentId: string,
+    teacherId: string,
+  ) {
+    const [groupMembership, lessonProgress] = await Promise.all([
+      this.prisma.groupMember.findFirst({
+        where: {
+          userId: studentId,
+          group: { teacherId },
+        },
+        select: { id: true },
+      }),
+      this.prisma.userLessonProgress.findFirst({
+        where: {
+          userId: studentId,
+          lesson: { module: { course: { authorId: teacherId } } },
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (!groupMembership && !lessonProgress) {
+      throw new ForbiddenException(
+        'Ushbu talaba sizning kurslaringiz yoki guruhlaringizga biriktirilmagan',
+      );
+    }
+  }
+
   // ==========================================
   // 1. STATS & OVERVIEW
   // ==========================================
@@ -646,6 +674,8 @@ export class TeacherService {
   }
 
   async getStudentDetail(studentId: string, teacherId: string) {
+    await this.verifyStudentBelongsToTeacher(studentId, teacherId);
+
     const student = await this.prisma.user.findUnique({
       where: { id: studentId },
       select: {
@@ -700,6 +730,14 @@ export class TeacherService {
   }
 
   async sendStudentFeedback(teacherId: string, dto: CreateTeacherFeedbackDto) {
+    await this.verifyStudentBelongsToTeacher(dto.studentId, teacherId);
+    if (dto.courseId) {
+      await this.verifyCourseOwnership(dto.courseId, teacherId);
+    }
+    if (dto.lessonId) {
+      await this.verifyLessonOwnership(dto.lessonId, teacherId);
+    }
+
     const feedback = await this.prisma.teacherFeedback.create({
       data: {
         teacherId,
@@ -804,6 +842,96 @@ export class TeacherService {
       message: `Eʼlon ${studentIds.length} nafar oʻquvchiga muvaffaqiyatli yuborildi!`,
       sentCount: studentIds.length,
     };
+  }
+
+  async getTeacherAnalytics(teacherId: string) {
+    const courses = await this.prisma.course.findMany({
+      where: { authorId: teacherId },
+      include: {
+        modules: {
+          include: {
+            lessons: { select: { id: true } },
+          },
+        },
+      },
+    });
+
+    const groupsCount = await this.prisma.group.count({
+      where: { teacherId },
+    });
+
+    const perCourse = await Promise.all(
+      courses.map(async (course) => {
+        const lessonIds = course.modules.flatMap((m) =>
+          m.lessons.map((l) => l.id),
+        );
+        const progress = lessonIds.length
+          ? await this.prisma.userLessonProgress.findMany({
+              where: { lessonId: { in: lessonIds } },
+              select: {
+                userId: true,
+                isCompleted: true,
+                quizScore: true,
+              },
+            })
+          : [];
+        const uniqueStudents = new Set(progress.map((p) => p.userId)).size;
+        const completedCount = progress.filter((p) => p.isCompleted).length;
+        const scored = progress.filter((p) => typeof p.quizScore === 'number');
+        const avgQuizScore = scored.length
+          ? Math.round(
+              scored.reduce((acc, s) => acc + (s.quizScore || 0), 0) /
+                scored.length,
+            )
+          : null;
+
+        return {
+          courseId: course.id,
+          title: course.title,
+          level: course.level,
+          lessonsCount: lessonIds.length,
+          activeStudents: uniqueStudents,
+          completedLessonRecords: completedCount,
+          avgQuizScore,
+        };
+      }),
+    );
+
+    return {
+      coursesCount: courses.length,
+      groupsCount,
+      perCourse,
+    };
+  }
+
+  async getTeacherGroups(teacherId: string) {
+    return this.prisma.group.findMany({
+      where: { teacherId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        course: { select: { id: true, title: true, level: true } },
+        _count: { select: { members: true } },
+      },
+    });
+  }
+
+  async createTeacherGroup(
+    teacherId: string,
+    dto: { name: string; description?: string; courseId?: string },
+  ) {
+    if (dto.courseId) {
+      await this.verifyCourseOwnership(dto.courseId, teacherId);
+    }
+    const inviteCode = `GRP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    return this.prisma.group.create({
+      data: {
+        name: dto.name.trim(),
+        description: dto.description?.trim(),
+        courseId: dto.courseId,
+        teacherId,
+        inviteCode,
+      },
+    });
   }
 
   // ==========================================

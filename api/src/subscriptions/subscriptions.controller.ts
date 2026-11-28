@@ -15,6 +15,9 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { SubscriptionsService } from './subscriptions.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { UnifiedJwtAuthGuard } from '../oauth/guards/unified-jwt-auth.guard';
+import { McpScopesGuard } from '../oauth/guards/mcp-scopes.guard';
+import { McpScopes } from '../oauth/decorators/mcp-scopes.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/roles.enum';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -43,7 +46,8 @@ export class SubscriptionsController {
   }
 
   @Get('my-status')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('read:profile')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Foydalanuvchining joriy obuna holati va doʻkon vaucherlari',
@@ -134,8 +138,9 @@ export class SubscriptionsController {
 
 @ApiTags('Admin Panel - Obunalar (Admin Subscriptions)')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
 @Roles(Role.ADMIN, Role.SUPER_ADMIN)
+@McpScopes('admin:finance')
 @Controller('admin/subscriptions')
 export class AdminSubscriptionsController {
   constructor(private readonly subscriptionsService: SubscriptionsService) {}

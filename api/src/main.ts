@@ -67,8 +67,10 @@ async function bootstrap() {
     }),
   );
 
-  // Global API prefix
-  app.setGlobalPrefix('api');
+  // Global API prefix (exclude RFC 8414 /.well-known/* discovery endpoints)
+  app.setGlobalPrefix('api', {
+    exclude: ['.well-known/(.*)'],
+  });
 
   // Swagger Documentation Setup
   const config = new DocumentBuilder()

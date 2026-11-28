@@ -1,34 +1,42 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createMinnaUzMcpServer } from '../server.js';
-import { SecurityContext } from '../types/security.js';
-import { securityContextStorage } from '../server.js';
 import { env } from '../config/env.js';
+import { CredentialsStore } from '../auth/credentials-store.js';
+import { TokenManager } from '../auth/token-manager.js';
+import { OAuthVerifier } from '../auth/oauth-verifier.js';
+import { ContextResolver } from '../auth/context-resolver.js';
+import { MinnaUzApiClient } from '../services/api-client.js';
+import { AuditLogger } from '../core/audit-logger.js';
 
 async function runStdio() {
-  const { server, apiClient } = createMinnaUzMcpServer();
+  const apiClient = new MinnaUzApiClient();
+  const store = new CredentialsStore(env.MCP_CREDENTIALS_PATH);
+  const tokenManager = new TokenManager(
+    store,
+    env.MINNAUZ_AUTH_SERVER_URL,
+    env.DEV_BEARER_TOKEN
+  );
+  const oauthVerifier = new OAuthVerifier(
+    env.MINNAUZ_AUTH_SERVER_URL,
+    env.MCP_RESOURCE_URL
+  );
+  const resolver = new ContextResolver(
+    apiClient,
+    oauthVerifier,
+    env.DEV_BEARER_TOKEN
+  );
 
-  let userClaims;
-  if (env.DEV_BEARER_TOKEN) {
-    try {
-      userClaims = await apiClient.validateToken(env.DEV_BEARER_TOKEN);
-    } catch (e) {
-      console.error('⚠️ Could not validate DEV_BEARER_TOKEN in STDIO mode:', e);
-    }
-  }
-
-  const context = new SecurityContext({
-    requestId: 'stdio-session',
-    rawBearerToken: userClaims ? env.DEV_BEARER_TOKEN : undefined,
-    user: userClaims,
-    scopes: ['read:profile', 'read:courses', 'read:progress', 'read:tests'],
-  });
+  const { server } = createMinnaUzMcpServer(apiClient, () =>
+    resolver.resolveStdioContext(tokenManager)
+  );
 
   const transport = new StdioServerTransport();
+  await server.connect(transport);
 
-  await securityContextStorage.run(context, async () => {
-    await server.connect(transport);
+  AuditLogger.info('stdio.started', {
+    apiUrl: env.MINNAUZ_API_URL,
+    authServerUrl: env.MINNAUZ_AUTH_SERVER_URL,
   });
-
   console.error('MinnaUz MCP Server running on STDIO transport');
 }
 
@@ -36,4 +44,3 @@ runStdio().catch((err) => {
   console.error('Fatal error in MinnaUz MCP STDIO transport:', err);
   process.exit(1);
 });
-

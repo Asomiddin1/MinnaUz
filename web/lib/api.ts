@@ -942,6 +942,50 @@ class ApiClient {
     );
   }
 
+  // === MCP OAUTH 2.1 CONSENT & GRANTS ===
+  async getOAuthConsentInfo(queryString: string) {
+    return this.request<OAuthConsentInfoResponse>(
+      `/oauth/consent/info?${queryString}`,
+    );
+  }
+
+  async approveOAuthConsent(payload: {
+    clientId: string;
+    redirectUri: string;
+    codeChallenge: string;
+    codeChallengeMethod: string;
+    scopes: string[];
+    state?: string;
+    resource?: string;
+    installationName?: string;
+  }) {
+    return this.request<{ redirectTo: string }>('/oauth/consent/approve', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async denyOAuthConsent(payload: {
+    clientId: string;
+    redirectUri: string;
+    state?: string;
+  }) {
+    return this.request<{ redirectTo: string }>('/oauth/consent/deny', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getOAuthGrants() {
+    return this.request<OAuthGrantItem[]>('/oauth/grants');
+  }
+
+  async revokeOAuthGrant(grantId: string) {
+    return this.request<{ success: boolean }>(`/oauth/grants/${grantId}`, {
+      method: 'DELETE',
+    });
+  }
+
   async logout() {
     try {
       await this.request('/auth/logout', { method: 'POST' });
@@ -2380,6 +2424,43 @@ export interface AdminDeletionRequestItem {
       } | null;
     };
   };
+}
+
+export interface OAuthConsentInfoResponse {
+  client: {
+    clientId: string;
+    name: string;
+    logoUrl?: string | null;
+    clientType: 'PRE_REGISTERED' | 'CIMD' | 'DYNAMIC_DCR';
+    isFirstParty: boolean;
+  };
+  user: {
+    id: string;
+    email: string;
+    fullName?: string | null;
+    role: string;
+    avatarUrl?: string | null;
+  };
+  redirectUri: string;
+  resource: string;
+  requestedScopes: string[];
+  grantedScopes: string[];
+  rejectedScopes: string[];
+  installationName?: string | null;
+}
+
+export interface OAuthGrantItem {
+  id: string;
+  clientId: string;
+  clientName: string;
+  clientLogoUrl?: string | null;
+  clientType: 'PRE_REGISTERED' | 'CIMD' | 'DYNAMIC_DCR';
+  isFirstParty: boolean;
+  installationName?: string | null;
+  scopes: string[];
+  resource: string;
+  lastUsedAt?: string | null;
+  createdAt: string;
 }
 
 export const api = new ApiClient();

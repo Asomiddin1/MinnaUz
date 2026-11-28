@@ -21,11 +21,15 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Role } from '../auth/roles.enum';
+import { UnifiedJwtAuthGuard } from '../oauth/guards/unified-jwt-auth.guard';
+import { McpScopesGuard } from '../oauth/guards/mcp-scopes.guard';
+import { McpScopes } from '../oauth/decorators/mcp-scopes.decorator';
 
 @ApiTags('Teacher Portal - Testlar & Savollar')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
 @Roles(Role.TEACHER, Role.ADMIN, Role.SUPER_ADMIN)
+@McpScopes('teacher:read')
 @Controller('teacher/tests')
 export class TeacherTestsController {
   constructor(private readonly teacherService: TeacherService) {}

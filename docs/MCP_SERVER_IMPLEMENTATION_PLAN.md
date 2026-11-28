@@ -1,600 +1,483 @@
-# MinnaUz Model Context Protocol (MCP) Server — Implementation Plan
+# MinnaUz Model Context Protocol (MCP) Server — Revised Implementation Plan (v4.0)
 
-**Document Version:** 3.0 (Production Architecture & Security Specification)  
-**Status:** Under Final Review (Planning Only — No Implementation Started)  
-**Target Subproject:** `mcp-server/` in `MinnaUz` monorepo  
-**Production Domain:** `mcp.minna.uz`  
-**Downstream API:** `api.minna.uz` (`http://127.0.0.1:3001/api`)  
-**Frontend Application:** `minna.uz` (`http://127.0.0.1:3000`)  
+**Status:** Architectural Review & Planning Only (Implementation Not Started)  
+**Target Architecture:** Universal MinnaUz AI Integration Gateway (`STDIO` for Claude Desktop first; `Streamable HTTP` for ChatGPT, Claude Web, and remote MCP clients)  
+**Monorepo Packages:** `api/` (NestJS), `web/` (Next.js), `mcp-server/` (Independent MCP Package), `docs/` (Documentation)  
+**Companion Security Spec:** [MCP_OAUTH_SECURITY.md](file:///home/asomiddin/.gemini/antigravity/brain/fedaa383-cf85-4045-b800-0719a6a97e47/MCP_OAUTH_SECURITY.md)
 
 ---
 
-## 1. Executive Summary & Change Log
+## 1. Executive Summary & Architectural Evolution
 
-This document defines the production architecture, security engineering, protocol design, deployment topology, and verification strategy for the **MinnaUz Model Context Protocol (MCP) Server**. The MCP server enables remote, standards-compliant AI clients (ChatGPT, Claude, Cursor, and custom multi-agent runners) to interface safely with MinnaUz's Japanese curriculum, vocabulary, exercises, and learner progress.
+The existing [MCP_SERVER_IMPLEMENTATION_PLAN.md](file:///home/asomiddin/Desktop/MinnaUz/docs/MCP_SERVER_IMPLEMENTATION_PLAN.md) (v3.0) envisioned a production OAuth 2.1 remote MCP server, while the actual repository currently implements:
+- A working standalone `mcp-server/` package with **17 read-only/utility tools**, **4 resources**, **3 prompts**, **STDIO transport** (static `DEV_BEARER_TOKEN` only), and **Streamable HTTP transport** (`/.well-known/oauth-protected-resource`, `/health`, `/livez`, `/readyz`, `/mcp`).
+- **Zero OAuth 2.1 implementation** in `api/` or `web/` (`api/` only has OTP + Google login issuing HS256 JWTs tied to `DeviceSession` with `MAX_DEVICES = 3`; `web/` stores tokens in `localStorage` and has no `/oauth/consent` page).
 
-### Evolution of Architecture Across Iterations
+This **v4.0 revision** evolves MinnaUz MCP into a unified, account-aware gateway that:
+1. Delivers **Claude Desktop local account login first** (`npm run login` / `logout` / `whoami`, PKCE loopback, OS Keyring + `0600` fallback, automatic refresh).
+2. Preserves **full compatibility with future remote MCP clients** (ChatGPT, Claude Web, Cursor) via a shared MCP Core and two thin transports (`STDIO` and `Streamable HTTP`).
+3. Enforces a **5-layer authorization model** across **5 Permission Tiers (Tier 0–Tier 4)** without touching `DeviceSession` (`MAX_DEVICES = 3`) or breaking existing HS256 web/mobile authentication.
+4. Addresses **concrete codebase bugs and missing endpoints** discovered during the repository audit before any implementation begins.
 
-| Area | Version 1.0 (Initial Draft) | Version 2.0 (First Refinement) | Version 3.0 (Production Hardening) |
+```mermaid
+flowchart TB
+    subgraph Clients["AI Clients"]
+        ClaudeDesktop["Claude Desktop (Local STDIO)\nPriority 1"]
+        RemoteAI["ChatGPT / Claude Web / Cursor\n(Remote Streamable HTTP)"]
+    end
+
+    subgraph McpPackage["mcp-server/ (Independent Package)"]
+        StdioTransport["transport/stdio.ts\n+ TokenManager (Keyring / 0600)"]
+        HttpTransport["transport/http.ts\n+ RFC 9728 Metadata"]
+        Core["core/\nToolRegistry • PermissionEngine\nSecurityContext • ContextResolver • AuditLogger"]
+        Tools["tools/\npublic/ • user/ • learning/\ntests/ • teacher/ • admin/"]
+        ApiClient["services/api-client.ts\n(Axios + Explicit Bearer Token)"]
+    end
+
+    subgraph NestApi["api/ (NestJS Backend — api.minna.uz / :3001)"]
+        WellKnown["/.well-known/oauth-authorization-server\n(RFC 8414)"]
+        OAuthMod["OAuthModule (/api/oauth/*)\nauthorize • token • jwks • revoke • register • grants"]
+        AuthGuards["Dedicated MCP Auth Layer\nMcpOAuthJwtStrategy (RS256)\nUnifiedJwtAuthGuard\nMcpScopesGuard • RolesGuard"]
+        DomainServices["Existing & Extended Services\nCourses • Tests • Teacher • Admin • Shop • AI"]
+    end
+
+    subgraph WebApp["web/ (Next.js — minna.uz / :3000)"]
+        LoginPage["/[locale]/auth/login\n(Safe ?redirect= support)"]
+        ConsentUI["/[locale]/oauth/consent\n(Permission Approval UI)"]
+        GrantsUI["Connected AI Apps Settings\n(Revoke OAuth Grants)"]
+    end
+
+    Postgres[(PostgreSQL via Prisma)]
+
+    ClaudeDesktop <-->|JSON-RPC STDIO| StdioTransport
+    RemoteAI <-->|HTTPS POST/GET /mcp + Bearer| HttpTransport
+    StdioTransport --> Core
+    HttpTransport --> Core
+    Core --> Tools --> ApiClient
+    ApiClient -->|HTTPS / Internal HTTP + RS256 Bearer| AuthGuards
+    ClaudeDesktop -->|Browser Loopback PKCE| OAuthMod
+    RemoteAI -->|Discovery + OAuth 2.1| WellKnown & OAuthMod
+    OAuthMod <-->|302 Redirect + Consent API| ConsentUI
+    ConsentUI -->|If Unauthenticated| LoginPage
+    OAuthMod & DomainServices --> Postgres
+```
+
+---
+
+## 2. Phase 0 Codebase Audit: Verified Existing vs. Missing Functionality
+
+### 2.1 Verified Existing Functionality (Inspected in Source)
+- **`mcp-server/`:**
+  - `src/server.ts`: Registers tools/resources/prompts; uses `AsyncLocalStorage<SecurityContext>` (`securityContextStorage`).
+  - `src/types/security.ts`: `SecurityContext` with `assertAuthenticated` (`-32001`) and `assertScope` (`-32003`). **Gap:** `assertScope` skips checks if `this.scopes.size === 0` (line 59), and `http.ts` line 104 hardcodes all 4 scopes `['read:profile', 'read:courses', 'read:progress', 'read:tests']` whenever `apiClient.validateToken()` succeeds.
+  - `src/transport/stdio.ts`: Reads `env.DEV_BEARER_TOKEN` once at startup and hardcodes all 4 scopes. No refresh, no credential store, no CLI login.
+  - `src/transport/http.ts`: Serves `/.well-known/oauth-protected-resource`, `/health`, `/livez`, `/readyz`, `/mcp` (stateless `StreamableHTTPServerTransport`).
+  - `src/tools/`: 17 tools currently registered across `courses.tools.ts` (3), `learning.tools.ts` (6), `tests.tools.ts` (4), `user.tools.ts` (4).
+- **`api/`:**
+  - `api/src/main.ts`: `app.setGlobalPrefix('api')` — **no `exclude`** for `.well-known/*`. Global `ThrottlerGuard` (`300 req/60s`).
+  - `api/src/auth/`: `AuthService` uses OTP & Google OAuth, issues HS256 `accessToken` (`1d`) and `refreshToken` (`30d`) bound to `DeviceSession` (`MAX_DEVICES = 3` in `auth.service.ts:25`, oldest evicted at line 328).
+  - `api/src/auth/strategies/jwt.strategy.ts`: Validates HS256 via `getJwtSecret()` and verifies `DeviceSession` if `payload.deviceId` is present.
+  - `api/src/auth/guards/roles.guard.ts`: Grants access if `user.role === Role.SUPER_ADMIN` or `requiredRoles.includes(user.role)`.
+  - `api/src/prisma/schema.prisma`: **No `migrations/` directory exists** (`api/prisma/migrations` not present); schema changes have been applied via `prisma db push`.
+- **`web/`:**
+  - `web/lib/auth-context.tsx`: Stores `minna_access_token` and `minna_refresh_token` in `localStorage` (not HTTP cookies).
+  - `web/app/[locale]/auth/login/page.tsx`: Redirects authenticated users unconditionally to `/${lang}/dashboard` (or `/${lang}/admin`), ignoring any `redirect` query parameter.
+
+### 2.2 Critical Security & Architectural Gaps Discovered in Audit
+1. **`CoursesController` manual HS256 verification ([courses.controller.ts](file:///home/asomiddin/Desktop/MinnaUz/api/src/courses/courses.controller.ts#L40-L53)):**
+   `GET /courses`, `GET /courses/:idOrSlug`, `GET /courses/:courseId/lessons/:lessonId`, `GET /courses/user/stats`, `GET /courses/vocab/all`, and `GET /courses/kanji/all` call `this.jwtService.verify<JwtPayload>(token)` directly instead of using a Passport guard. RS256 OAuth tokens would silently fail `extractUserId` and fall back to anonymous mode (hiding Pro lessons and progress).
+2. **`TeacherService` IDOR / missing assignment checks ([teacher.service.ts](file:///home/asomiddin/Desktop/MinnaUz/api/src/teacher/teacher.service.ts#L648-L741)):**
+   - `getStudentDetail(studentId, teacherId)` returns any user's `id`, `fullName`, `email`, `avatarUrl`, `createdAt` even if the student has zero enrollment/progress in the teacher's courses or groups.
+   - `sendStudentFeedback(teacherId, dto)` does not verify that `dto.studentId` belongs to the teacher's groups/courses or that `dto.courseId` belongs to `teacherId`.
+3. **`AdminCoursesController` over-broad role access ([admin-courses.controller.ts](file:///home/asomiddin/Desktop/MinnaUz/api/src/admin/admin-courses.controller.ts#L27-L100)):**
+   Class-level `@Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.TEACHER)` exposes `/api/admin/courses/:courseId/modules` and lesson mutation endpoints to `TEACHER` without passing `user` to `createModule`/`updateModule`/`deleteModule`. MCP Teacher tools must use `/api/teacher/*` exclusively, and backend ownership checks on `admin/courses` must be hardened.
+4. **No `SUPER_ADMIN`-exclusive distinction on Admin routes:**
+   `AdminController`, `AdminTeachersController`, `AdminTestsController`, `AdminShopController`, `AdminSubscriptionsController` all use `@Roles(Role.ADMIN, Role.SUPER_ADMIN)`. While `AdminService` checks `SUPER_ADMIN` internally for user role mutations, `AdminSubscriptionsController.grant` and `AdminShopController` allow regular `ADMIN`. Tier 4 MCP tools must enforce `Role.SUPER_ADMIN` strictly where required.
+5. **Missing Domain Endpoints & Models:**
+   - Grammar (`bunpou_items`) has no `GET /api/courses/grammar/all` and is absent from `SearchService.globalSearch`.
+   - `Group` and `GroupMember` models exist in `schema.prisma`, but no controller exposes `/api/teacher/groups` endpoints.
+   - No `AdminAuditLog` / `McpAuditLog` model exists.
+   - No dedicated `Voucher` model or `/api/admin/coins/adjust` / `/api/admin/vouchers` endpoints exist (only `StoreItem` with `discountPercent` and `CoinTransaction` exist).
+
+---
+
+## 3. Complete API Endpoint Inventory
+
+### 3.1 Existing Backend Endpoints Mapped to MCP
+| Tier | Existing Endpoint | Guard in Codebase | MCP Usage & Notes |
 | :--- | :--- | :--- | :--- |
-| **MCP Discovery & OAuth** | Chat-based token pasting (`authenticate_session`). | Standard OAuth 2.1 Code Flow + PKCE. | **RFC 9728 Protected Resource Metadata** + **RFC 8414 Auth Server Metadata** + **RFC 6750/9728 `WWW-Authenticate` challenges** + **OAuth Client ID Metadata Documents (CIMD)** for zero-friction ChatGPT/Claude compatibility. |
-| **Token Storage & Security** | Undefined token persistence. | Generic token storage in DB. | **Zero Raw Token Storage**. Access tokens are asymmetric stateless JWTs (RS256/ES256) with JWKS; refresh tokens and authorization codes are stored solely as **cryptographic SHA-256 hashes** with automatic Refresh Token Rotation (RTR) and reuse family revocation. |
-| **Request & Tenant Isolation** | Implicit shared server state. | `AsyncLocalStorage` context. | **Explicit Context Propagation**. `SecurityContext` is explicitly passed into every tool and API client call; does not rely on ALS alone. Verified via concurrent interleaved cross-user unit tests. |
-| **Tool Data Separation** | Merged public and user state in course tools. | Added basic auth check. | **Strict Public vs. Authenticated Schema Separation**. `get_courses`, `get_course_details`, `get_lesson_details` never leak user progress anonymously. Added length validation, rate limits, and caching to protect `translate_japanese_uzbek` from abuse. |
-| **JLPT Accuracy** | Informal Kanji/Vocab counts presented as rules. | Level breakdown. | **Cited Official Sources (Japan Foundation & JEES)**. Outlined official Item Response Theory (IRT) scaled scoring and section minimums. Clearly labeled Kanji/Vocab counts as **pedagogical estimates**, noting official lists have been discontinued since 2010. |
-| **Infrastructure Compatibility** | Generic container assumption. | Basic Nginx snippet. | **100% Aligned with MinnaUz Host Stack**. Standardized PM2 process supervision (`minnauz-mcp` on port 3002), Let's Encrypt TLS on `mcp.minna.uz`, unbuffered chunked reverse proxying, and `/health` isolation. |
+| **0** | `GET /api/courses`, `GET /api/courses/:idOrSlug`, `GET /api/courses/:courseId/lessons/:lessonId` | Manual `extractUserId` (Needs `OptionalUnifiedJwtAuthGuard`) | Public catalog/free lessons; unlocks Pro/progress when authenticated |
+| **0** | `GET /api/courses/vocab/all`, `GET /api/courses/kanji/all` | Manual `extractUserId` (Needs `OptionalUnifiedJwtAuthGuard`) | Public vocab/kanji; unlocks Pro items when authenticated |
+| **0** | `GET /api/search?q=`, `POST /api/ai/translate` | Public | Global search & JA<->UZ translation (rate-limited + cached in MCP) |
+| **0** | `GET /api/tests`, `GET /api/tests/:slug` | `OptionalJwtAuthGuard` | Public JLPT test list & sanitized questions |
+| **1** | `GET /api/auth/me`, `GET /api/subscriptions/my-status` | `JwtAuthGuard` | Profile & subscription status |
+| **1** | `GET /api/courses/user/stats`, `GET /api/courses/user/study-plan` | Manual / `JwtAuthGuard` | Learning stats & study plan |
+| **1** | `GET /api/courses/vocab/stats`, `GET /api/courses/kanji/stats` | `JwtAuthGuard` | Flashcard mastery breakdown |
+| **1** | `GET /api/tests/history`, `GET /api/tests/results/:resultId`, `GET /api/tests/stats` | `JwtAuthGuard` | Test history, detailed review, aggregate test stats |
+| **1** | `GET /api/coins/balance`, `GET /api/coins/history`, `GET /api/shop/inventory` | `JwtAuthGuard` | Coin balance, transactions, inventory |
+| **2** | `POST /api/courses/:courseId/lessons/:lessonId/progress`, `POST /api/courses/user/study-time`, `POST /api/courses/user/study-plan` | `JwtAuthGuard` | Update lesson progress, study time, study plan |
+| **2** | `POST/DELETE /api/courses/vocab/flashcards*`, `POST/DELETE /api/courses/kanji/flashcards*` | `JwtAuthGuard` | Flashcard review & status updates |
+| **2** | `POST /api/tests/:id/submit`, `POST /api/coins/daily-checkin` | `JwtAuthGuard` | Submit JLPT test answers; daily check-in |
+| **3** | `GET /api/teacher/stats`, `GET /api/teacher/students`, `GET /api/teacher/students/:studentId`, `POST /api/teacher/students/feedback`, `GET /api/teacher/feedbacks`, `POST /api/teacher/announcements` | `JwtAuthGuard, RolesGuard` (`TEACHER+`) | Needs strict student-teacher assignment guard |
+| **3** | `/api/teacher/courses/*`, `/api/teacher/tests/*` | `JwtAuthGuard, RolesGuard` (`TEACHER+`) | Assigned course/lesson/test authoring (ownership verified in `TeacherService`) |
+| **4** | `/api/admin/users/*`, `/api/admin/teachers/*`, `/api/admin/courses/*`, `/api/admin/tests/*`, `/api/admin/subscriptions/*`, `/api/admin/shop/*`, `/api/banners/admin/*`, `/api/notifications/admin/*` | `JwtAuthGuard, RolesGuard` (`ADMIN, SUPER_ADMIN`) | Super Admin operations require `SUPER_ADMIN` enforcement + audit log + confirmation |
+
+### 3.2 New / Updated Backend Endpoints Required
+| Phase | Endpoint | Auth / Guard | Purpose |
+| :--- | :--- | :--- | :--- |
+| **1–2** | `GET /.well-known/oauth-authorization-server` | Public | RFC 8414 Authorization Server Metadata (excluded from `/api` prefix) |
+| **1–2** | `GET /api/oauth/jwks.json` | Public | RS256 public JWK set |
+| **1–2** | `GET /api/oauth/authorize` | Public (Redirects to Web Consent) | Validates PKCE `S256`, `client_id`, `redirect_uri`, `resource`, `scope` |
+| **1–2** | `GET /api/oauth/consent/info`, `POST /api/oauth/consent/approve`, `POST /api/oauth/consent/deny` | `JwtAuthGuard` (Web session) | Consent UI data and one-time `OAuthCode` issuance |
+| **1–2** | `POST /api/oauth/token`, `POST /api/oauth/revoke`, `POST /api/oauth/register` | Public (Client/PKCE/Token verified) | Code exchange, RTR refresh, revocation (RFC 7009), optional DCR (RFC 7591) |
+| **1–2** | `GET /api/oauth/grants`, `DELETE /api/oauth/grants/:grantId` | `JwtAuthGuard` | User views & revokes connected MCP AI apps |
+| **4** | `GET /api/courses/grammar/all` + `bunpou` in `GET /api/search` | `OptionalUnifiedJwtAuthGuard` | Grammar lookup tool & search coverage |
+| **5** | `GET /api/teacher/analytics`, `GET/POST /api/teacher/groups*` | `UnifiedJwtAuthGuard, RolesGuard(TEACHER+)` | Student performance analytics & group assignment management |
+| **5** | `POST /api/admin/coins/adjust`, `/api/admin/vouchers*`, `GET /api/admin/analytics`, `GET /api/admin/audit-logs` | `UnifiedJwtAuthGuard, RolesGuard(SUPER_ADMIN)` | Coin/voucher management, platform analytics, audit log inspection |
+| **5** | `POST /api/oauth/confirm-action` (or MCP confirmation challenge) | `UnifiedJwtAuthGuard` | Explicit second-step confirmation token for sensitive/destructive MCP actions |
 
 ---
 
-## 2. System Architecture & Monorepo Topology
+## 4. Five Permission Tiers & OAuth Scope Matrix
 
-The MCP Server is implemented as an independent TypeScript application in `MinnaUz/mcp-server/`. It maintains its own dependency tree, build pipeline, and test runner, sharing the monorepo only for unified version control and CI/CD coordination.
+Authorization uses **5 mandatory layers** (see [MCP_OAUTH_SECURITY.md](file:///home/asomiddin/.gemini/antigravity/brain/fedaa383-cf85-4045-b800-0719a6a97e47/MCP_OAUTH_SECURITY.md)):
+1. **OAuth Scope** (in RS256 JWT + `OAuthGrant.scopes`)
+2. **User Role** (freshly queried from PostgreSQL `users.role`, never trusted blindly from cached claims)
+3. **Backend Permission / Guard** (`McpScopesGuard` + `RolesGuard` + feature guards)
+4. **Resource Ownership / Assignment Check** (`userId`, `Course.authorId`, `Group.teacherId` / `GroupMember`)
+5. **Sensitive Operation Confirmation** (single-use confirmation token or explicit `confirmationId` for destructive/financial/admin mutations)
 
-```mermaid
-flowchart TD
-    subgraph Clients["Compliant AI Clients"]
-        ChatGPT["ChatGPT (Custom Actions & Remote MCP)"]
-        Claude["Claude (Desktop & Web Connectors)"]
-        IDE["Cursor / VS Code Agents"]
-    end
+| Tier | Role Requirement | OAuth Scope(s) | Representative MCP Tools | Confirmation Required? |
+| :--- | :--- | :--- | :--- | :--- |
+| **Tier 0 — Public** | Anonymous or Any | *(none required; optional auth unlocks Pro/progress)* | `get_courses`, `get_course_details`, `get_lesson_details`, `get_vocabulary`, `get_kanji_list`, `get_grammar_list`, `search_learning_materials`, `translate_japanese_uzbek`, `get_available_tests`, `get_test_details` | No |
+| **Tier 1 — Authenticated Read** | `USER+` | `read:profile`, `read:courses`, `read:progress`, `read:tests` | `get_my_profile`, `get_my_subscription`, `get_my_learning_statistics`, `get_my_study_plan`, `get_vocabulary_statistics`, `get_kanji_statistics`, `get_test_history`, `get_test_results`, `get_test_statistics`, `get_my_coins_and_inventory` | No |
+| **Tier 2 — Authenticated Write** | `USER+` | `write:progress`, `write:tests` | `update_lesson_progress`, `log_study_time`, `save_study_plan`, `manage_vocab_flashcard`, `manage_kanji_flashcard`, `submit_test_answers`, `claim_daily_checkin` | Batch removals / test submit: Yes (idempotency/confirm); single progress: No |
+| **Tier 3 — Teacher** | `TEACHER` (or `ADMIN`/`SUPER_ADMIN` only for explicitly owned courses) | `teacher:read`, `teacher:write` | `teacher_get_stats`, `teacher_list_students`, `teacher_get_student_detail`, `teacher_get_analytics`, `teacher_manage_groups`, `teacher_send_feedback`, `teacher_send_announcement`, `teacher_manage_own_course_content`, `teacher_manage_own_tests` | Delete module/test/question or broadcast announcement: Yes |
+| **Tier 4 — Super Admin** | `SUPER_ADMIN` **only** (never auto-granted) | `admin:read`, `admin:users`, `admin:courses`, `admin:finance`, `admin:system` | `admin_get_platform_analytics`, `admin_list_users`, `admin_update_user`, `admin_manage_courses`, `admin_manage_vouchers`, `admin_adjust_coins`, `admin_grant_subscription`, `admin_list_audit_logs` | **Yes for ALL Tier 4 mutations** + mandatory `McpAuditLog` |
 
-    subgraph HostEdge["Host Edge Infrastructure (Nginx + Let's Encrypt)"]
-        NginxWeb["minna.uz (:443)\n-> Next.js (Port 3000)"]
-        NginxApi["api.minna.uz (:443)\n-> NestJS (Port 3001)"]
-        NginxMcp["mcp.minna.uz (:443)\n-> MCP Server (Port 3002)\n(proxy_buffering off;)"]
-    end
-
-    subgraph MCPSubsystem["Independent MCP Subproject (MinnaUz/mcp-server/)"]
-        McpTransport["Streamable HTTP Transport Handler (/mcp)"]
-        DiscoveryEndpoints["Discovery: /.well-known/oauth-protected-resource\nHealth: /health, /livez, /readyz"]
-        SecurityLayer["Per-Request SecurityContext Factory\n(Explicit Token Parsing & Audience Validation)"]
-        
-        subgraph MCPRegistries["MCP Server Registries"]
-            ToolRegistry["5-Tier Tool Suite\n(Public Read, Auth Read, User Actions)"]
-            ResourceRegistry["Resources (JLPT Guide, Methodology, Catalog)"]
-            PromptRegistry["Prompts (Sensei Tutor, JLPT Drill, Grammar)"]
-        end
-
-        ApiClient["MinnaUzApiClient (Axios Wrapper)\n- Explicit Token Parameter\n- Circuit Breaker & 10s Timeout\n- Safe Error Normalization"]
-    end
-
-    subgraph NestJSBackend["Existing MinnaUz Backend (MinnaUz/api/)"]
-        OAuthModule["Required New OAuthModule\n- /api/oauth/authorize\n- /api/oauth/token\n- /api/oauth/jwks.json\n- /api/oauth/revoke"]
-        NestControllers["Existing Business Controllers\n(/api/courses, /api/auth, /api/tests, /api/search)"]
-        PrismaService["Prisma ORM Client"]
-    end
-
-    subgraph Database["Database Infrastructure"]
-        Postgres[(PostgreSQL Database)]
-    end
-
-    Clients -->|HTTPS POST /mcp with Bearer Token| NginxMcp
-    Clients -->|HTTPS GET /.well-known/...| NginxMcp
-    NginxMcp --> McpTransport & DiscoveryEndpoints
-    McpTransport --> SecurityLayer
-    SecurityLayer --> ToolRegistry & ResourceRegistry & PromptRegistry
-    ToolRegistry & ResourceRegistry --> ApiClient
-    ApiClient -->|Internal HTTP + Bearer Token| NginxApi
-    NginxApi --> OAuthModule & NestControllers
-    OAuthModule & NestControllers --> PrismaService
-    PrismaService --> Postgres
-```
+> [!CAUTION]
+> `admin:*` and `teacher:*` scopes are **never issued by default**. During `GET /api/oauth/authorize`, the backend filters requested scopes against the user's actual database `Role`: a `USER` requesting `teacher:*` or `admin:*` is rejected/stripped immediately before consent. Even for `SUPER_ADMIN`, `admin:*` scopes are disabled for untrusted third-party dynamic clients unless explicitly permitted per-client (`allowPrivilegedScopes: true`) and separately confirmed on the Consent UI.
 
 ---
 
-## 3. OAuth 2.1 & Remote MCP Discovery Architecture
+## 5. Database Schema Change Proposal (`api/prisma/schema.prisma`)
 
-### 3.1 OAuth Protected Resource Metadata (RFC 9728)
-Remote MCP clients (such as ChatGPT's remote MCP connector) initiate discovery before establishing an MCP session by issuing a `GET` request to the Protected Resource Metadata endpoint.
+### 5.1 Prisma Baseline & Safe Migration Strategy
+Because `api/prisma/migrations` does not exist yet and production currently uses `prisma db push`:
+1. **Create baseline before changing schema:**
+   ```bash
+   cd /home/asomiddin/Desktop/MinnaUz/api
+   mkdir -p prisma/migrations/00000000000000_baseline
+   npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > prisma/migrations/00000000000000_baseline/migration.sql
+   npx prisma migrate resolve --applied 00000000000000_baseline
+   ```
+2. **Verify zero drift:** `npx prisma migrate status` must report baseline applied with zero pending destructive SQL.
+3. **Apply OAuth & Audit additions:** Use `npx prisma migrate dev --name add_mcp_oauth_and_audit` in dev and `npx prisma migrate deploy` in production (keeping full rollback scripts and never dropping `device_sessions`).
 
-The MCP Server serves:
-`GET https://mcp.minna.uz/.well-known/oauth-protected-resource`
+### 5.2 Proposed Models (OAuth 2.1 + Audit + Vouchers)
 
-**Response Payload (`application/json`):**
-```json
-{
-  "resource": "https://mcp.minna.uz",
-  "authorization_servers": [
-    "https://api.minna.uz"
-  ],
-  "scopes_supported": [
-    "read:profile",
-    "read:courses",
-    "read:progress",
-    "read:tests"
-  ],
-  "bearer_methods_supported": [
-    "header"
-  ],
-  "resource_documentation": "https://minna.uz/docs/mcp"
+```prisma
+enum OAuthClientType {
+  PRE_REGISTERED
+  CIMD
+  DYNAMIC_DCR
+}
+
+model OAuthClient {
+  id                     String          @id @default(uuid())
+  clientId               String          @unique // e.g. "minnauz-claude-desktop" or HTTPS CIMD URL
+  clientSecretHash       String?         // SHA-256 if confidential client; null for public PKCE clients
+  name                   String
+  logoUrl                String?
+  clientType             OAuthClientType @default(PRE_REGISTERED)
+  redirectUris           String[]
+  allowedScopes          String[]
+  isPublic               Boolean         @default(true)
+  isFirstParty           Boolean         @default(false)
+  allowLoopback          Boolean         @default(false) // RFC 8252 dynamic port on 127.0.0.1 / localhost
+  allowPrivilegedScopes  Boolean         @default(false) // Only true for explicitly trusted admin-capable clients
+  metadataFetchedAt      DateTime?       // Cache freshness for CIMD
+  isActive               Boolean         @default(true)
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+
+  grants                 OAuthGrant[]
+  codes                  OAuthCode[]
+
+  @@index([clientType, isActive])
+  @@map("oauth_clients")
+}
+
+model OAuthGrant {
+  id               String              @id @default(uuid())
+  userId           String
+  clientId         String
+  installationName String?             // e.g. "Claude Desktop on macbook-pro"
+  scopes           String[]
+  resource         String              @default("https://mcp.minna.uz")
+  lastUsedAt       DateTime?
+  revokedAt        DateTime?
+  revokeReason     String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client           OAuthClient         @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  refreshTokens    OAuthRefreshToken[]
+
+  @@index([userId, revokedAt])
+  @@index([clientId, revokedAt])
+  @@map("oauth_grants")
+}
+
+model OAuthCode {
+  id                  String    @id @default(uuid())
+  codeHash            String    @unique // SHA-256 of 256-bit random code
+  userId              String
+  clientId            String
+  installationName    String?
+  redirectUri         String
+  scopes              String[]
+  resource            String
+  codeChallenge       String
+  codeChallengeMethod String    @default("S256")
+  expiresAt           DateTime  // 5 minutes TTL
+  usedAt              DateTime?
+  createdAt           DateTime  @default(now())
+
+  user                User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client              OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("oauth_codes")
+}
+
+model OAuthRefreshToken {
+  id             String     @id @default(uuid())
+  tokenHash      String     @unique // SHA-256 of 256-bit opaque token
+  familyId       String     // Rotation family ID for reuse detection
+  grantId        String
+  replacedByHash String?
+  expiresAt      DateTime   // 30 days TTL
+  revokedAt      DateTime?
+  createdAt      DateTime   @default(now())
+
+  grant          OAuthGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  @@index([grantId, revokedAt])
+  @@index([familyId, revokedAt])
+  @@index([expiresAt])
+  @@map("oauth_refresh_tokens")
+}
+
+model McpAuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  grantId    String?
+  clientId   String?
+  transport  String   // "stdio" | "http"
+  tier       Int      // 0..4
+  toolName   String
+  action     String   // e.g. "ADMIN_GRANT_SUBSCRIPTION", "OAUTH_REUSE_DETECTED"
+  targetType String?
+  targetId   String?
+  status     String   // "SUCCESS" | "DENIED" | "ERROR"
+  metadata   Json?    // Strictly sanitized (no tokens/secrets)
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@index([tier, createdAt])
+  @@map("mcp_audit_logs")
+}
+
+model Voucher {
+  id              String    @id @default(uuid())
+  code            String    @unique
+  discountPercent Int?
+  bonusCoins      Int?
+  maxUses         Int       @default(1)
+  usedCount       Int       @default(0)
+  expiresAt       DateTime?
+  isActive        Boolean   @default(true)
+  createdById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([isActive, expiresAt])
+  @@map("vouchers")
 }
 ```
 
-### 3.2 Authorization Server Metadata (RFC 8414)
-The backend authorization server at `api.minna.uz` exposes:
-`GET https://api.minna.uz/.well-known/oauth-authorization-server`
-
-**Response Payload (`application/json`):**
-```json
-{
-  "issuer": "https://api.minna.uz",
-  "authorization_endpoint": "https://api.minna.uz/api/oauth/authorize",
-  "token_endpoint": "https://api.minna.uz/api/oauth/token",
-  "jwks_uri": "https://api.minna.uz/api/oauth/jwks.json",
-  "revocation_endpoint": "https://api.minna.uz/api/oauth/revoke",
-  "response_types_supported": ["code"],
-  "grant_types_supported": ["authorization_code", "refresh_token"],
-  "code_challenge_methods_supported": ["S256"],
-  "token_endpoint_auth_methods_supported": ["none", "client_secret_post"],
-  "scopes_supported": [
-    "read:profile",
-    "read:courses",
-    "read:progress",
-    "read:tests",
-    "write:progress",
-    "write:tests"
-  ]
-}
-```
-
-### 3.3 Strict `WWW-Authenticate` Challenges (RFC 6750 & RFC 9728)
-When a request fails authentication or requires elevated scopes, the MCP server immediately returns `HTTP 401 Unauthorized` or `HTTP 403 Forbidden` with a RFC-compliant `WWW-Authenticate` header containing authorization server hints:
-
-1. **Missing or Unauthenticated Token on Protected Tool:**
-   ```http
-   HTTP/1.1 401 Unauthorized
-   WWW-Authenticate: Bearer error="unauthorized", resource="https://mcp.minna.uz", authorization_uri="https://api.minna.uz/api/oauth/authorize", scope="read:profile read:courses"
-   Content-Type: application/json
-
-   {
-     "jsonrpc": "2.0",
-     "error": {
-       "code": -32001,
-       "message": "Authentication required. Please authorize this client through MinnaUz OAuth.",
-       "data": { "authorizationUri": "https://api.minna.uz/api/oauth/authorize", "resource": "https://mcp.minna.uz" }
-     },
-     "id": null
-   }
-   ```
-2. **Expired or Malformed Token:**
-   ```http
-   HTTP/1.1 401 Unauthorized
-   WWW-Authenticate: Bearer error="invalid_token", error_description="The access token expired or signature failed", resource="https://mcp.minna.uz"
-   ```
-3. **Insufficient Scope:**
-   ```http
-   HTTP/1.1 403 Forbidden
-   WWW-Authenticate: Bearer error="insufficient_scope", scope="read:progress", resource="https://mcp.minna.uz"
-   ```
-
-### 3.4 OAuth Client ID Metadata Documents (CIMD)
-To allow seamless connection with ChatGPT and modern AI clients without requiring hardcoded client registrations for every third-party domain:
-- **CIMD Validation:** The Authorization Server accepts a `client_id` formatted as a valid HTTPS URL (e.g. `https://chatgpt.com/mcp-client-metadata.json`).
-- **Dynamic Fetch & Cache:** The Authorization Server fetches the JSON metadata document over HTTPS, verifies that the `redirect_uri` in the request matches one of the declared `redirect_uris` in the document, and displays the client's verified name and logo on the consent screen.
-- **Pre-registered Clients:** Supported alongside CIMD for traditional developer API keys and local development.
-
-### 3.5 Resource Indicators & Audience Validation (RFC 8707)
-To prevent cross-service token replay attacks:
-1. When the AI client requests a token, it sends `resource=https://mcp.minna.uz`.
-2. The Authorization Server binds the resulting access token strictly to `aud: "https://mcp.minna.uz"`.
-3. The MCP Server validates that `payload.aud === "https://mcp.minna.uz"` and `payload.iss === "https://api.minna.uz"`. Tokens issued for other audiences (e.g. general web client tokens or mobile app tokens) are rejected immediately.
-
-### 3.6 Complete ChatGPT / Claude Remote MCP OAuth Flow
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Learner / Student
-    participant AI as ChatGPT / Claude
-    participant MCP as MCP Server (mcp.minna.uz)
-    participant Auth as NestJS Auth (api.minna.uz)
-    participant Web as Web Consent UI (minna.uz)
-
-    AI->>MCP: GET /.well-known/oauth-protected-resource
-    MCP-->>AI: Returns { resource: "https://mcp.minna.uz", authorization_servers: ["https://api.minna.uz"] }
-    AI->>Auth: GET /.well-known/oauth-authorization-server
-    Auth-->>AI: Returns authorization endpoints and metadata
-    AI->>User: Prompts to connect MinnaUz account
-    User->>Auth: Browser visits /api/oauth/authorize?client_id=...&code_challenge=...&resource=https://mcp.minna.uz&scope=read:profile+read:courses+read:progress
-    Auth->>Web: Redirects to /oauth/consent (verifies existing OTP/Google cookie)
-    User->>Web: Clicks "Authorize ChatGPT"
-    Web->>Auth: POST /api/oauth/consent/approve
-    Auth-->>AI: Redirects to AI redirect_uri with code
-    AI->>Auth: POST /api/oauth/token (code + code_verifier + client_id)
-    Auth->>Auth: Verifies PKCE S256, marks code used, hashes refresh token
-    Auth-->>AI: Returns { access_token (JWT), refresh_token, expires_in: 3600 }
-    AI->>MCP: POST /mcp with "Authorization: Bearer <access_token>"
-    MCP->>MCP: Verifies JWT signature, aud ("https://mcp.minna.uz"), exp, scopes
-    MCP->>Auth: Forwards Bearer token to NestJS endpoints for data fetching
-    Auth-->>MCP: Returns scoped student data
-    MCP-->>AI: Returns MCP JSON-RPC response
-```
+> [!NOTE]
+> `OAuthGrant` deliberately allows multiple installations per `(userId, clientId)` differentiated by `installationName` (e.g., two laptops running Claude Desktop), while keeping revocation granular per `grantId`.
 
 ---
 
-## 4. Token Security, Cryptography & Validation
+## 6. OAuth Discovery & Remote MCP Compatibility
 
-### 4.1 Zero Raw Token Storage Principle
-Under no circumstance are plaintext access tokens, refresh tokens, or authorization codes saved in the database:
+### 6.1 Exact Discovery & Protocol Endpoints
+- **Protected Resource Metadata (RFC 9728):**
+  `GET https://mcp.minna.uz/.well-known/oauth-protected-resource`
+  Returns: `resource: "https://mcp.minna.uz"`, `authorization_servers: ["https://api.minna.uz"]`, `scopes_supported`, `bearer_methods_supported: ["header"]`.
+- **Authorization Server Metadata (RFC 8414):**
+  `GET https://api.minna.uz/.well-known/oauth-authorization-server`
+  Returns: `issuer: "https://api.minna.uz"`, `authorization_endpoint`, `token_endpoint`, `jwks_uri`, `revocation_endpoint`, `registration_endpoint` (`/api/oauth/register`), `code_challenge_methods_supported: ["S256"]`, `client_id_metadata_document_supported: true`.
+- **Resource Indicators (RFC 8707):**
+  `resource` defaults to `MCP_RESOURCE_URL` (`https://mcp.minna.uz`), embedded in JWT `aud`, and verified strictly by both `mcp-server` and `McpOAuthJwtStrategy`.
 
-1. **Access Tokens (Stateless Asymmetric JWTs):**
-   - Signed by the NestJS Authorization Server using an **RS256** (RSA 2048-bit) or **ES256** (ECDSA P-256) private key.
-   - Public key exposed via standard JWKS at `https://api.minna.uz/api/oauth/jwks.json`.
-   - Lifespan: Strictly short-lived (**1 hour / 3600 seconds**).
-   - Contains: `iss`, `sub` (User UUID), `aud` (`https://mcp.minna.uz`), `scope`, `client_id`, `exp`, `iat`, `jti`.
-2. **Refresh Tokens (Opaque Cryptographic Strings):**
-   - Random 256-bit secure strings (`crypto.randomBytes(32).toString('hex')`).
-   - Only the **SHA-256 digest** (`crypto.createHash('sha256').update(rawToken).digest('hex')`) is saved in PostgreSQL (`oauth_refresh_tokens.tokenHash`).
-   - Lifespan: **30 days**.
-3. **Authorization Codes:**
-   - Random 160-bit strings expiring in **5 minutes**.
-   - Only the **SHA-256 digest** is saved in `oauth_codes.codeHash`.
-
-### 4.2 Refresh Token Rotation (RTR) & Reuse Detection
-- **Rotation:** Every call to `POST /api/oauth/token` with `grant_type=refresh_token` generates a fresh access token and a **new refresh token**. The old refresh token is marked `revoked = true`.
-- **Automatic Family Revocation:** If a previously revoked or used refresh token is submitted (indicating a compromised token replay attempt), the Authorization Server immediately revokes **all** refresh tokens belonging to that client and user session, logging a high-priority security event.
-
-### 4.3 NestJS Token Validation Pipeline
-NestJS validates OAuth access tokens via a dedicated `OAuthJwtStrategy`:
-1. **Signature & Algorithm:** Validates signature against internal key pair; rejects `alg: "none"`.
-2. **Expiration:** Rejects tokens where `Date.now() / 1000 >= exp`.
-3. **Issuer & Audience:** Asserts `iss === "https://api.minna.uz"` and `aud === "https://mcp.minna.uz"`.
-4. **User Status:** Queries `prisma.user.findUnique({ where: { id: payload.sub } })` ensuring account is active and not banned.
-5. **Scope Verification:** Enforces that required route scopes (e.g. `read:progress`) are present in `payload.scope.split(' ')`.
+### 6.2 Client Compatibility Matrix
+| Client | Transport | Client Registration | Loopback / Redirect | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **Claude Desktop (Local)** | `STDIO` | Pre-registered `minnauz-claude-desktop` | `http://127.0.0.1:<port>/callback` (RFC 8252) | Uses `npm run login` PKCE CLI + Keyring/`0600` cache + auto-refresh |
+| **Claude Desktop (Remote Connector) / Claude Web** | `Streamable HTTP` | CIMD (HTTPS URL `client_id`) or DCR fallback | `https://claude.ai/api/mcp/auth_callback` | Requires unbuffered SSE/HTTP streaming & `WWW-Authenticate` RFC 9728 challenge |
+| **ChatGPT Remote MCP** | `Streamable HTTP` | DCR (`POST /api/oauth/register`) or CIMD | `https://chatgpt.com/connector_platform_oauth_redirect` | Often relies on RFC 7591 DCR + RFC 8414; DCR must restrict `redirect_uris` to HTTPS (never private IPs) and disallow privileged scopes |
+| **Cursor / VS Code** | `STDIO` or `Streamable HTTP` | Pre-registered or DCR | `cursor://` / `vscode://` or `http://127.0.0.1:<port>/callback` | Supported via RFC 8252 loopback or explicit allowlisted custom schemes |
 
 ---
 
-## 5. Request Isolation & Context Propagation
-
-### 5.1 Why `AsyncLocalStorage` Alone Is Not a Complete Security Guarantee
-While Node.js `AsyncLocalStorage` (ALS) tracks async execution contexts, relying solely on ambient ALS carries known hazards in production:
-- Certain third-party transports or uncaught Promise handlers can detach from ALS boundaries.
-- Fallback default values in ALS getters can mask missing contexts and cause silent authorization bypasses.
-- Concurrent requests handled across microtasks could accidentally bleed state if any handler mutates a shared reference.
-
-### 5.2 Explicit Typed `SecurityContext` Architecture
-To guarantee absolute tenant isolation, the MCP Server implements **explicit parameter passing** of a dedicated `SecurityContext` alongside ALS:
-
-```typescript
-// mcp-server/src/types/security.ts
-export interface AuthenticatedUserClaims {
-  userId: string;
-  email: string;
-  role: string;
-  isPro: boolean;
-  clientId: string;
-}
-
-export class SecurityContext {
-  public readonly requestId: string;
-  public readonly isAuthenticated: boolean;
-  public readonly user?: AuthenticatedUserClaims;
-  public readonly rawBearerToken?: string;
-  public readonly scopes: ReadonlySet<string>;
-
-  constructor(options: {
-    requestId: string;
-    rawBearerToken?: string;
-    user?: AuthenticatedUserClaims;
-    scopes?: string[];
-  }) {
-    this.requestId = options.requestId;
-    this.rawBearerToken = options.rawBearerToken;
-    this.user = options.user;
-    this.isAuthenticated = Boolean(options.user && options.rawBearerToken);
-    this.scopes = new Set(options.scopes ?? []);
-  }
-
-  public assertAuthenticated(toolName: string): asserts this is { user: AuthenticatedUserClaims; rawBearerToken: string } {
-    if (!this.isAuthenticated || !this.user || !this.rawBearerToken) {
-      throw new McpSecurityError(
-        `Tool '${toolName}' requires user authentication. Connect your MinnaUz account.`,
-        -32001,
-        { tool: toolName, error: 'unauthorized' }
-      );
-    }
-  }
-
-  public assertScope(requiredScope: string, toolName: string): void {
-    this.assertAuthenticated(toolName);
-    if (!this.scopes.has(requiredScope)) {
-      throw new McpSecurityError(
-        `Tool '${toolName}' requires scope '${requiredScope}'.`,
-        -32003,
-        { tool: toolName, error: 'insufficient_scope', requiredScope }
-      );
-    }
-  }
-}
-```
-
-### 5.3 Enforced Pipeline Rules
-1. **Direct Parameter Injection:** Every tool registration function receives `(input: T, context: SecurityContext)`. Tools **must** read user ID and token exclusively from `context`.
-2. **Explicit API Client Forwarding:** When calling `MinnaUzApiClient`, the method signature mandates passing the token explicitly:
-   ```typescript
-   // Correct pattern:
-   await this.apiClient.getStudentStats(context.rawBearerToken);
-   
-   // Banned pattern:
-   // await this.apiClient.getStudentStats(); // Compile error
-   ```
-3. **Automated Cross-User Isolation Test Suite (`tests/isolation.test.ts`):**
-   - Simulates 50 concurrent interleaved requests across 3 simulated users (User A, User B, Anonymous) within a single event loop.
-   - Asserts that zero responses for User A contain User B's profile ID or progress.
-   - Asserts that anonymous requests never receive private cached payloads from prior authenticated runs.
-
----
-
-## 6. Tool Authorization, Permissions & Cost Protection
-
-### 6.1 Strict Separation of Public Content from Personalized Learning Progress
-
-| Tool Name | Public Mode (Anonymous / Unauthenticated) | Authenticated Mode (Valid Bearer Token) |
-| :--- | :--- | :--- |
-| `get_courses` | Returns published courses: `id`, `title`, `slug`, `level`, `description`, `modulesCount`, `lessonsCount`. **Contains NO completion percentages or user status.** | Includes all course catalog metadata PLUS user-specific `progressPercentage`, `completedLessonsCount`, and enrollment status. |
-| `get_course_details` | Returns syllabus and module outlines. Free lessons marked `isFree: true`. Pro lessons marked `isFree: false`. **Contains NO user lesson checkmarks.** | Unlocks full syllabus and provides per-lesson `isCompleted: boolean` and `completedSections: string[]` for the active student. |
-| `get_lesson_details` | If lesson is free (`isFree: true`), returns content. If lesson is Pro (`isFree: false`), returns `{ isLocked: true, requiredTier: 'PRO' }` **without leaking vocabulary, grammar exercises, or quiz questions.** | If user has active Pro subscription, returns full 5-tab content (Kotoba, Bunpou, Kanji, Renshuu, Kaiwa) plus student's past quiz score. |
-
-### 6.2 Rate Limits & Cost Protection for `translate_japanese_uzbek`
-The backend translation endpoint (`POST /api/ai/translate`) executes LLM inference via Groq (Llama 3.3 70B), creating compute costs. To protect against denial-of-wallet and automated scraping:
-1. **Strict Input Bounds:** Zod schema restricts `text` length to a maximum of **500 characters** per invocation. Requests exceeding 500 characters fail fast at the schema validation layer.
-2. **Sliding-Window Rate Limiting:**
-   - Anonymous clients: Maximum **5 translation calls per minute** per IP.
-   - Authenticated clients: Maximum **15 translation calls per minute** per user ID.
-3. **In-Memory LRU Deduplication Cache:** Identical text queries within a 1-hour window are served directly from an LRU memory cache (maximum 2,000 entries), bypassing repeated backend LLM inference.
-
-### 6.3 5-Tier Safety Matrix
+## 7. Revised Project Structure (`mcp-server/`)
 
 ```text
-┌────────────────────────────────────────────────────────────────────────┐
-│                        MCP TOOL SAFETY MATRIX                          │
-├────────────────────────────────┬───────────────────────────────────────┤
-│ Tier 1: Public Read-Only       │ get_courses, get_course_details,       │
-│                                │ get_lesson_details, get_available_    │
-│                                │ tests, get_test_details, search_      │
-│                                │ learning_materials, translate_ja_uz   │
-├────────────────────────────────┼───────────────────────────────────────┤
-│ Tier 2: Authenticated Read     │ get_my_profile, get_my_subscription,  │
-│                                │ get_my_learning_statistics, get_my_   │
-│                                │ study_plan, get_my_vocabulary,        │
-│                                │ get_my_kanji, get_my_test_history,    │
-│                                │ get_my_test_results                   │
-├────────────────────────────────┼───────────────────────────────────────┤
-│ Tier 3: User State Actions     │ update_lesson_progress, manage_vocab_ │
-│         (Deferred to Post-MVP) │ flashcard, manage_kanji_flashcard,    │
-│                                │ submit_test_answers, save_study_plan  │
-├────────────────────────────────┼───────────────────────────────────────┤
-│ Tier 4: Sensitive Actions      │ Device revocation, store checkout,    │
-│         (EXCLUDED from MCP)    │ payment simulation, password reset    │
-├────────────────────────────────┼───────────────────────────────────────┤
-│ Tier 5: Administrative Actions │ User bans, course editing, teacher CMS│
-│         (STRICTLY PROHIBITED)  │ notification broadcasts, banner CRUD  │
-└────────────────────────────────┴───────────────────────────────────────┘
+mcp-server/
+├── package.json                 # Independent deps + scripts: build, start, stdio, login, logout, whoami, test
+├── tsconfig.json
+├── vitest.config.ts
+├── src/
+│   ├── index.ts                 # HTTP entrypoint (Streamable HTTP)
+│   ├── config/
+│   │   └── env.ts               # Zod env validation (MINNAUZ_API_URL, MINNAUZ_AUTH_SERVER_URL, MCP_RESOURCE_URL, MCP_CREDENTIALS_PATH)
+│   ├── auth/
+│   │   ├── credentials-store.ts # OS Keyring (secret-tool / keytar-free native fallback) + 0600 JSON file fallback
+│   │   ├── token-manager.ts     # Single-flight auto-refresh, rotation persistence, mtime hot-reload
+│   │   ├── oauth-verifier.ts    # Remote JWKS (RS256) verification + iss/aud/exp/scope extraction
+│   │   └── context-resolver.ts  # Resolves SecurityContext per-request for STDIO & HTTP
+│   ├── cli/
+│   │   └── login.ts             # `login` (PKCE loopback), `logout` (revoke + clear), `whoami`
+│   ├── core/
+│   │   ├── mcp-server.ts        # Shared McpServer factory
+│   │   ├── tool-registry.ts     # Declarative tool registration + metadata (tier, scopes, roles, confirmation)
+│   │   ├── permission-engine.ts # Pre-execution Layer 1–5 checks + confirmation enforcement
+│   │   ├── security-context.ts  # Typed SecurityContext + McpSecurityError
+│   │   └── audit-logger.ts      # Sanitized structured logs (JWT/token/secret redaction)
+│   ├── services/
+│   │   └── api-client.ts        # Explicit-token Axios wrapper for Public, User, Teacher, Admin APIs
+│   ├── tools/
+│   │   ├── index.ts
+│   │   ├── public/              # Tier 0: courses, lesson, vocab, kanji, grammar, search, translate, tests
+│   │   ├── user/                # Tier 1: profile, subscription, stats, study-plan, coins/inventory
+│   │   ├── learning/            # Tier 2: progress, study-time, flashcards
+│   │   ├── tests/               # Tier 1 & 2: test history, results, stats, submit
+│   │   ├── teacher/             # Tier 3: students, analytics, groups, feedback, own courses/tests
+│   │   └── admin/               # Tier 4: users, vouchers, coins, subscriptions, platform analytics, audit
+│   ├── resources/
+│   ├── prompts/
+│   ├── transport/
+│   │   ├── stdio.ts             # Thin STDIO adapter -> ContextResolver + Shared Core
+│   │   └── http.ts              # Thin Streamable HTTP adapter -> OAuthVerifier + RFC 9728 challenges
+│   └── types/
+└── tests/
 ```
 
 ---
 
-## 7. Factually Accurate JLPT & Learning Resources
+## 8. Phased Implementation Roadmap (Phases 0–8)
 
-### 7.1 Official JLPT Scoring & Exam Structure
-All JLPT resources in the MCP server strictly cite official authorities: **The Japan Foundation (国際交流基金)** and **Japan Educational Exchanges and Services (JEES / 日本国際教育支援協会)**.
+Each phase blocks the next until its acceptance criteria pass.
 
-#### Official Scoring Mechanics: Item Response Theory (IRT)
-- JLPT does **not** calculate test scores by summing raw question points.
-- Official scores are **Scaled Scores (得点等化)** computed using Item Response Theory (IRT), ensuring that a score of 100 on one test date represents the exact same level of proficiency as a score of 100 on any other test date, regardless of variations in question difficulty.
+### Phase 0 — Existing Codebase Audit & API Inventory
+- **Files:** `docs/MCP_SERVER_IMPLEMENTATION_PLAN.md`, `docs/MCP_OAUTH_SECURITY.md`.
+- **Details:** Finalize API gap list, verify `prisma db push` state, create Prisma baseline (`00000000000000_baseline`), fix `CoursesController` (`OptionalJwtAuthGuard` prep) and `TeacherService` IDOR audit notes.
+- **Acceptance Criteria:** `prisma migrate status` reports clean baseline; architectural & security specs signed off.
 
-#### Official Section & Pass Mark Breakdown
+### Phase 1 — OAuth Database & Backend (`api/`)
+- **Files:**
+  - `[MODIFY]` `api/prisma/schema.prisma`, `api/src/app.module.ts`, `api/src/main.ts`, `api/src/auth/auth.module.ts`
+  - `[NEW]` `api/src/oauth/*` (`oauth.module.ts`, `oauth-keys.service.ts`, `oauth.service.ts`, `oauth.controller.ts`, `strategies/mcp-oauth-jwt.strategy.ts`, `guards/unified-jwt-auth.guard.ts`, `guards/optional-unified-jwt-auth.guard.ts`, `guards/mcp-scopes.guard.ts`, `decorators/mcp-scopes.decorator.ts`, `dto/*.ts`)
+  - `[MODIFY]` `api/src/courses/courses.controller.ts` (use `OptionalUnifiedJwtAuthGuard` instead of manual HS256 `extractUserId`)
+- **Security:** `JwtStrategy` (HS256 + `DeviceSession`) remains untouched; `McpOAuthJwtStrategy` verifies RS256 + `iss` + `aud` + `token_use === 'mcp_oauth'` + active `OAuthGrant`; PKCE `S256`; SHA-256 hashed codes/refresh tokens; RTR reuse family revocation; **5–10 min** access token TTL (`600s` default); separate dev (`api/.oauth-dev-keys.json` gitignored) and prod (`OAUTH_PRIVATE_KEY`/`OAUTH_PUBLIC_KEY`) keys.
+- **Tests:** Jest suite for PKCE, RTR, reuse revocation, `DeviceSession` non-interference, dual HS256/RS256 controller access.
+- **Migration Risk:** Existing `courses.controller.ts` tests/clients must continue passing with HS256 JWTs and anonymous requests.
+- **Acceptance Criteria:** `npm --prefix api test` & `build` pass; `DeviceSession` count unaffected by OAuth logins.
 
-| Level | Exam Sections & Scaled Scoring | Sectional Minimum Pass Mark | Overall Pass Threshold |
-| :--- | :--- | :--- | :--- |
-| **N1** | 1. Language Knowledge (Vocab/Grammar): 0–60 pts<br>2. Reading: 0–60 pts<br>3. Listening: 0–60 pts | **19 / 60 pts** per section | **100 / 180 pts** |
-| **N2** | 1. Language Knowledge (Vocab/Grammar): 0–60 pts<br>2. Reading: 0–60 pts<br>3. Listening: 0–60 pts | **19 / 60 pts** per section | **90 / 180 pts** |
-| **N3** | 1. Language Knowledge (Vocab/Grammar): 0–60 pts<br>2. Reading: 0–60 pts<br>3. Listening: 0–60 pts | **19 / 60 pts** per section | **95 / 180 pts** |
-| **N4** | 1. Language Knowledge & Reading: 0–120 pts<br>2. Listening: 0–60 pts | **38 / 120 pts** (Vocab/Reading)<br>**19 / 60 pts** (Listening) | **90 / 180 pts** |
-| **N5** | 1. Language Knowledge & Reading: 0–120 pts<br>2. Listening: 0–60 pts | **38 / 120 pts** (Vocab/Reading)<br>**19 / 60 pts** (Listening) | **80 / 180 pts** |
+### Phase 2 — OAuth Discovery & Consent UI (`api/` + `web/`)
+- **Files:**
+  - `[NEW]` `api/src/oauth/well-known.controller.ts` (`/.well-known/oauth-authorization-server`)
+  - `[MODIFY]` `api/src/main.ts` (`exclude: ['.well-known/(.*)']`)
+  - `[MODIFY]` `web/next.config.ts` (`/oauth/:path*` -> `/uz/oauth/:path*`), `web/lib/api.ts`, `web/app/[locale]/auth/login/page.tsx` (safe internal `?redirect=`)
+  - `[NEW]` `web/app/[locale]/oauth/consent/page.tsx`, `web/components/settings/ConnectedAppsCard.tsx` (grant list + revoke)
+- **Security:** Open-redirect validation on `?redirect=`, CSRF state verification, strict `redirect_uri` exact matching (except RFC 8252 loopback ports), SSRF-hardened CIMD fetcher.
+- **Tests:** Web build + Consent page flow tests (unauthenticated -> login -> consent -> approve/deny; invalid/expired code requests; grant revocation).
+- **Acceptance Criteria:** End-to-end browser authorization redirects to loopback/callback with valid single-use `code`.
 
-> [!IMPORTANT]
-> **Sectional Minimum Rule:** To pass the JLPT, a test-taker must meet **both** the Overall Pass Threshold **and** the Sectional Minimum for every individual section. Failing even one section disqualifies the candidate, regardless of the aggregate total.
+### Phase 3 — Claude Desktop STDIO Authentication (`mcp-server/`)
+- **Files:**
+  - `[NEW]` `mcp-server/src/auth/credentials-store.ts`, `mcp-server/src/auth/token-manager.ts`, `mcp-server/src/auth/context-resolver.ts`, `mcp-server/src/cli/login.ts`, `mcp-server/src/core/*`
+  - `[MODIFY]` `mcp-server/src/transport/stdio.ts`, `mcp-server/src/config/env.ts`, `mcp-server/package.json`, `~/.config/Claude/claude_desktop_config.json` (local `MINNAUZ_AUTH_SERVER_URL`)
+- **Details:** Implement `npm run login`, `logout`, `whoami`; OS Keyring (`secret-tool` D-Bus Secret Service on Linux / `security` on macOS) with atomic `0600` JSON fallback; single-flight token auto-refresh (`< 60s` expiry window); `mtime` hot-reload so Claude Desktop picks up login without restart.
+- **Tests:** Vitest tests for `CredentialsStore`, `TokenManager` concurrent refresh single-flight, `invalid_grant` cleanup, STDIO integration test.
+- **Acceptance Criteria:** Claude Desktop executes `get_my_profile` and unlocks Pro lessons after `npm run login` with zero manual JWT pasting.
 
-#### Explicit Clarification on Kanji and Vocabulary Requirements
-- **Official Policy:** Since the major 2010 revision, the Japan Foundation and JEES **officially discontinued the publication of kanji and vocabulary specifications**. The exam evaluates communicative competency rather than memorization of a closed syllabus.
-- **Pedagogical Estimates:** In all MCP prompts and resources, kanji and vocabulary figures are explicitly labeled as **"Pedagogical Estimates"** based on standard Japanese educational texts (*Minna no Nihongo*, *Shin Kanzen Master*):
-  - **N5:** ~100 Kanji, ~800 words (Pedagogical estimate)
-  - **N4:** ~300 Kanji, ~1,500 words (Pedagogical estimate)
-  - **N3:** ~650 Kanji, ~3,750 words (Pedagogical estimate)
-  - **N2:** ~1,000 Kanji, ~6,000 words (Pedagogical estimate)
-  - **N1:** ~2,000 Kanji, ~10,000 words (Pedagogical estimate)
+### Phase 4 — Full User Tools (`api/` + `mcp-server/`)
+- **Files:**
+  - `[MODIFY]` `api/src/courses/courses.controller.ts`, `api/src/courses/courses.service.ts` (`GET /api/courses/grammar/all`), `api/src/search/search.service.ts` (add `bunpouItems`)
+  - `[NEW/MODIFY]` `mcp-server/src/tools/public/`, `mcp-server/src/tools/user/`, `mcp-server/src/tools/learning/`, `mcp-server/src/tools/tests/`, `mcp-server/src/services/api-client.ts`
+- **Details:** Complete Tier 0 (`get_grammar_list`), Tier 1 (`get_test_statistics`, `get_my_coins_and_inventory`), and Tier 2 (`update_lesson_progress`, `log_study_time`, `save_study_plan`, `manage_vocab_flashcard`, `manage_kanji_flashcard`, `submit_test_answers`, `claim_daily_checkin`) routed through `PermissionEngine`.
+- **Acceptance Criteria:** All Tier 0–2 tools pass scope, ownership, schema, and cross-user isolation tests.
 
-### 7.2 Linguistic Methodology for Uzbek Native Speakers
-MinnaUz's pedagogical approach takes advantage of natural linguistic affinities between the Uzbek and Japanese languages:
-1. **Shared Syntactic Architecture (SOV):** Both Japanese and Uzbek follow strict **Subject-Object-Verb (SOV)** word order, eliminating the syntactic inversion challenges faced by native English speakers.
-2. **Agglutinative Postpositional Systems:**
-   - Uzbek dative `-ga` corresponds naturally to Japanese direction/indirect object particles `に` (ni) and `へ` (e).
-   - Uzbek locative `-da` corresponds to location of action `で` (de) and static existence `に` (ni).
-   - Uzbek ablative `-dan` corresponds to source particle `から` (kara).
-   - Uzbek accusative `-ni` corresponds to direct object marker `を` (o).
-   - Uzbek topic marker *-chi* / *esa* corresponds to topic particle `は` (wa).
-3. **Phonetic Clarity:** Both languages share pure, stable 5-vowel phonemes (/a/, /i/, /u/, /e/, /o/) without English vowel dipthongization or unpredictable stress shifts.
+### Phase 5 — Teacher & Super Admin Tools (`api/` + `mcp-server/`)
+- **Files:**
+  - `[MODIFY]` `api/src/teacher/teacher.service.ts` (fix IDOR on `getStudentDetail` & `sendStudentFeedback`), `api/src/teacher/teacher.controller.ts` (add `analytics`, `groups`), `api/src/admin/admin-courses.controller.ts` (tighten `TEACHER` module/lesson ownership)
+  - `[NEW]` `api/src/admin/admin-audit.service.ts`, `api/src/admin/admin-vouchers.controller.ts`, `api/src/admin/admin-coins.controller.ts`, confirmation challenge endpoint/service
+  - `[NEW]` `mcp-server/src/tools/teacher/*`, `mcp-server/src/tools/admin/*`
+- **Security:** `Role.SUPER_ADMIN` strictly enforced for Tier 4; every Tier 3/4 operation verifies DB role + ownership (`authorId`/`Group`); destructive/financial actions require 2-step confirmation token and write `McpAuditLog`.
+- **Acceptance Criteria:** Unauthorized role/ownership/confirmation attempts fail with `403`/JSON-RPC error and log security audit events.
 
----
+### Phase 6 — Remote Streamable HTTP Hardening (`mcp-server/`)
+- **Files:**
+  - `[MODIFY]` `mcp-server/src/transport/http.ts`, `mcp-server/src/auth/oauth-verifier.ts`
+- **Details:** Local JWKS RS256 verification (`jose`), strict `aud`/`iss`/`exp`/`scope` enforcement, RFC 9728 `401`/`403` `WWW-Authenticate` challenges, per-user/IP rate limits, `AuditLogger` redaction, `isolation.test.ts` updated for concurrent multi-tier requests.
+- **Acceptance Criteria:** Concurrent interleaved HTTP tests verify zero cross-tenant leakage and strict scope enforcement.
 
-## 8. Deployment Compatibility with Existing MinnaUz Architecture
+### Phase 7 — ChatGPT & Claude Web Compatibility
+- **Files:**
+  - `[MODIFY]` `api/src/oauth/*` (RFC 7591 DCR `POST /api/oauth/register` + CIMD validation + client-specific redirect rules), `mcp-server/src/transport/http.ts` (`GET/POST/DELETE /mcp`, SSE `Accept` negotiation, `Mcp-Session-Id` header handling if required by client)
+- **Acceptance Criteria:** Remote OAuth flow verified against ChatGPT and Claude Web connector specifications over HTTPS.
 
-### 8.1 Process Supervision (PM2)
-The existing MinnaUz host runs backend and frontend services under PM2. The MCP server integrates directly into this topology:
-
-```bash
-# Production ecosystem configuration (pm2.config.js)
-module.exports = {
-  apps: [
-    {
-      name: 'minnauz-api',
-      cwd: '/var/www/minnauz/api',
-      script: 'dist/main.js',
-      env: { PORT: 3001, NODE_ENV: 'production' }
-    },
-    {
-      name: 'minnauz-web',
-      cwd: '/var/www/minnauz/web',
-      script: 'npm',
-      args: 'start',
-      env: { PORT: 3000, NODE_ENV: 'production' }
-    },
-    {
-      name: 'minnauz-mcp',
-      cwd: '/var/www/minnauz/mcp-server',
-      script: 'dist/index.js',
-      instances: 2,
-      exec_mode: 'cluster',
-      kill_timeout: 10000,
-      env: {
-        PORT: 3002,
-        NODE_ENV: 'production',
-        MINNAUZ_API_URL: 'http://127.0.0.1:3001/api'
-      }
-    }
-  ]
-};
-```
-
-### 8.2 Host Nginx Reverse Proxy & TLS Configuration (`mcp.minna.uz`)
-The reverse proxy terminates TLS using Let's Encrypt and forwards chunked HTTP traffic without proxy buffering:
-
-```nginx
-# /etc/nginx/sites-available/mcp.minna.uz
-server {
-    listen 80;
-    server_name mcp.minna.uz;
-    return 301 https://$host$request_uri;
-}
-
-server {
-    listen 443 ssl http2;
-    server_name mcp.minna.uz;
-
-    ssl_certificate /etc/letsencrypt/live/mcp.minna.uz/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/mcp.minna.uz/privkey.pem;
-
-    ssl_protocols TLSv1.2 TLSv1.3;
-    ssl_ciphers HIGH:!aNULL:!MD5;
-    ssl_prefer_server_ciphers on;
-
-    # Buffering MUST be disabled for Streamable HTTP chunked streaming
-    proxy_buffering off;
-    proxy_cache off;
-    chunked_transfer_encoding on;
-
-    # Timeouts for interactive LLM tool execution
-    proxy_read_timeout 300s;
-    proxy_send_timeout 300s;
-    proxy_connect_timeout 10s;
-
-    # Core MCP transport
-    location /mcp {
-        proxy_pass http://127.0.0.1:3002/mcp;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-
-    # RFC 9728 Discovery endpoint
-    location /.well-known/oauth-protected-resource {
-        proxy_pass http://127.0.0.1:3002/.well-known/oauth-protected-resource;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-    }
-
-    # Shallow health check for uptime monitors
-    location /health {
-        proxy_pass http://127.0.0.1:3002/health;
-        access_log off;
-    }
-
-    # Deep readiness probe
-    location /readyz {
-        proxy_pass http://127.0.0.1:3002/readyz;
-        access_log off;
-    }
-}
-```
-
-### 8.3 Health Monitoring & Graceful Termination
-1. **Health Routes:**
-   - `/health`: Instant 200 OK returning process memory and uptime.
-   - `/livez`: Liveness check verifying the HTTP event loop is responsive.
-   - `/readyz`: Readiness check that executes an internal HTTP ping to `api.minna.uz/api` to verify backend reachability.
-2. **Graceful Shutdown Protocol:**
-   - Handles `SIGTERM` and `SIGINT`.
-   - Stops accepting new `/mcp` HTTP connections.
-   - Grants in-flight MCP tool executions up to **10 seconds** to complete cleanly before terminating process.
-3. **Structured Log Sanitization:**
-   - Application logger intercepts all outgoing log entries.
-   - Automatically redacts `Authorization`, `x-minnauz-token`, email addresses, and JWT strings matching regex pattern `ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+`.
+### Phase 8 — Security Audit & Production Deployment
+- **Details:** Nginx config for `mcp.minna.uz` and `api.minna.uz` (`/.well-known/*`, `proxy_buffering off`), PM2 ecosystem (`minnauz-mcp`), TLS verification, rate-limit tuning, penetration/security checklist sign-off, sync docs to `docs/`.
+- **Acceptance Criteria:** All items in Section 9 checklist pass in staging/production verification.
 
 ---
 
-## 9. Phased Execution Roadmap
+## 9. Testing & Acceptance Checklist
 
-### Phase 1: Architecture Review & Alignment (Current Phase)
-- [x] Complete security audit of existing NestJS backend.
-- [x] Specify RFC 9728, RFC 8414, CIMD, and PKCE OAuth 2.1 protocol architecture.
-- [x] Define explicit `SecurityContext` propagation and zero-raw-token database storage.
-- [x] Differentiate public vs authenticated schemas across all course tools.
-- [x] Align deployment manifests with existing PM2 and Nginx infrastructure.
-- [ ] Receive formal human sign-off on open design decisions.
-
-### Phase 2: Backend OAuth 2.1 Prerequisite Implementation (`api/` & `web/`)
-- [ ] Add Prisma models: `OAuthClient`, `OAuthCode`, `OAuthRefreshToken` with SHA-256 hashed fields.
-- [ ] Generate database migration: `npx prisma migrate dev --name add_oauth_tables`.
-- [ ] Implement `OAuthModule` in NestJS with `/api/oauth/authorize`, `/api/oauth/token`, `/api/oauth/jwks.json`, and `/api/oauth/revoke`.
-- [ ] Implement consent page in Next.js (`web/app/[locale]/oauth/consent/page.tsx`).
-- [ ] Add backend endpoint `GET /api/courses/grammar/all` and include `bunpou_items` in `SearchService`.
-
-### Phase 3: Independent `mcp-server` Scaffolding
-- [ ] Create `MinnaUz/mcp-server/package.json` with `@modelcontextprotocol/sdk`, `express`, `zod`, `axios`.
-- [ ] Configure `tsconfig.json` (strict ESM).
-- [ ] Configure `vitest.config.ts`.
-- [ ] Implement `src/config/env.ts` with strict Zod schema.
-- [ ] Implement `src/services/api-client.ts` with explicit token parameters and 10s timeouts.
-
-### Phase 4: Transport, Security Layer & Discovery
-- [ ] Implement Streamable HTTP transport handler on `POST /mcp`.
-- [ ] Implement RFC 9728 endpoint `GET /.well-known/oauth-protected-resource`.
-- [ ] Implement `/health`, `/livez`, `/readyz`.
-- [ ] Implement explicit `SecurityContext` pipeline and `WWW-Authenticate` challenge responses.
-- [ ] Implement optional local developer STDIO runner (`src/transport/stdio.ts`).
-
-### Phase 5: Tool, Resource & Prompt Suite Implementation
-- [ ] Implement Tier 1 Public Tools (`get_courses`, `get_course_details`, `get_lesson_details`, `search_learning_materials`, `translate_japanese_uzbek`, `get_available_tests`, `get_test_details`).
-- [ ] Implement Tier 2 Authenticated Read Tools (`get_my_profile`, `get_my_subscription`, `get_my_learning_statistics`, `get_my_study_plan`, `get_my_vocabulary`, `get_my_kanji`, `get_my_test_history`, `get_my_test_results`).
-- [ ] Implement 4 Resources (`platform/info`, `jlpt/guide`, `methodology/uzbek-japanese`, `courses/catalog`).
-- [ ] Implement 3 Prompts (`japanese_sensei`, `jlpt_exam_tutor`, `grammar_breakdown`).
-
-### Phase 6: Automated Verification & Regression Testing
-- [ ] Parameter validation tests with Zod.
-- [ ] Cross-user concurrency isolation tests (`tests/isolation.test.ts`).
-- [ ] Mocked backend failure tests (401, 403, 404, 500, timeout).
-- [ ] Monorepo verification: `npm --prefix api test` and `npm --prefix web build`.
-
-### Phase 7: Host Deployment & Documentation
-- [ ] Create `mcp-server/README.md` with Claude Desktop and ChatGPT setup instructions.
-- [ ] Update root `README.md`.
-- [ ] Provision PM2 process `minnauz-mcp` and Nginx host block for `mcp.minna.uz`.
+- [ ] **Backend (`api/`):**
+  - [ ] `OAuthService` unit/integration tests: PKCE `S256` valid/invalid, SHA-256 storage, 5–10m JWT TTL, RTR rotation, reuse family revocation, `DeviceSession` untouched.
+  - [ ] `McpOAuthJwtStrategy` & `UnifiedJwtAuthGuard`: HS256 backward compatibility + RS256 `aud`/`iss`/`grantId` validation.
+  - [ ] `CoursesController` & `TeacherService`: Pro lesson gating, student-teacher ownership (`403` on non-assigned student).
+  - [ ] `SUPER_ADMIN` & `McpAuditLog`: Tier 4 rejects `ADMIN`/`TEACHER`/`USER`, requires confirmation, records audit entry.
+- [ ] **MCP Server (`mcp-server/`):**
+  - [ ] `CredentialsStore` (Keyring + `0600` fallback), `TokenManager` (single-flight concurrent refresh, `mtime` reload, `invalid_grant`).
+  - [ ] `PermissionEngine` & `ToolRegistry`: Tier 0–4 scope/role/confirmation checks.
+  - [ ] `http.test.ts` & `isolation.test.ts`: 50 concurrent interleaved requests across Anonymous / User A / User B / Teacher / SuperAdmin.
+- [ ] **Frontend (`web/`):**
+  - [ ] `npm run build` succeeds; `/auth/login?redirect=...` safe redirect; `/oauth/consent` approve & deny; Connected Apps revoke UI.
+- [ ] **Production Readiness:**
+  - [ ] `GET https://mcp.minna.uz/.well-known/oauth-protected-resource` & `GET https://api.minna.uz/.well-known/oauth-authorization-server` return valid HTTPS JSON.
+  - [ ] No raw tokens or secrets appear in logs (`mcp-server` or `api`).
 
 ---
 
-## 10. List of Remaining Decisions Requiring Human Approval
+## 10. Unresolved Architectural Decisions
 
-The following decisions require confirmation before implementation work begins:
-
-1. **OAuth Implementation Strategy & Phasing:**
-   - **Recommendation:** Implement Phase 2 (`OAuthModule` in NestJS + consent page in Next.js) before public launch of the MCP server, providing compliance with ChatGPT's remote MCP specification and RFC 9728.
-   - **Alternative (Developer Early Access):** For immediate internal testing, build the MCP server using local STDIO mode with a static developer token in `.env`, deferring the public HTTP server and OAuth until backend approval is finalized.
-2. **Grammar Search Backend Endpoint:**
-   - **Decision:** Approval to add `GET /api/courses/grammar/all` and include `bunpou_items` in `SearchService.globalSearch` within `api/src/courses/` and `api/src/search/` so the MCP server can offer standalone grammar lookups.
-3. **Subdomain & DNS Delegation:**
-   - **Decision:** Confirming `mcp.minna.uz` as the designated production domain and authorizing DNS record creation pointing to the host IP.
-4. **Third-Party AI Client Metadata Policy (CIMD):**
-   - **Decision:** Choosing whether to enable automatic approval for standard AI client metadata documents (ChatGPT, Claude) via CIMD, or restricting access to pre-registered OAuth clients managed manually by MinnaUz administrators.
+1. **Dynamic Client Registration (DCR) vs. Curated Allowlist for ChatGPT/Claude Web:**
+   Should `POST /api/oauth/register` (RFC 7591) allow open registration for HTTPS callbacks (rate-limited + public scopes only), or restrict `redirect_uris` to a curated allowlist of known AI platforms (`chatgpt.com`, `claude.ai`, `cursor.sh`, localhost)?
+2. **Linux Secret Service Dependency Choice in `mcp-server`:**
+   Use native `secret-tool` CLI invocation (zero native C++ addon/build dependencies, falls back gracefully to `0600` encrypted/JSON file on headless servers) vs. adding a native node-addon dependency (`keytar` / `@napi-rs/keyring`)? *(Recommended: `secret-tool` subprocess with AES-256-GCM or `0600` file fallback so `mcp-server` stays lightweight and compiles cleanly without `libsecret-dev` headers.)*
+3. **Tier 4 (`SUPER_ADMIN`) Availability over Remote HTTP MCP:**
+   Should Tier 4 (`admin:*`) scopes be permitted **only** on Local STDIO / explicitly allowlisted admin clients, or also enabled on remote AI web clients? *(Recommended: disabled by default on remote DCR/CIMD clients; require explicit `allowPrivilegedScopes: true` client flag + 2-step confirmation.)*
+4. **Test Submission via MCP (`submit_test_answers`):**
+   Should `submit_test_answers` in Tier 2 allow submitting full official mock exams via AI, or restrict MCP writes to practice drills/flashcards/study-plan so official mock exam integrity is preserved?

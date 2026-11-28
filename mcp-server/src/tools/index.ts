@@ -1,19 +1,24 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { MinnaUzApiClient } from '../services/api-client.js';
-import { SecurityContext } from '../types/security.js';
-import { registerUserTools } from './user.tools.js';
-import { registerCourseTools } from './courses.tools.js';
-import { registerLearningTools } from './learning.tools.js';
-import { registerTestTools } from './tests.tools.js';
+import { ContextAccessor } from '../core/tool-registry.js';
+import { registerPublicCourseTools } from './public/courses.tools.js';
+import { registerPublicLearningTools } from './public/learning-public.tools.js';
+import { registerUserTools } from './user/user.tools.js';
+import { registerLearningProgressTools } from './learning/learning-progress.tools.js';
+import { registerTestTools } from './tests/tests.tools.js';
+import { registerTeacherTools } from './teacher/teacher.tools.js';
+import { registerAdminTools } from './admin/admin.tools.js';
 
 export function registerAllTools(
   server: McpServer,
   apiClient: MinnaUzApiClient,
-  getContext: () => SecurityContext
+  getContext: ContextAccessor
 ) {
+  registerPublicCourseTools(server, apiClient, getContext);
+  registerPublicLearningTools(server, apiClient, getContext);
   registerUserTools(server, apiClient, getContext);
-  registerCourseTools(server, apiClient, getContext);
-  registerLearningTools(server, apiClient, getContext);
+  registerLearningProgressTools(server, apiClient, getContext);
   registerTestTools(server, apiClient, getContext);
+  registerTeacherTools(server, apiClient, getContext);
+  registerAdminTools(server, apiClient, getContext);
 }
-

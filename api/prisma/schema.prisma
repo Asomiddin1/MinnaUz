@@ -102,6 +102,8 @@ model User {
   feedbacksGiven    TeacherFeedback[] @relation("TeacherFeedbackGiven")
   feedbacksReceived TeacherFeedback[] @relation("StudentFeedbackReceived")
   storedFiles       StoredFile[]
+  oauthGrants       OAuthGrant[]
+  oauthCodes        OAuthCode[]
 
   @@map("users")
 }
@@ -733,5 +735,142 @@ model TeacherFeedback {
   @@index([teacherId])
   @@index([studentId])
   @@map("teacher_feedbacks")
+}
+
+// ==========================================
+// MCP OAUTH 2.1, AUDIT LOGS & VOUCHERS
+// ==========================================
+
+enum OAuthClientType {
+  PRE_REGISTERED
+  CIMD
+  DYNAMIC_DCR
+}
+
+model OAuthClient {
+  id                    String          @id @default(uuid())
+  clientId              String          @unique
+  clientSecretHash      String?
+  name                  String
+  logoUrl               String?
+  clientType            OAuthClientType @default(PRE_REGISTERED)
+  redirectUris          String[]
+  allowedScopes         String[]
+  isPublic              Boolean         @default(true)
+  isFirstParty          Boolean         @default(false)
+  allowLoopback         Boolean         @default(false)
+  allowPrivilegedScopes Boolean         @default(false)
+  metadataFetchedAt     DateTime?
+  isActive              Boolean         @default(true)
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  grants                OAuthGrant[]
+  codes                 OAuthCode[]
+
+  @@index([clientType, isActive])
+  @@map("oauth_clients")
+}
+
+model OAuthGrant {
+  id               String              @id @default(uuid())
+  userId           String
+  clientId         String
+  installationName String?
+  scopes           String[]
+  resource         String              @default("https://mcp.minna.uz")
+  lastUsedAt       DateTime?
+  revokedAt        DateTime?
+  revokeReason     String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client           OAuthClient         @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  refreshTokens    OAuthRefreshToken[]
+
+  @@index([userId, revokedAt])
+  @@index([clientId, revokedAt])
+  @@map("oauth_grants")
+}
+
+model OAuthCode {
+  id                  String      @id @default(uuid())
+  codeHash            String      @unique
+  userId              String
+  clientId            String
+  installationName    String?
+  redirectUri         String
+  scopes              String[]
+  resource            String
+  codeChallenge       String
+  codeChallengeMethod String      @default("S256")
+  expiresAt           DateTime
+  usedAt              DateTime?
+  createdAt           DateTime    @default(now())
+
+  user                User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client              OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("oauth_codes")
+}
+
+model OAuthRefreshToken {
+  id             String     @id @default(uuid())
+  tokenHash      String     @unique
+  familyId       String
+  grantId        String
+  replacedByHash String?
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  createdAt      DateTime   @default(now())
+
+  grant          OAuthGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  @@index([grantId, revokedAt])
+  @@index([familyId, revokedAt])
+  @@index([expiresAt])
+  @@map("oauth_refresh_tokens")
+}
+
+model McpAuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  grantId    String?
+  clientId   String?
+  transport  String
+  tier       Int
+  toolName   String
+  action     String
+  targetType String?
+  targetId   String?
+  status     String
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@index([tier, createdAt])
+  @@map("mcp_audit_logs")
+}
+
+model Voucher {
+  id              String    @id @default(uuid())
+  code            String    @unique
+  discountPercent Int?
+  bonusCoins      Int?
+  maxUses         Int       @default(1)
+  usedCount       Int       @default(0)
+  expiresAt       DateTime?
+  isActive        Boolean   @default(true)
+  createdById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([isActive, expiresAt])
+  @@map("vouchers")
 }
 
