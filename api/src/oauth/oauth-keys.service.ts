@@ -192,7 +192,7 @@ export class OAuthKeysService implements OnModuleInit {
   verifyAccessToken(
     token: string,
     expectedIss: string,
-    expectedAud: string,
+    expectedAud: string | string[],
   ): McpOAuthAccessTokenPayload {
     this.initializeKeys();
     const parts = token.split('.');
@@ -229,7 +229,10 @@ export class OAuthKeysService implements OnModuleInit {
     if (payload.iss !== expectedIss) {
       throw new Error('Invalid JWT issuer');
     }
-    if (payload.aud !== expectedAud) {
+    const allowedAudiences = Array.isArray(expectedAud)
+      ? expectedAud
+      : [expectedAud];
+    if (!allowedAudiences.includes(payload.aud)) {
       throw new Error('Invalid JWT audience');
     }
     if (payload.token_use !== 'mcp_oauth') {

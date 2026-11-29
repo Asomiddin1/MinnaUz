@@ -7,14 +7,15 @@ export interface ToolPermissionPolicy {
   requiredScopes?: string[];
   allowedRoles?: string[];
   requiresConfirmation?: boolean;
+  readOnly?: boolean;
+  destructive?: boolean;
 }
 
 export class PermissionEngine {
-  static enforce(
+  static enforceAuthAndPermissions(
     toolName: string,
     policy: ToolPermissionPolicy,
-    context: SecurityContext,
-    args?: Record<string, unknown>
+    context: SecurityContext
   ): void {
     if (policy.tier === 0) {
       return;
@@ -31,6 +32,15 @@ export class PermissionEngine {
     if (policy.allowedRoles && policy.allowedRoles.length > 0) {
       context.assertRole(policy.allowedRoles, toolName);
     }
+  }
+
+  static enforce(
+    toolName: string,
+    policy: ToolPermissionPolicy,
+    context: SecurityContext,
+    args?: Record<string, unknown>
+  ): void {
+    this.enforceAuthAndPermissions(toolName, policy, context);
 
     if (policy.requiresConfirmation) {
       const confirmationToken =

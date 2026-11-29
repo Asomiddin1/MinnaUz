@@ -7,6 +7,7 @@ import {
   McpOAuthAccessTokenPayload,
   OAuthKeysService,
 } from '../oauth-keys.service';
+import { resolveMcpResourceUrls } from '../oauth.constants';
 
 @Injectable()
 export class McpOAuthJwtStrategy extends PassportStrategy(
@@ -35,10 +36,8 @@ export class McpOAuthJwtStrategy extends PassportStrategy(
     ).replace(/\/+$/, '');
   }
 
-  private getExpectedAudience(): string {
-    return (
-      process.env.MCP_RESOURCE_URL || 'https://mcp.minna.uz'
-    ).replace(/\/+$/, '');
+  private getExpectedAudiences(): string[] {
+    return resolveMcpResourceUrls(process.env.MCP_RESOURCE_URL).acceptedAudiences;
   }
 
   async validate(req: Request, payload: McpOAuthAccessTokenPayload) {
@@ -54,7 +53,7 @@ export class McpOAuthJwtStrategy extends PassportStrategy(
       throw new UnauthorizedException('Invalid MCP OAuth token issuer');
     }
 
-    if (payload.aud !== this.getExpectedAudience()) {
+    if (!this.getExpectedAudiences().includes(payload.aud)) {
       throw new UnauthorizedException('Invalid MCP OAuth token audience');
     }
 

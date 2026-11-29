@@ -1,9 +1,9 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
+import { AppValidationPipe } from './common/pipes/app-validation.pipe';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -19,15 +19,22 @@ async function bootstrap() {
     .map((o) => o.trim())
     .filter(Boolean);
 
+  const aiClientOrigins = new Set([
+    'https://chatgpt.com',
+    'https://chat.openai.com',
+    'https://claude.ai',
+  ]);
+
   app.enableCors({
     origin: (origin, callback) => {
       // Allow requests with no origin (e.g. mobile apps, curl, Postman)
       if (!origin) return callback(null, true);
 
-      // Check explicit config
+      // Check explicit config and AI MCP clients
       if (
         configuredOrigins.includes(origin) ||
-        configuredOrigins.includes('*')
+        configuredOrigins.includes('*') ||
+        aiClientOrigins.has(origin)
       ) {
         return callback(null, true);
       }
@@ -58,14 +65,8 @@ async function bootstrap() {
     ],
   });
 
-  // Global Validation
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      transform: true,
-      forbidNonWhitelisted: true,
-    }),
-  );
+  // Global Validation (strict across API, safe whitelist stripping on OAuth 2.1 protocol DTOs)
+  app.useGlobalPipes(new AppValidationPipe());
 
   // Global API prefix (exclude RFC 8414 /.well-known/* discovery endpoints)
   app.setGlobalPrefix('api', {

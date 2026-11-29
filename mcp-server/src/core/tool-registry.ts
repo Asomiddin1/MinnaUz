@@ -6,6 +6,60 @@ import { AuditLogger } from './audit-logger.js';
 
 export type ContextAccessor = () => SecurityContext | Promise<SecurityContext>;
 
+export type ToolSecurityScheme =
+  | { type: 'noauth' }
+  | { type: 'oauth2'; scopes: string[] };
+
+export interface ToolAnnotations {
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+}
+
+export interface RegisteredToolMetadata {
+  policy: ToolPermissionPolicy;
+  securitySchemes: ToolSecurityScheme[];
+  annotations: ToolAnnotations;
+}
+
+const serverToolMetadata = new WeakMap<
+  McpServer,
+  Map<string, RegisteredToolMetadata>
+>();
+
+export function getRegisteredToolMetadata(
+  server: McpServer
+): Map<string, RegisteredToolMetadata> {
+  let map = serverToolMetadata.get(server);
+  if (!map) {
+    map = new Map();
+    serverToolMetadata.set(server, map);
+  }
+  return map;
+}
+
+export function buildToolSecuritySchemes(
+  policy: ToolPermissionPolicy
+): ToolSecurityScheme[] {
+  if (policy.tier === 0) {
+    return [{ type: 'noauth' }];
+  }
+  return [
+    {
+      type: 'oauth2',
+      scopes: [...(policy.requiredScopes ?? [])],
+    },
+  ];
+}
+
+export function buildToolAnnotations(
+  policy: ToolPermissionPolicy
+): ToolAnnotations {
+  const readOnlyHint = policy.readOnly ?? policy.tier <= 1;
+  const destructiveHint =
+    policy.destructive ?? Boolean(!readOnlyHint && policy.requiresConfirmation);
+  return { readOnlyHint, destructiveHint };
+}
+
 export function registerProtectedTool<T extends ZodRawShape>(
   server: McpServer,
   getContext: ContextAccessor,
@@ -15,6 +69,14 @@ export function registerProtectedTool<T extends ZodRawShape>(
   schema: T,
   handler: (args: any, context: SecurityContext) => Promise<unknown>
 ) {
+  const securitySchemes = buildToolSecuritySchemes(policy);
+  const annotations = buildToolAnnotations(policy);
+  getRegisteredToolMetadata(server).set(name, {
+    policy,
+    securitySchemes,
+    annotations,
+  });
+
   const cb = async (args: any) => {
     const context: SecurityContext = await getContext();
     try {
@@ -60,5 +122,14 @@ export function registerProtectedTool<T extends ZodRawShape>(
     }
   };
 
-  (server.tool as any)(name, description, schema, cb);
+  (server as any).registerTool(
+    name,
+    {
+      description,
+      inputSchema: schema,
+      annotations,
+      _meta: { securitySchemes },
+    },
+    cb
+  );
 }

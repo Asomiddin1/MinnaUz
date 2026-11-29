@@ -8,13 +8,13 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
+import * as net from 'net';
 import { OAuthClientType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { Role } from '../auth/roles.enum';
 import { OAuthKeysService } from './oauth-keys.service';
 import {
   ALL_OAUTH_SCOPES,
-  ALLOWED_DCR_REDIRECT_HOSTS,
   CLAUDE_DESKTOP_CLIENT_ID,
   OAUTH_ACCESS_TOKEN_TTL_SECONDS,
   OAUTH_AUTH_CODE_TTL_MS,
@@ -22,6 +22,8 @@ import {
   USER_READ_SCOPES,
   USER_WRITE_SCOPES,
   filterScopesForRole,
+  isAllowedDcrHttpsRedirectUri,
+  resolveMcpResourceUrls,
 } from './oauth.constants';
 import {
   ApproveConsentDto,
@@ -31,6 +33,8 @@ import {
   TokenRequestDto,
 } from './dto/oauth.dto';
 import { fetchJsonWithSsrfProtection, isPrivateOrReservedIp } from './ssrf-guard';
+
+const CIMD_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 function sha256Hex(input: string): string {
   return createHash('sha256').update(input).digest('hex');
@@ -43,6 +47,65 @@ function sha256Base64Url(input: string): string {
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/g, '');
+}
+
+function timingSafeHexEqual(aHex: string, bHex: string): boolean {
+  const a = Buffer.from(aHex);
+  const b = Buffer.from(bHex);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function parseBasicAuthHeader(
+  authHeader?: string,
+): { clientId: string; clientSecret: string } | null {
+  if (!authHeader || !authHeader.startsWith('Basic ')) {
+    return null;
+  }
+  try {
+    const decoded = Buffer.from(authHeader.slice(6).trim(), 'base64').toString(
+      'utf8',
+    );
+    const colonIdx = decoded.indexOf(':');
+    if (colonIdx === -1) return null;
+    const rawId = decoded.slice(0, colonIdx);
+    const rawSecret = decoded.slice(colonIdx + 1);
+    return {
+      clientId: decodeURIComponent(rawId.replace(/\+/g, ' ')),
+      clientSecret: decodeURIComponent(rawSecret.replace(/\+/g, ' ')),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function assertSafeCimdRedirectUri(rawUri: string): void {
+  let u: URL;
+  try {
+    u = new URL(rawUri);
+  } catch {
+    throw new BadRequestException(`Invalid CIMD redirect_uri: ${rawUri}`);
+  }
+  if (u.protocol !== 'https:') {
+    throw new BadRequestException(
+      `CIMD redirect_uri must use HTTPS: ${rawUri}`,
+    );
+  }
+  if (u.username || u.password || u.hash || rawUri.includes('*')) {
+    throw new BadRequestException(
+      `Unsafe CIMD redirect_uri rejected: ${rawUri}`,
+    );
+  }
+  const host = u.hostname.toLowerCase();
+  if (
+    host === 'localhost' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    (net.isIP(host) !== 0 && isPrivateOrReservedIp(host))
+  ) {
+    throw new BadRequestException(
+      `Private/internal CIMD redirect_uri host blocked: ${host}`,
+    );
+  }
 }
 
 function isSafeLoopbackUri(rawUri: string): boolean {
@@ -88,9 +151,16 @@ export class OAuthService implements OnModuleInit {
   }
 
   getResourceUrl(): string {
-    return (
-      process.env.MCP_RESOURCE_URL || 'https://mcp.minna.uz'
-    ).replace(/\/+$/, '');
+    return resolveMcpResourceUrls(process.env.MCP_RESOURCE_URL).canonical;
+  }
+
+  getLegacyOriginResourceUrl(): string {
+    return resolveMcpResourceUrls(process.env.MCP_RESOURCE_URL).legacyOrigin;
+  }
+
+  getAcceptedAudiences(): string[] {
+    return resolveMcpResourceUrls(process.env.MCP_RESOURCE_URL)
+      .acceptedAudiences;
   }
 
   getWebUrl(): string {
@@ -138,9 +208,10 @@ export class OAuthService implements OnModuleInit {
       response_types_supported: ['code'],
       grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: ['S256'],
-      token_endpoint_auth_methods_supported: ['none'],
+      token_endpoint_auth_methods_supported: ['none', 'client_secret_basic'],
       scopes_supported: [...ALL_OAUTH_SCOPES],
       client_id_metadata_document_supported: true,
+      authorization_response_iss_parameter_supported: true,
     };
   }
 
@@ -149,7 +220,14 @@ export class OAuthService implements OnModuleInit {
       where: { clientId },
     });
 
-    if (client) {
+    const isCimd = clientId.startsWith('https://');
+    const cimdCacheFresh =
+      client?.clientType === OAuthClientType.CIMD &&
+      client.metadataFetchedAt &&
+      Date.now() - new Date(client.metadataFetchedAt).getTime() <
+        CIMD_CACHE_TTL_MS;
+
+    if (client && (!isCimd || cimdCacheFresh)) {
       if (!client.isActive) {
         throw new BadRequestException('OAuth client is disabled');
       }
@@ -157,13 +235,18 @@ export class OAuthService implements OnModuleInit {
     }
 
     // Check if client_id is a CIMD HTTPS URL
-    if (clientId.startsWith('https://')) {
+    if (isCimd) {
+      if (client && !client.isActive) {
+        throw new BadRequestException('OAuth client is disabled');
+      }
+
       const metadata = await fetchJsonWithSsrfProtection<{
         client_id?: string;
         client_name?: string;
         logo_uri?: string;
         redirect_uris?: string[];
         scope?: string;
+        token_endpoint_auth_method?: string;
       }>(clientId);
 
       if (metadata.client_id !== clientId) {
@@ -176,6 +259,20 @@ export class OAuthService implements OnModuleInit {
         metadata.redirect_uris.length === 0
       ) {
         throw new BadRequestException('CIMD document missing redirect_uris');
+      }
+      for (const uri of metadata.redirect_uris) {
+        if (typeof uri !== 'string') {
+          throw new BadRequestException('Invalid CIMD redirect_uri entry');
+        }
+        assertSafeCimdRedirectUri(uri);
+      }
+      if (
+        metadata.token_endpoint_auth_method &&
+        metadata.token_endpoint_auth_method !== 'none'
+      ) {
+        throw new BadRequestException(
+          `Unsupported CIMD token_endpoint_auth_method: ${metadata.token_endpoint_auth_method}`,
+        );
       }
 
       const defaultRemoteScopes = [
@@ -229,13 +326,14 @@ export class OAuthService implements OnModuleInit {
   }
 
   private normalizeAndValidateResource(resource?: string): string {
-    const expected = this.getResourceUrl();
-    if (!resource) return expected;
-    const normalized = resource.replace(/\/+$/, '');
-    if (normalized !== expected) {
-      throw new BadRequestException(`Unsupported resource indicator: ${resource}`);
-    }
-    return normalized;
+    const { canonical, legacyOrigin } = resolveMcpResourceUrls(
+      process.env.MCP_RESOURCE_URL,
+    );
+    if (!resource) return canonical;
+    const normalized = resource.trim().replace(/\/+$/, '');
+    if (normalized === canonical) return canonical;
+    if (normalized === legacyOrigin) return legacyOrigin;
+    throw new BadRequestException(`Unsupported resource indicator: ${resource}`);
   }
 
   async validateAuthorizeRequest(query: AuthorizeQueryDto) {
@@ -255,6 +353,15 @@ export class OAuthService implements OnModuleInit {
     }
 
     const client = await this.resolveClient(query.client_id);
+    if (!client.isFirstParty && (!query.state || !query.state.trim())) {
+      throw new BadRequestException(
+        'state parameter is required for external OAuth clients',
+      );
+    }
+    if (query.state && /[\x00-\x1f\x7f]/.test(query.state)) {
+      throw new BadRequestException('Invalid characters in state parameter');
+    }
+
     this.assertValidRedirectUri(client, query.redirect_uri);
     const resource = this.normalizeAndValidateResource(query.resource);
 
@@ -389,6 +496,7 @@ export class OAuthService implements OnModuleInit {
 
     const callbackUrl = new URL(redirectUri);
     callbackUrl.searchParams.set('code', rawCode);
+    callbackUrl.searchParams.set('iss', this.getIssuerUrl());
     if (dto.state) {
       callbackUrl.searchParams.set('state', dto.state);
     }
@@ -406,18 +514,58 @@ export class OAuthService implements OnModuleInit {
       'error_description',
       'User denied authorization',
     );
+    callbackUrl.searchParams.set('iss', this.getIssuerUrl());
     if (dto.state) {
       callbackUrl.searchParams.set('state', dto.state);
     }
     return { redirectTo: callbackUrl.toString() };
   }
 
-  async exchangeToken(dto: TokenRequestDto, ipAddress?: string) {
+  private resolveTokenClientAuth(
+    dto: TokenRequestDto,
+    authHeader?: string,
+  ): { clientId?: string; clientSecret?: string } {
+    const basic = parseBasicAuthHeader(authHeader);
+    if (authHeader?.startsWith('Basic ') && !basic) {
+      throw new UnauthorizedException('invalid_client: Malformed Basic auth header');
+    }
+    if (basic && dto.client_id && basic.clientId !== dto.client_id) {
+      throw new BadRequestException(
+        'client_id mismatch between Basic header and request body',
+      );
+    }
+    return {
+      clientId: basic?.clientId || dto.client_id,
+      clientSecret: basic?.clientSecret ?? dto.client_secret,
+    };
+  }
+
+  private assertClientSecretIfConfidential(
+    client: { isPublic: boolean; clientSecretHash: string | null },
+    providedSecret?: string,
+  ): void {
+    if (client.isPublic) {
+      return;
+    }
+    if (!client.clientSecretHash || !providedSecret) {
+      throw new UnauthorizedException('invalid_client: client_secret required');
+    }
+    if (!timingSafeHexEqual(sha256Hex(providedSecret), client.clientSecretHash)) {
+      throw new UnauthorizedException('invalid_client: invalid client_secret');
+    }
+  }
+
+  async exchangeToken(
+    dto: TokenRequestDto,
+    ipAddress?: string,
+    authHeader?: string,
+  ) {
+    const clientAuth = this.resolveTokenClientAuth(dto, authHeader);
     if (dto.grant_type === 'authorization_code') {
-      return this.exchangeAuthorizationCode(dto, ipAddress);
+      return this.exchangeAuthorizationCode(dto, clientAuth, ipAddress);
     }
     if (dto.grant_type === 'refresh_token') {
-      return this.rotateRefreshToken(dto, ipAddress);
+      return this.rotateRefreshToken(dto, clientAuth, ipAddress);
     }
     throw new BadRequestException(
       `Unsupported grant_type: ${dto.grant_type}`,
@@ -426,9 +574,11 @@ export class OAuthService implements OnModuleInit {
 
   private async exchangeAuthorizationCode(
     dto: TokenRequestDto,
+    clientAuth: { clientId?: string; clientSecret?: string },
     ipAddress?: string,
   ) {
-    if (!dto.code || !dto.redirect_uri || !dto.client_id || !dto.code_verifier) {
+    const effectiveClientId = clientAuth.clientId;
+    if (!dto.code || !dto.redirect_uri || !effectiveClientId || !dto.code_verifier) {
       throw new BadRequestException(
         'code, redirect_uri, client_id, and code_verifier are required',
       );
@@ -452,11 +602,23 @@ export class OAuthService implements OnModuleInit {
     if (codeRecord.expiresAt <= new Date()) {
       throw new BadRequestException('Authorization code expired');
     }
-    if (codeRecord.clientId !== dto.client_id) {
+    if (codeRecord.clientId !== effectiveClientId) {
       throw new BadRequestException('client_id mismatch');
     }
+    this.assertClientSecretIfConfidential(
+      codeRecord.client,
+      clientAuth.clientSecret,
+    );
     if (codeRecord.redirectUri !== dto.redirect_uri) {
       throw new BadRequestException('redirect_uri mismatch');
+    }
+    if (dto.resource) {
+      const normalizedReqResource = this.normalizeAndValidateResource(
+        dto.resource,
+      );
+      if (normalizedReqResource !== codeRecord.resource) {
+        throw new BadRequestException('resource indicator mismatch');
+      }
     }
 
     // Constant-time PKCE S256 check
@@ -553,7 +715,11 @@ export class OAuthService implements OnModuleInit {
     };
   }
 
-  private async rotateRefreshToken(dto: TokenRequestDto, ipAddress?: string) {
+  private async rotateRefreshToken(
+    dto: TokenRequestDto,
+    clientAuth: { clientId?: string; clientSecret?: string },
+    ipAddress?: string,
+  ) {
     if (!dto.refresh_token) {
       throw new BadRequestException('refresh_token is required');
     }
@@ -575,8 +741,25 @@ export class OAuthService implements OnModuleInit {
       throw new UnauthorizedException('invalid_grant: Unknown refresh token');
     }
 
-    if (dto.client_id && dto.client_id !== tokenRecord.grant.clientId) {
+    if (
+      clientAuth.clientId &&
+      clientAuth.clientId !== tokenRecord.grant.clientId
+    ) {
       throw new UnauthorizedException('invalid_grant: client_id mismatch');
+    }
+
+    this.assertClientSecretIfConfidential(
+      tokenRecord.grant.client,
+      clientAuth.clientSecret,
+    );
+
+    if (dto.resource) {
+      const normalizedReqResource = this.normalizeAndValidateResource(
+        dto.resource,
+      );
+      if (normalizedReqResource !== tokenRecord.grant.resource) {
+        throw new UnauthorizedException('invalid_grant: resource mismatch');
+      }
     }
 
     // Reuse detection: previously rotated/revoked token submitted again
@@ -807,6 +990,12 @@ export class OAuthService implements OnModuleInit {
     }
 
     for (const rawUri of dto.redirect_uris) {
+      if (rawUri.includes('*')) {
+        throw new BadRequestException(
+          `Wildcard redirect_uri is not permitted: ${rawUri}`,
+        );
+      }
+
       let u: URL;
       try {
         u = new URL(rawUri);
@@ -822,15 +1011,12 @@ export class OAuthService implements OnModuleInit {
         }
       } else if (u.protocol === 'https:') {
         const host = u.hostname.toLowerCase();
-        if (isPrivateOrReservedIp(host)) {
+        if (net.isIP(host) !== 0 && isPrivateOrReservedIp(host)) {
           throw new BadRequestException('Private IP redirect_uri blocked');
         }
-        const hostAllowed = ALLOWED_DCR_REDIRECT_HOSTS.some(
-          (allowed) => host === allowed || host.endsWith(`.${allowed}`),
-        );
-        if (!hostAllowed) {
+        if (!isAllowedDcrHttpsRedirectUri(u)) {
           throw new BadRequestException(
-            `redirect_uri host '${host}' is not in the allowed AI client allowlist`,
+            `redirect_uri '${rawUri}' is not in the allowed AI client callback allowlist`,
           );
         }
       } else {
@@ -839,6 +1025,21 @@ export class OAuthService implements OnModuleInit {
         );
       }
     }
+
+    const authMethod = dto.token_endpoint_auth_method || 'none';
+    if (authMethod !== 'none' && authMethod !== 'client_secret_basic') {
+      throw new BadRequestException(
+        `Unsupported token_endpoint_auth_method: ${authMethod}`,
+      );
+    }
+
+    const isPublic = authMethod === 'none';
+    const rawClientSecret = isPublic
+      ? undefined
+      : randomBytes(32).toString('base64url');
+    const clientSecretHash = rawClientSecret
+      ? sha256Hex(rawClientSecret)
+      : null;
 
     const clientId = `dcr_${randomBytes(16).toString('hex')}`;
     const safeDefaultScopes = [...USER_READ_SCOPES, ...USER_WRITE_SCOPES];
@@ -849,13 +1050,14 @@ export class OAuthService implements OnModuleInit {
     const client = await this.prisma.oAuthClient.create({
       data: {
         clientId,
+        clientSecretHash,
         name: dto.client_name,
         logoUrl: dto.logo_uri || null,
         clientType: OAuthClientType.DYNAMIC_DCR,
         redirectUris: dto.redirect_uris,
         allowedScopes:
           requestedScopes.length > 0 ? requestedScopes : safeDefaultScopes,
-        isPublic: true,
+        isPublic,
         isFirstParty: false,
         allowLoopback: dto.redirect_uris.some((r) => isSafeLoopbackUri(r)),
         allowPrivilegedScopes: false,
@@ -865,11 +1067,12 @@ export class OAuthService implements OnModuleInit {
 
     return {
       client_id: client.clientId,
+      ...(rawClientSecret ? { client_secret: rawClientSecret } : {}),
       client_name: client.name,
       redirect_uris: client.redirectUris,
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
-      token_endpoint_auth_method: 'none',
+      token_endpoint_auth_method: authMethod,
       scope: client.allowedScopes.join(' '),
     };
   }

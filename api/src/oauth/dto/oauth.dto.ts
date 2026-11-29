@@ -1,4 +1,4 @@
-import { IsArray, IsOptional, IsString, IsUrl, MaxLength } from 'class-validator';
+import { IsArray, IsObject, IsOptional, IsString, IsUrl, MaxLength } from 'class-validator';
 
 export class AuthorizeQueryDto {
   @IsString()
@@ -22,6 +22,7 @@ export class AuthorizeQueryDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(512)
   state?: string;
 
   @IsOptional()
@@ -36,6 +37,16 @@ export class AuthorizeQueryDto {
   @IsOptional()
   @IsString()
   prompt?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  nonce?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(320)
+  login_hint?: string;
 }
 
 export class ApproveConsentDto {
@@ -157,6 +168,41 @@ export class RegisterClientDto {
   @IsOptional()
   @IsString()
   token_endpoint_auth_method?: string;
+
+  @IsOptional()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  client_uri?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  contacts?: string[];
+
+  @IsOptional()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  tos_uri?: string;
+
+  @IsOptional()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  policy_uri?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  software_id?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  software_version?: string;
+
+  @IsOptional()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  jwks_uri?: string;
+
+  @IsOptional()
+  @IsObject()
+  jwks?: Record<string, unknown>;
 }
 
 export class ConfirmActionDto {

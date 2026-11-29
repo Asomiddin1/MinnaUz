@@ -15,7 +15,7 @@ export function registerAdminTools(
     getContext,
     'admin_get_platform_analytics',
     'Get platform-wide analytics (users, active Pro subscribers, courses, tests, coins, active OAuth grants). Super Admin only.',
-    { tier: 4, requiredScopes: ['admin:read'], allowedRoles: SUPER_ADMIN_ONLY },
+    { tier: 4, requiredScopes: ['admin:read'], allowedRoles: SUPER_ADMIN_ONLY, readOnly: true },
     {},
     async (_args, context) =>
       apiClient.adminGetPlatformAnalytics(context.rawBearerToken!)
@@ -26,7 +26,7 @@ export function registerAdminTools(
     getContext,
     'admin_list_audit_logs',
     'Inspect MCP and Admin security audit logs. Super Admin only.',
-    { tier: 4, requiredScopes: ['admin:read'], allowedRoles: SUPER_ADMIN_ONLY },
+    { tier: 4, requiredScopes: ['admin:read'], allowedRoles: SUPER_ADMIN_ONLY, readOnly: true },
     {
       limit: z.number().int().min(1).max(200).default(50),
       action: z.string().optional(),
@@ -40,7 +40,7 @@ export function registerAdminTools(
     getContext,
     'admin_list_users',
     'Search and list platform users. Super Admin only.',
-    { tier: 4, requiredScopes: ['admin:users'], allowedRoles: SUPER_ADMIN_ONLY },
+    { tier: 4, requiredScopes: ['admin:users'], allowedRoles: SUPER_ADMIN_ONLY, readOnly: true },
     {
       search: z.string().optional(),
       role: z.enum(['USER', 'TEACHER', 'ADMIN', 'SUPER_ADMIN']).optional(),
@@ -83,7 +83,7 @@ export function registerAdminTools(
     getContext,
     'admin_list_vouchers',
     'List all promo/discount vouchers. Super Admin only.',
-    { tier: 4, requiredScopes: ['admin:finance'], allowedRoles: SUPER_ADMIN_ONLY },
+    { tier: 4, requiredScopes: ['admin:finance'], allowedRoles: SUPER_ADMIN_ONLY, readOnly: true },
     {},
     async (_args, context) => apiClient.adminListVouchers(context.rawBearerToken!)
   );

@@ -73,3 +73,61 @@ export const ALLOWED_DCR_REDIRECT_HOSTS = [
   'claude.ai',
   'cursor.sh',
 ];
+
+export interface McpResourceUrls {
+  canonical: string;
+  legacyOrigin: string;
+  acceptedAudiences: string[];
+}
+
+/**
+ * Resolves the canonical RFC 8707 resource indicator (`https://.../mcp`)
+ * alongside the legacy origin-only URI (`https://...`) for backward
+ * compatibility with existing Claude Desktop grants/tokens.
+ */
+export function resolveMcpResourceUrls(rawConfiguredUrl?: string): McpResourceUrls {
+  const configured = (rawConfiguredUrl || 'https://mcp.minna.uz/mcp')
+    .trim()
+    .replace(/\/+$/, '');
+  const parsed = new URL(configured);
+  const legacyOrigin = parsed.origin;
+  const canonical =
+    parsed.pathname === '' || parsed.pathname === '/'
+      ? `${legacyOrigin}/mcp`
+      : `${legacyOrigin}${parsed.pathname.replace(/\/+$/, '')}`;
+
+  const acceptedAudiences = Array.from(new Set([canonical, legacyOrigin]));
+  return { canonical, legacyOrigin, acceptedAudiences };
+}
+
+const DCR_HOST_PATH_RULES: Array<{ host: string; pathRegex: RegExp }> = [
+  {
+    host: 'chatgpt.com',
+    pathRegex: /^\/(connector_platform_oauth_redirect|connector\/oauth\/[A-Za-z0-9._-]+)$/,
+  },
+  {
+    host: 'chat.openai.com',
+    pathRegex: /^\/aip\/[A-Za-z0-9._-]+\/oauth\/callback$/,
+  },
+  {
+    host: 'claude.ai',
+    pathRegex: /^\/api\/mcp\/auth_callback$/,
+  },
+  {
+    host: 'cursor.sh',
+    pathRegex: /^\/(oauth\/callback|auth\/callback|callback)$/,
+  },
+];
+
+export function isAllowedDcrHttpsRedirectUri(parsed: URL): boolean {
+  if (parsed.protocol !== 'https:') return false;
+  if (parsed.username || parsed.password || parsed.hash || parsed.search) {
+    return false;
+  }
+  if (parsed.href.includes('*')) return false;
+
+  const host = parsed.hostname.toLowerCase();
+  return DCR_HOST_PATH_RULES.some(
+    (rule) => rule.host === host && rule.pathRegex.test(parsed.pathname),
+  );
+}

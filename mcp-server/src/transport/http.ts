@@ -2,28 +2,129 @@ import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { env } from '../config/env.js';
+import { env, resolveMcpResourceUrls } from '../config/env.js';
 import { MinnaUzApiClient } from '../services/api-client.js';
-import { McpSecurityError } from '../core/security-context.js';
+import { McpSecurityError, SecurityContext } from '../core/security-context.js';
+import { PermissionEngine } from '../core/permission-engine.js';
+import { getRegisteredToolMetadata } from '../core/tool-registry.js';
 import { createMinnaUzMcpServer, securityContextStorage } from '../server.js';
 import { OAuthVerifier } from '../auth/oauth-verifier.js';
 import { ContextResolver } from '../auth/context-resolver.js';
 import { AuditLogger } from '../core/audit-logger.js';
 
+interface JsonRpcLikeMessage {
+  id?: string | number | null;
+  method?: string;
+  params?: {
+    name?: string;
+  };
+}
+
+function buildWwwAuthenticateHeader(opts: {
+  error: 'unauthorized' | 'invalid_token' | 'insufficient_scope';
+  resourceMetadataUrl: string;
+  scope?: string;
+}): string {
+  const parts = [
+    `Bearer error="${opts.error}"`,
+    `resource_metadata="${opts.resourceMetadataUrl}"`,
+  ];
+  if (opts.scope) {
+    parts.push(`scope="${opts.scope}"`);
+  }
+  return parts.join(', ');
+}
+
+function extractToolCallRequests(body: unknown): JsonRpcLikeMessage[] {
+  const items = Array.isArray(body) ? body : [body];
+  return items.filter(
+    (item): item is JsonRpcLikeMessage =>
+      Boolean(item) &&
+      typeof item === 'object' &&
+      (item as JsonRpcLikeMessage).method === 'tools/call' &&
+      typeof (item as JsonRpcLikeMessage).params?.name === 'string'
+  );
+}
+
+function sendSecurityHttpError(
+  res: Response,
+  err: McpSecurityError,
+  resourceMetadataUrl: string,
+  rpcId: string | number | null = null
+): void {
+  const isForbidden = err.code === -32003;
+  const errorKind = typeof err.data?.error === 'string' ? err.data.error : '';
+
+  if (isForbidden) {
+    if (errorKind === 'insufficient_scope') {
+      const requiredScope =
+        typeof err.data?.requiredScope === 'string'
+          ? err.data.requiredScope
+          : 'read:profile read:courses';
+      res.setHeader(
+        'WWW-Authenticate',
+        buildWwwAuthenticateHeader({
+          error: 'insufficient_scope',
+          resourceMetadataUrl,
+          scope: requiredScope,
+        })
+      );
+    }
+    res.status(403).json({
+      jsonrpc: '2.0',
+      error: {
+        code: err.code,
+        message: err.message,
+        data: err.data,
+      },
+      id: rpcId,
+    });
+    return;
+  }
+
+  const requiredScope =
+    typeof err.data?.requiredScope === 'string'
+      ? err.data.requiredScope
+      : undefined;
+  res.setHeader(
+    'WWW-Authenticate',
+    buildWwwAuthenticateHeader({
+      error: 'unauthorized',
+      resourceMetadataUrl,
+      scope: requiredScope,
+    })
+  );
+  res.status(401).json({
+    jsonrpc: '2.0',
+    error: {
+      code: err.code,
+      message: err.message,
+      data: err.data,
+    },
+    id: rpcId,
+  });
+}
+
 export async function createHttpApp(
-  _server: McpServer,
+  baseServer: McpServer,
   apiClient: MinnaUzApiClient,
-  customVerifier?: OAuthVerifier
+  customVerifier?: OAuthVerifier,
+  requireAuth: boolean = env.MCP_HTTP_REQUIRE_AUTH
 ) {
   const app = express();
+  const resourceUrls = resolveMcpResourceUrls(env.MCP_RESOURCE_URL);
   const oauthVerifier =
     customVerifier ??
-    new OAuthVerifier(env.MINNAUZ_AUTH_SERVER_URL, env.MCP_RESOURCE_URL);
+    new OAuthVerifier(
+      env.MINNAUZ_AUTH_SERVER_URL,
+      resourceUrls.acceptedAudiences
+    );
   const contextResolver = new ContextResolver(
     apiClient,
     oauthVerifier,
     env.DEV_BEARER_TOKEN
   );
+  const baseToolMetadata = getRegisteredToolMetadata(baseServer);
 
   // Basic Middleware
   app.use(express.json({ limit: '2mb' }));
@@ -38,18 +139,19 @@ export async function createHttpApp(
         'Accept',
         'Mcp-Session-Id',
         'MCP-Protocol-Version',
+        'Last-Event-ID',
       ],
       exposedHeaders: ['WWW-Authenticate', 'Mcp-Session-Id'],
     })
   );
 
-  // 1. RFC 9728: OAuth Protected Resource Metadata
-  app.get('/.well-known/oauth-protected-resource', (_req: Request, res: Response) => {
+  // 1. RFC 9728: OAuth Protected Resource Metadata (root & path-aware /mcp)
+  const serveProtectedResourceMetadata = (_req: Request, res: Response) => {
     res.setHeader('Content-Type', 'application/json');
     res.json({
-      resource: env.MCP_RESOURCE_URL,
+      resource: resourceUrls.canonical,
       resource_name: 'MinnaUz MCP Server',
-      authorization_servers: [env.MINNAUZ_AUTH_SERVER_URL],
+      authorization_servers: [env.MINNAUZ_AUTH_SERVER_URL.replace(/\/+$/, '')],
       scopes_supported: [
         'read:profile',
         'read:courses',
@@ -61,7 +163,9 @@ export async function createHttpApp(
       bearer_methods_supported: ['header'],
       resource_documentation: 'https://minna.uz/docs/mcp',
     });
-  });
+  };
+  app.get('/.well-known/oauth-protected-resource', serveProtectedResourceMetadata);
+  app.get('/.well-known/oauth-protected-resource/mcp', serveProtectedResourceMetadata);
 
   // 2. Health & Monitoring Probes
   app.get('/health', (_req: Request, res: Response) => {
@@ -94,7 +198,80 @@ export async function createHttpApp(
   // 3. MCP Streamable HTTP Protocol Route (/mcp)
   // Stateless mode in @modelcontextprotocol/sdk requires a fresh transport per request
   app.all('/mcp', async (req: Request, res: Response, next: NextFunction) => {
-    const context = await contextResolver.resolveHttpContext(req);
+    const context: SecurityContext = await contextResolver.resolveHttpContext(req);
+
+    // Reject explicitly presented invalid/expired/revoked tokens with 401 invalid_token
+    if (context.authError === 'invalid_token') {
+      res.setHeader(
+        'WWW-Authenticate',
+        buildWwwAuthenticateHeader({
+          error: 'invalid_token',
+          resourceMetadataUrl: resourceUrls.resourceMetadataUrl,
+        })
+      );
+      res.status(401).json({
+        jsonrpc: '2.0',
+        error: {
+          code: -32001,
+          message: context.authHint || 'Invalid or expired OAuth token.',
+          data: { error: 'invalid_token' },
+        },
+        id: null,
+      });
+      return;
+    }
+
+    // Optional strict HTTP mode (disabled by default for mixed-auth servers)
+    if (requireAuth && !context.isAuthenticated) {
+      res.setHeader(
+        'WWW-Authenticate',
+        buildWwwAuthenticateHeader({
+          error: 'unauthorized',
+          resourceMetadataUrl: resourceUrls.resourceMetadataUrl,
+        })
+      );
+      res.status(401).json({
+        jsonrpc: '2.0',
+        error: {
+          code: -32001,
+          message: 'Authentication required. Connect your MinnaUz account via OAuth.',
+          data: { error: 'unauthorized' },
+        },
+        id: null,
+      });
+      return;
+    }
+
+    // Mixed-auth HTTP gate: return real HTTP 401/403 before SDK catches tool errors as 200 isError
+    if (req.method === 'POST') {
+      for (const msg of extractToolCallRequests(req.body)) {
+        const toolName = msg.params!.name!;
+        const meta = baseToolMetadata.get(toolName);
+        if (!meta) continue;
+        try {
+          PermissionEngine.enforceAuthAndPermissions(toolName, meta.policy, context);
+        } catch (err: unknown) {
+          if (err instanceof McpSecurityError) {
+            const enrichedErr =
+              err.code === -32001 && meta.policy.requiredScopes?.length
+                ? new McpSecurityError(err.message, err.code, {
+                    ...(err.data ?? {}),
+                    requiredScope: meta.policy.requiredScopes.join(' '),
+                  })
+                : err;
+            sendSecurityHttpError(
+              res,
+              enrichedErr,
+              resourceUrls.resourceMetadataUrl,
+              msg.id ?? null
+            );
+            return;
+          }
+          throw err;
+        }
+      }
+    }
+
     const { server: requestServer } = createMinnaUzMcpServer(apiClient);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
@@ -112,27 +289,7 @@ export async function createHttpApp(
       });
     } catch (err: unknown) {
       if (err instanceof McpSecurityError && !res.headersSent) {
-        const isForbidden = err.code === -32003;
-        const requiredScope =
-          typeof err.data?.requiredScope === 'string'
-            ? err.data.requiredScope
-            : 'read:profile read:courses';
-
-        res.setHeader(
-          'WWW-Authenticate',
-          isForbidden
-            ? `Bearer error="insufficient_scope", resource="${env.MCP_RESOURCE_URL}", scope="${requiredScope}"`
-            : `Bearer error="unauthorized", resource="${env.MCP_RESOURCE_URL}", authorization_uri="${env.MINNAUZ_AUTH_SERVER_URL}/api/oauth/authorize", scope="${requiredScope}"`
-        );
-        res.status(isForbidden ? 403 : 401).json({
-          jsonrpc: '2.0',
-          error: {
-            code: err.code,
-            message: err.message,
-            data: err.data,
-          },
-          id: null,
-        });
+        sendSecurityHttpError(res, err, resourceUrls.resourceMetadataUrl);
         return;
       }
 

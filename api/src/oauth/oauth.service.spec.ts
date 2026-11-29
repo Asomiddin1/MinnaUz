@@ -5,6 +5,7 @@ import { OAuthKeysService } from './oauth-keys.service';
 import { OAuthService } from './oauth.service';
 import { McpScopesGuard } from './guards/mcp-scopes.guard';
 import { CLAUDE_DESKTOP_CLIENT_ID } from './oauth.constants';
+import * as ssrfGuard from './ssrf-guard';
 import { assertSafeRemoteUrl, isPrivateOrReservedIp } from './ssrf-guard';
 
 function sha256Hex(v: string) {
@@ -250,9 +251,10 @@ describe('OAuthService & Security Layers', () => {
     const verified = keysService.verifyAccessToken(
       tokenRes.access_token,
       service.getIssuerUrl(),
-      service.getResourceUrl(),
+      service.getAcceptedAudiences(),
     );
     expect(verified.sub).toBe('user-1');
+    expect(verified.aud).toBe('https://mcp.minna.uz/mcp');
     expect(verified.exp - verified.iat).toBe(600);
     expect(verified.token_use).toBe('mcp_oauth');
 
@@ -343,5 +345,208 @@ describe('OAuthService & Security Layers', () => {
     await expect(
       assertSafeRemoteUrl('https://localhost/meta.json'),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('supports canonical https://mcp.minna.uz/mcp and legacy Claude origin while rejecting mismatched resources', async () => {
+    const prisma = createMockPrisma();
+    const service = new OAuthService(prisma, keysService);
+
+    const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk-legacy-123';
+    const challenge = pkceChallenge(verifier);
+    const redirectUri = 'http://127.0.0.1:41111/callback';
+
+    // Legacy Claude Desktop client sends origin-only resource
+    const approveLegacy = await service.approveConsent('user-1', {
+      clientId: CLAUDE_DESKTOP_CLIENT_ID,
+      redirectUri,
+      codeChallenge: challenge,
+      codeChallengeMethod: 'S256',
+      scopes: ['read:profile'],
+      state: 'st-1',
+      resource: 'https://mcp.minna.uz',
+    });
+    const legacyCode = new URL(approveLegacy.redirectTo).searchParams.get('code')!;
+    expect(new URL(approveLegacy.redirectTo).searchParams.get('iss')).toBe(
+      service.getIssuerUrl(),
+    );
+
+    // Token exchange with mismatched resource fails
+    await expect(
+      service.exchangeToken({
+        grant_type: 'authorization_code',
+        code: legacyCode,
+        redirect_uri: redirectUri,
+        client_id: CLAUDE_DESKTOP_CLIENT_ID,
+        code_verifier: verifier,
+        resource: 'https://mcp.minna.uz/mcp',
+      }),
+    ).rejects.toThrow(/resource indicator mismatch/);
+
+    // Token exchange with matching legacy origin succeeds and verifies against accepted audiences
+    const legacyToken = await service.exchangeToken({
+      grant_type: 'authorization_code',
+      code: legacyCode,
+      redirect_uri: redirectUri,
+      client_id: CLAUDE_DESKTOP_CLIENT_ID,
+      code_verifier: verifier,
+      resource: 'https://mcp.minna.uz',
+    });
+    const verifiedLegacy = keysService.verifyAccessToken(
+      legacyToken.access_token,
+      service.getIssuerUrl(),
+      service.getAcceptedAudiences(),
+    );
+    expect(verifiedLegacy.aud).toBe('https://mcp.minna.uz');
+
+    // Foreign audience must always fail
+    expect(() =>
+      keysService.verifyAccessToken(
+        legacyToken.access_token,
+        service.getIssuerUrl(),
+        ['https://other.example/mcp'],
+      ),
+    ).toThrow(/Invalid JWT audience/);
+
+    // Foreign resource indicator rejected at authorize
+    await expect(
+      service.validateAuthorizeRequest({
+        client_id: CLAUDE_DESKTOP_CLIENT_ID,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        resource: 'https://evil.example/mcp',
+      }),
+    ).rejects.toThrow(/Unsupported resource indicator/);
+  });
+
+  it('enforces exact ChatGPT/Claude redirect URIs in DCR and supports client_secret_basic', async () => {
+    const prisma = createMockPrisma();
+    const service = new OAuthService(prisma, keysService);
+
+    // Reject wildcard & non-callback paths on allowed host
+    await expect(
+      service.registerDynamicClient({
+        client_name: 'Bad Wildcard',
+        redirect_uris: ['https://chatgpt.com/*'],
+      }),
+    ).rejects.toThrow(/Wildcard/);
+
+    await expect(
+      service.registerDynamicClient({
+        client_name: 'Bad Path',
+        redirect_uris: ['https://chatgpt.com/share/evil'],
+      }),
+    ).rejects.toThrow(/callback allowlist/);
+
+    // Accept ChatGPT exact connector redirect URI with client_secret_basic
+    const registered = await service.registerDynamicClient({
+      client_name: 'ChatGPT Connector',
+      redirect_uris: ['https://chatgpt.com/connector_platform_oauth_redirect'],
+      token_endpoint_auth_method: 'client_secret_basic',
+      client_uri: 'https://chatgpt.com',
+      software_id: 'openai-chatgpt',
+    });
+    expect(registered.client_id).toMatch(/^dcr_/);
+    expect(registered.client_secret).toBeTruthy();
+    expect(registered.token_endpoint_auth_method).toBe('client_secret_basic');
+
+    // External client requires non-empty state
+    const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk-chatgpt-1';
+    const challenge = pkceChallenge(verifier);
+    await expect(
+      service.validateAuthorizeRequest({
+        client_id: registered.client_id,
+        redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+        response_type: 'code',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        resource: 'https://mcp.minna.uz/mcp',
+      }),
+    ).rejects.toThrow(/state parameter is required/);
+
+    const approveRes = await service.approveConsent('user-1', {
+      clientId: registered.client_id,
+      redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+      codeChallenge: challenge,
+      codeChallengeMethod: 'S256',
+      scopes: ['read:profile'],
+      state: 'chatgpt-state-1',
+      resource: 'https://mcp.minna.uz/mcp',
+    });
+    const code = new URL(approveRes.redirectTo).searchParams.get('code')!;
+
+    // Missing Basic secret fails
+    await expect(
+      service.exchangeToken({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+        client_id: registered.client_id,
+        code_verifier: verifier,
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+
+    // Correct client_secret_basic succeeds
+    const basicCreds = Buffer.from(
+      `${encodeURIComponent(registered.client_id)}:${encodeURIComponent(registered.client_secret!)}`,
+    ).toString('base64');
+    const tokenRes = await service.exchangeToken(
+      {
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+        code_verifier: verifier,
+        resource: 'https://mcp.minna.uz/mcp',
+      },
+      '127.0.0.1',
+      `Basic ${basicCreds}`,
+    );
+    expect(tokenRes.resource).toBe('https://mcp.minna.uz/mcp');
+  });
+
+  it('validates CIMD metadata documents safely and rejects unsafe redirect_uris', async () => {
+    const prisma = createMockPrisma();
+    const service = new OAuthService(prisma, keysService);
+    const fetchSpy = jest.spyOn(ssrfGuard, 'fetchJsonWithSsrfProtection');
+
+    try {
+      fetchSpy.mockResolvedValueOnce({
+        client_id: 'https://chatgpt.com/.well-known/mcp-client-metadata.json',
+        client_name: 'ChatGPT',
+        redirect_uris: ['http://169.254.169.254/callback'],
+      });
+
+      await expect(
+        service.validateAuthorizeRequest({
+          client_id: 'https://chatgpt.com/.well-known/mcp-client-metadata.json',
+          redirect_uri: 'http://169.254.169.254/callback',
+          response_type: 'code',
+          code_challenge: pkceChallenge('verifier-1234567890123456789012345678901234567890'),
+          code_challenge_method: 'S256',
+          state: 'st-cimd',
+        }),
+      ).rejects.toThrow(/HTTPS/);
+
+      fetchSpy.mockResolvedValueOnce({
+        client_id: 'https://chatgpt.com/.well-known/mcp-client-metadata.json',
+        client_name: 'ChatGPT',
+        redirect_uris: ['https://chatgpt.com/connector_platform_oauth_redirect'],
+      });
+
+      const valid = await service.validateAuthorizeRequest({
+        client_id: 'https://chatgpt.com/.well-known/mcp-client-metadata.json',
+        redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+        response_type: 'code',
+        code_challenge: pkceChallenge('verifier-1234567890123456789012345678901234567890'),
+        code_challenge_method: 'S256',
+        state: 'st-cimd',
+        resource: 'https://mcp.minna.uz/mcp',
+      });
+      expect(valid.client.clientType).toBe('CIMD');
+      expect(valid.resource).toBe('https://mcp.minna.uz/mcp');
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });
