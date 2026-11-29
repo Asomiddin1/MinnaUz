@@ -127,6 +127,14 @@ export class TokenRequestDto {
   @IsOptional()
   @IsString()
   client_secret?: string;
+
+  @IsOptional()
+  @IsString()
+  client_assertion?: string;
+
+  @IsOptional()
+  @IsString()
+  client_assertion_type?: string;
 }
 
 export class RevokeTokenDto {
