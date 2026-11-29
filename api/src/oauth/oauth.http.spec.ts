@@ -160,6 +160,10 @@ describe('OAuth HTTP Discovery & Protocol Integration', () => {
     expect(res1.body.token_endpoint_auth_methods_supported).toEqual([
       'none',
       'client_secret_basic',
+      'private_key_jwt',
+    ]);
+    expect(res1.body.token_endpoint_auth_signing_alg_values_supported).toEqual([
+      'RS256',
     ]);
     expect(res1.body.client_id_metadata_document_supported).toBe(true);
     expect(res1.body.authorization_response_iss_parameter_supported).toBe(true);

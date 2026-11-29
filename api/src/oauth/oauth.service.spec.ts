@@ -1,6 +1,6 @@
 import { BadRequestException, ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { createHash } from 'crypto';
+import { createHash, createPrivateKey, createPublicKey, createSign, generateKeyPairSync } from 'crypto';
 import { OAuthKeysService } from './oauth-keys.service';
 import { OAuthService } from './oauth.service';
 import { McpScopesGuard } from './guards/mcp-scopes.guard';
@@ -547,6 +547,131 @@ describe('OAuthService & Security Layers', () => {
       expect(valid.resource).toBe('https://mcp.minna.uz/mcp');
     } finally {
       fetchSpy.mockRestore();
+    }
+  });
+
+  it('supports ChatGPT CIMD with private_key_jwt + jwks_uri and verifies RS256 client_assertion', async () => {
+    const prisma = createMockPrisma();
+    const service = new OAuthService(prisma, keysService);
+    const fetchSpy = jest.spyOn(ssrfGuard, 'fetchJsonWithSsrfProtection');
+    const urlGuardSpy = jest
+      .spyOn(ssrfGuard, 'assertSafeRemoteUrl')
+      .mockResolvedValue(new URL('https://chatgpt.com/oauth/jwks.json'));
+
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    const jwk = createPublicKey(publicKey).export({ format: 'jwk' }) as Record<
+      string,
+      unknown
+    >;
+
+    const cimdDoc = {
+      client_id: 'https://chatgpt.com/oauth/client.json',
+      client_name: 'ChatGPT',
+      redirect_uris: ['https://chatgpt.com/connector_platform_oauth_redirect'],
+      token_endpoint_auth_method: 'private_key_jwt',
+      token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+      token_endpoint_auth_signing_alg: 'RS256',
+      jwks_uri: 'https://chatgpt.com/oauth/jwks.json',
+    };
+
+    const signClientAssertion = (payload: Record<string, unknown>, kid = 'cimd-k1') => {
+      const toB64Url = (v: string | Buffer) =>
+        Buffer.from(v)
+          .toString('base64')
+          .replace(/\+/g, '-')
+          .replace(/\//g, '_')
+          .replace(/=+$/g, '');
+      const h = toB64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid }));
+      const b = toB64Url(JSON.stringify(payload));
+      const signer = createSign('RSA-SHA256');
+      signer.update(`${h}.${b}`);
+      signer.end();
+      return `${h}.${b}.${toB64Url(signer.sign(createPrivateKey(privateKey)))}`;
+    };
+
+    try {
+      fetchSpy.mockImplementation(async (url: string) => {
+        if (url === 'https://chatgpt.com/oauth/client.json') return cimdDoc;
+        if (url === 'https://chatgpt.com/oauth/jwks.json') {
+          return { keys: [{ ...jwk, kid: 'cimd-k1', use: 'sig', alg: 'RS256' }] };
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      });
+
+      const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk-cimd-jwt';
+      const challenge = pkceChallenge(verifier);
+
+      const authRes = await service.validateAuthorizeRequest({
+        client_id: cimdDoc.client_id,
+        redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+        response_type: 'code',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        state: 'oauth_s_123',
+        resource: 'https://mcp.minna.uz/mcp',
+      });
+      expect(authRes.client.clientType).toBe('CIMD');
+
+      const consent = await service.approveConsent('user-1', {
+        clientId: cimdDoc.client_id,
+        redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+        codeChallenge: challenge,
+        codeChallengeMethod: 'S256',
+        scopes: ['read:profile', 'read:courses'],
+        state: 'oauth_s_123',
+        resource: 'https://mcp.minna.uz/mcp',
+      });
+      const code = new URL(consent.redirectTo).searchParams.get('code')!;
+      const now = Math.floor(Date.now() / 1000);
+
+      // Wrong audience in client_assertion must fail
+      const badAudAssertion = signClientAssertion({
+        iss: cimdDoc.client_id,
+        sub: cimdDoc.client_id,
+        aud: 'https://evil.example/token',
+        iat: now,
+        exp: now + 300,
+      });
+      await expect(
+        service.exchangeToken({
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+          code_verifier: verifier,
+          client_assertion_type:
+            'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+          client_assertion: badAudAssertion,
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      // Valid RS256 client_assertion (without client_id in body, per RFC 7523) succeeds
+      const goodAssertion = signClientAssertion({
+        iss: cimdDoc.client_id,
+        sub: cimdDoc.client_id,
+        aud: `${service.getIssuerUrl()}/api/oauth/token`,
+        iat: now,
+        exp: now + 300,
+        jti: 'jti-1',
+      });
+      const tokenRes = await service.exchangeToken({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+        code_verifier: verifier,
+        resource: 'https://mcp.minna.uz/mcp',
+        client_assertion_type:
+          'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+        client_assertion: goodAssertion,
+      });
+      expect(tokenRes.access_token).toBeTruthy();
+      expect(tokenRes.resource).toBe('https://mcp.minna.uz/mcp');
+    } finally {
+      fetchSpy.mockRestore();
+      urlGuardSpy.mockRestore();
     }
   });
 });

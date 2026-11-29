@@ -7,7 +7,14 @@ import {
   OnModuleInit,
   UnauthorizedException,
 } from '@nestjs/common';
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
+import {
+  createHash,
+  createPublicKey,
+  createVerify,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from 'crypto';
 import * as net from 'net';
 import { OAuthClientType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -32,9 +39,56 @@ import {
   RegisterClientDto,
   TokenRequestDto,
 } from './dto/oauth.dto';
-import { fetchJsonWithSsrfProtection, isPrivateOrReservedIp } from './ssrf-guard';
+import {
+  assertSafeRemoteUrl,
+  fetchJsonWithSsrfProtection,
+  isPrivateOrReservedIp,
+} from './ssrf-guard';
 
 const CIMD_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const JWT_BEARER_CLIENT_ASSERTION_TYPE =
+  'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
+
+function fromBase64Url(input: string): Buffer {
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (padded.length % 4)) % 4;
+  return Buffer.from(padded + '='.repeat(padLen), 'base64');
+}
+
+function peekJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    return JSON.parse(fromBase64Url(parts[1]).toString('utf8')) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    return null;
+  }
+}
+
+function isSupportedCimdMetadataAuth(metadata: {
+  token_endpoint_auth_method?: string;
+  token_endpoint_auth_methods_supported?: string[];
+}): { supportsNone: boolean; supportsPrivateKeyJwt: boolean } {
+  const methods = new Set<string>();
+  if (metadata.token_endpoint_auth_method) {
+    methods.add(metadata.token_endpoint_auth_method);
+  }
+  if (Array.isArray(metadata.token_endpoint_auth_methods_supported)) {
+    for (const m of metadata.token_endpoint_auth_methods_supported) {
+      if (typeof m === 'string') methods.add(m);
+    }
+  }
+  if (methods.size === 0) {
+    return { supportsNone: true, supportsPrivateKeyJwt: false };
+  }
+  return {
+    supportsNone: methods.has('none'),
+    supportsPrivateKeyJwt: methods.has('private_key_jwt'),
+  };
+}
 
 function sha256Hex(input: string): string {
   return createHash('sha256').update(input).digest('hex');
@@ -208,7 +262,12 @@ export class OAuthService implements OnModuleInit {
       response_types_supported: ['code'],
       grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: ['S256'],
-      token_endpoint_auth_methods_supported: ['none', 'client_secret_basic'],
+      token_endpoint_auth_methods_supported: [
+        'none',
+        'client_secret_basic',
+        'private_key_jwt',
+      ],
+      token_endpoint_auth_signing_alg_values_supported: ['RS256'],
       scopes_supported: [...ALL_OAUTH_SCOPES],
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
@@ -247,6 +306,9 @@ export class OAuthService implements OnModuleInit {
         redirect_uris?: string[];
         scope?: string;
         token_endpoint_auth_method?: string;
+        token_endpoint_auth_methods_supported?: string[];
+        jwks_uri?: string;
+        jwks?: { keys?: unknown[] };
       }>(clientId);
 
       if (metadata.client_id !== clientId) {
@@ -266,13 +328,15 @@ export class OAuthService implements OnModuleInit {
         }
         assertSafeCimdRedirectUri(uri);
       }
-      if (
-        metadata.token_endpoint_auth_method &&
-        metadata.token_endpoint_auth_method !== 'none'
-      ) {
+
+      const authSupport = isSupportedCimdMetadataAuth(metadata);
+      if (!authSupport.supportsNone && !authSupport.supportsPrivateKeyJwt) {
         throw new BadRequestException(
           `Unsupported CIMD token_endpoint_auth_method: ${metadata.token_endpoint_auth_method}`,
         );
+      }
+      if (metadata.jwks_uri) {
+        await assertSafeRemoteUrl(metadata.jwks_uri);
       }
 
       const defaultRemoteScopes = [
@@ -286,6 +350,7 @@ export class OAuthService implements OnModuleInit {
           name: metadata.client_name || new URL(clientId).hostname,
           logoUrl: metadata.logo_uri || null,
           redirectUris: metadata.redirect_uris,
+          isPublic: authSupport.supportsNone,
           metadataFetchedAt: new Date(),
         },
         create: {
@@ -295,7 +360,7 @@ export class OAuthService implements OnModuleInit {
           clientType: OAuthClientType.CIMD,
           redirectUris: metadata.redirect_uris,
           allowedScopes: defaultRemoteScopes,
-          isPublic: true,
+          isPublic: authSupport.supportsNone,
           isFirstParty: false,
           allowLoopback: false,
           allowPrivilegedScopes: false,
@@ -524,7 +589,12 @@ export class OAuthService implements OnModuleInit {
   private resolveTokenClientAuth(
     dto: TokenRequestDto,
     authHeader?: string,
-  ): { clientId?: string; clientSecret?: string } {
+  ): {
+    clientId?: string;
+    clientSecret?: string;
+    clientAssertion?: string;
+    clientAssertionType?: string;
+  } {
     const basic = parseBasicAuthHeader(authHeader);
     if (authHeader?.startsWith('Basic ') && !basic) {
       throw new UnauthorizedException('invalid_client: Malformed Basic auth header');
@@ -534,23 +604,186 @@ export class OAuthService implements OnModuleInit {
         'client_id mismatch between Basic header and request body',
       );
     }
+
+    let assertionClientId: string | undefined;
+    if (dto.client_assertion) {
+      if (dto.client_assertion_type !== JWT_BEARER_CLIENT_ASSERTION_TYPE) {
+        throw new UnauthorizedException(
+          'invalid_client: Unsupported client_assertion_type',
+        );
+      }
+      const payload = peekJwtPayload(dto.client_assertion);
+      if (!payload || typeof payload.sub !== 'string') {
+        throw new UnauthorizedException(
+          'invalid_client: Malformed client_assertion',
+        );
+      }
+      assertionClientId = payload.sub;
+      if (dto.client_id && dto.client_id !== assertionClientId) {
+        throw new UnauthorizedException(
+          'invalid_client: client_id mismatch with client_assertion sub',
+        );
+      }
+    }
+
     return {
-      clientId: basic?.clientId || dto.client_id,
+      clientId: basic?.clientId || dto.client_id || assertionClientId,
       clientSecret: basic?.clientSecret ?? dto.client_secret,
+      clientAssertion: dto.client_assertion,
+      clientAssertionType: dto.client_assertion_type,
     };
   }
 
-  private assertClientSecretIfConfidential(
-    client: { isPublic: boolean; clientSecretHash: string | null },
-    providedSecret?: string,
-  ): void {
+  private async verifyCimdPrivateKeyJwt(
+    clientId: string,
+    assertion: string,
+  ): Promise<void> {
+    const parts = assertion.split('.');
+    if (parts.length !== 3) {
+      throw new UnauthorizedException('invalid_client: Malformed client_assertion');
+    }
+    const [encodedHeader, encodedPayload, encodedSig] = parts;
+
+    let header: { alg?: string; kid?: string };
+    let payload: {
+      iss?: string;
+      sub?: string;
+      aud?: string | string[];
+      exp?: number;
+      nbf?: number;
+      iat?: number;
+    };
+    try {
+      header = JSON.parse(fromBase64Url(encodedHeader).toString('utf8'));
+      payload = JSON.parse(fromBase64Url(encodedPayload).toString('utf8'));
+    } catch {
+      throw new UnauthorizedException('invalid_client: Invalid JWT encoding');
+    }
+
+    if (header.alg !== 'RS256') {
+      throw new UnauthorizedException(
+        `invalid_client: Unsupported client_assertion alg ${header.alg}`,
+      );
+    }
+
+    const metadata = await fetchJsonWithSsrfProtection<{
+      client_id?: string;
+      jwks_uri?: string;
+      jwks?: { keys?: Array<Record<string, any>> };
+      token_endpoint_auth_method?: string;
+      token_endpoint_auth_methods_supported?: string[];
+    }>(clientId);
+
+    if (metadata.client_id !== clientId) {
+      throw new UnauthorizedException('invalid_client: CIMD client_id mismatch');
+    }
+    if (!isSupportedCimdMetadataAuth(metadata).supportsPrivateKeyJwt) {
+      throw new UnauthorizedException(
+        'invalid_client: CIMD client does not support private_key_jwt',
+      );
+    }
+
+    let jwksKeys: Array<Record<string, any>> = [];
+    if (metadata.jwks_uri) {
+      const jwksDoc = await fetchJsonWithSsrfProtection<{
+        keys?: Array<Record<string, any>>;
+      }>(metadata.jwks_uri);
+      jwksKeys = Array.isArray(jwksDoc.keys) ? jwksDoc.keys : [];
+    } else if (Array.isArray(metadata.jwks?.keys)) {
+      jwksKeys = metadata.jwks.keys;
+    }
+
+    const matchingKey = header.kid
+      ? jwksKeys.find((k) => k.kid === header.kid && k.kty === 'RSA')
+      : jwksKeys.find((k) => k.kty === 'RSA');
+
+    if (!matchingKey) {
+      throw new UnauthorizedException(
+        'invalid_client: No matching RSA key found in CIMD JWKS',
+      );
+    }
+
+    const keyObj = createPublicKey({ key: matchingKey as any, format: 'jwk' });
+    const verifier = createVerify('RSA-SHA256');
+    verifier.update(`${encodedHeader}.${encodedPayload}`);
+    verifier.end();
+    if (!verifier.verify(keyObj, fromBase64Url(encodedSig))) {
+      throw new UnauthorizedException(
+        'invalid_client: Invalid client_assertion signature',
+      );
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    if (typeof payload.exp !== 'number' || now >= payload.exp) {
+      throw new UnauthorizedException('invalid_client: client_assertion expired');
+    }
+    if (typeof payload.nbf === 'number' && now < payload.nbf - 30) {
+      throw new UnauthorizedException(
+        'invalid_client: client_assertion not yet valid',
+      );
+    }
+    if (payload.iss !== clientId || payload.sub !== clientId) {
+      throw new UnauthorizedException(
+        'invalid_client: client_assertion iss/sub must equal client_id',
+      );
+    }
+
+    const issuer = this.getIssuerUrl();
+    const acceptedAuds = new Set([issuer, `${issuer}/api/oauth/token`]);
+    const audList = Array.isArray(payload.aud)
+      ? payload.aud
+      : payload.aud
+        ? [payload.aud]
+        : [];
+    if (!audList.some((a) => acceptedAuds.has(a.replace(/\/+$/, '')))) {
+      throw new UnauthorizedException(
+        'invalid_client: client_assertion aud mismatch',
+      );
+    }
+  }
+
+  private async authenticateTokenClient(
+    client: {
+      clientId: string;
+      clientType: OAuthClientType;
+      isPublic: boolean;
+      clientSecretHash: string | null;
+    },
+    clientAuth: {
+      clientId?: string;
+      clientSecret?: string;
+      clientAssertion?: string;
+      clientAssertionType?: string;
+    },
+  ): Promise<void> {
+    if (
+      client.clientType === OAuthClientType.CIMD &&
+      clientAuth.clientAssertion
+    ) {
+      await this.verifyCimdPrivateKeyJwt(
+        client.clientId,
+        clientAuth.clientAssertion,
+      );
+      return;
+    }
+
     if (client.isPublic) {
       return;
     }
-    if (!client.clientSecretHash || !providedSecret) {
+    if (client.clientType === OAuthClientType.CIMD) {
+      throw new UnauthorizedException(
+        'invalid_client: client_assertion required for private_key_jwt client',
+      );
+    }
+    if (!client.clientSecretHash || !clientAuth.clientSecret) {
       throw new UnauthorizedException('invalid_client: client_secret required');
     }
-    if (!timingSafeHexEqual(sha256Hex(providedSecret), client.clientSecretHash)) {
+    if (
+      !timingSafeHexEqual(
+        sha256Hex(clientAuth.clientSecret),
+        client.clientSecretHash,
+      )
+    ) {
       throw new UnauthorizedException('invalid_client: invalid client_secret');
     }
   }
@@ -574,7 +807,12 @@ export class OAuthService implements OnModuleInit {
 
   private async exchangeAuthorizationCode(
     dto: TokenRequestDto,
-    clientAuth: { clientId?: string; clientSecret?: string },
+    clientAuth: {
+      clientId?: string;
+      clientSecret?: string;
+      clientAssertion?: string;
+      clientAssertionType?: string;
+    },
     ipAddress?: string,
   ) {
     const effectiveClientId = clientAuth.clientId;
@@ -605,10 +843,7 @@ export class OAuthService implements OnModuleInit {
     if (codeRecord.clientId !== effectiveClientId) {
       throw new BadRequestException('client_id mismatch');
     }
-    this.assertClientSecretIfConfidential(
-      codeRecord.client,
-      clientAuth.clientSecret,
-    );
+    await this.authenticateTokenClient(codeRecord.client, clientAuth);
     if (codeRecord.redirectUri !== dto.redirect_uri) {
       throw new BadRequestException('redirect_uri mismatch');
     }
@@ -717,7 +952,12 @@ export class OAuthService implements OnModuleInit {
 
   private async rotateRefreshToken(
     dto: TokenRequestDto,
-    clientAuth: { clientId?: string; clientSecret?: string },
+    clientAuth: {
+      clientId?: string;
+      clientSecret?: string;
+      clientAssertion?: string;
+      clientAssertionType?: string;
+    },
     ipAddress?: string,
   ) {
     if (!dto.refresh_token) {
@@ -748,10 +988,7 @@ export class OAuthService implements OnModuleInit {
       throw new UnauthorizedException('invalid_grant: client_id mismatch');
     }
 
-    this.assertClientSecretIfConfidential(
-      tokenRecord.grant.client,
-      clientAuth.clientSecret,
-    );
+    await this.authenticateTokenClient(tokenRecord.grant.client, clientAuth);
 
     if (dto.resource) {
       const normalizedReqResource = this.normalizeAndValidateResource(
