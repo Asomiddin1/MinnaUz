@@ -33,6 +33,7 @@ export class SecurityContext {
   public readonly clientId?: string;
   public readonly grantId?: string;
   public readonly authHint?: string;
+  public readonly authError?: 'invalid_token';
 
   constructor(options: {
     requestId: string;
@@ -43,6 +44,7 @@ export class SecurityContext {
     clientId?: string;
     grantId?: string;
     authHint?: string;
+    authError?: 'invalid_token';
   }) {
     this.requestId = options.requestId;
     this.transport = options.transport ?? 'internal';
@@ -53,6 +55,7 @@ export class SecurityContext {
     this.clientId = options.clientId;
     this.grantId = options.grantId;
     this.authHint = options.authHint;
+    this.authError = options.authError;
   }
 
   public assertAuthenticated(toolName: string): asserts this is {

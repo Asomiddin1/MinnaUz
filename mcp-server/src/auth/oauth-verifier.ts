@@ -37,10 +37,19 @@ export class OAuthVerifier {
   private jwksFetchedAt = 0;
   private readonly jwksTtlMs = 5 * 60 * 1000;
 
+  private readonly expectedAudiences: string[];
+
   constructor(
     private readonly authServerUrl: string,
-    private readonly expectedResourceUrl: string
-  ) {}
+    expectedResourceUrls: string | string[]
+  ) {
+    const rawList = Array.isArray(expectedResourceUrls)
+      ? expectedResourceUrls
+      : [expectedResourceUrls];
+    this.expectedAudiences = Array.from(
+      new Set(rawList.map((u) => u.trim().replace(/\/+$/, '')).filter(Boolean))
+    );
+  }
 
   private async fetchJwks(force = false): Promise<void> {
     if (
@@ -123,11 +132,10 @@ export class OAuthVerifier {
     }
 
     const expectedIss = this.authServerUrl.replace(/\/+$/, '');
-    const expectedAud = this.expectedResourceUrl.replace(/\/+$/, '');
     if (payload.iss !== expectedIss) {
       throw new Error(`Invalid issuer: ${payload.iss}`);
     }
-    if (payload.aud !== expectedAud) {
+    if (!this.expectedAudiences.includes(payload.aud)) {
       throw new Error(`Invalid audience: ${payload.aud}`);
     }
     if (payload.token_use !== 'mcp_oauth' || !payload.grantId) {

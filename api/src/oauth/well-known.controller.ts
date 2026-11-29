@@ -12,4 +12,10 @@ export class WellKnownController {
   getAuthorizationServerMetadata() {
     return this.oauthService.getAuthorizationServerMetadata();
   }
+
+  @Get('openid-configuration')
+  @ApiOperation({ summary: 'OIDC Discovery fallback returning RFC 8414 metadata' })
+  getOpenIdConfiguration() {
+    return this.oauthService.getAuthorizationServerMetadata();
+  }
 }

@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import axios from 'axios';
-import { env } from '../config/env.js';
+import { env, resolveMcpResourceUrls } from '../config/env.js';
 import { CredentialsStore, StoredCredentials } from '../auth/credentials-store.js';
 
 const CLIENT_ID = 'minnauz-claude-desktop';
@@ -51,7 +51,7 @@ function openBrowser(url: string) {
 async function runLogin() {
   const store = new CredentialsStore(env.MCP_CREDENTIALS_PATH);
   const authServer = env.MINNAUZ_AUTH_SERVER_URL.replace(/\/+$/, '');
-  const resource = env.MCP_RESOURCE_URL.replace(/\/+$/, '');
+  const resource = resolveMcpResourceUrls(env.MCP_RESOURCE_URL).canonical;
   const apiBase = env.MINNAUZ_API_URL.replace(/\/+$/, '');
 
   const codeVerifier = base64Url(randomBytes(48));

@@ -155,7 +155,10 @@ describe('Phase 3 Auth, CredentialsStore, TokenManager, OAuthVerifier & Permissi
       return `${h}.${b}.${toBase64Url(s.sign(createPrivateKey(privateKey)))}`;
     };
 
-    const verifier = new OAuthVerifier('http://127.0.0.1:3001', 'https://mcp.minna.uz');
+    const verifier = new OAuthVerifier('http://127.0.0.1:3001', [
+      'https://mcp.minna.uz/mcp',
+      'https://mcp.minna.uz',
+    ]);
     const validJwt = sign({
       sub: 'u-1',
       email: 'u1@minna.uz',
@@ -174,6 +177,23 @@ describe('Phase 3 Auth, CredentialsStore, TokenManager, OAuthVerifier & Permissi
     const verified = await verifier.verifyOAuthAccessToken(validJwt);
     expect(verified.sub).toBe('u-1');
     expect(verified.scope).toBe('read:profile read:courses');
+
+    const canonicalJwt = sign({
+      sub: 'u-1',
+      email: 'u1@minna.uz',
+      role: 'USER',
+      iss: 'http://127.0.0.1:3001',
+      aud: 'https://mcp.minna.uz/mcp',
+      scope: 'read:profile',
+      client_id: 'dcr_chatgpt',
+      grantId: 'g-2',
+      token_use: 'mcp_oauth',
+      jti: 'j-2',
+      iat: now,
+      exp: now + 600,
+    });
+    const verifiedCanonical = await verifier.verifyOAuthAccessToken(canonicalJwt);
+    expect(verifiedCanonical.aud).toBe('https://mcp.minna.uz/mcp');
 
     const badAudJwt = sign({
       sub: 'u-1',

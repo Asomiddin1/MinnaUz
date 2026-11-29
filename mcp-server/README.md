@@ -72,7 +72,8 @@ MINNAUZ_API_URL="http://127.0.0.1:3001/api"
 
 # OAuth Discovery URLs
 MINNAUZ_AUTH_SERVER_URL="https://api.minna.uz"
-MCP_RESOURCE_URL="https://mcp.minna.uz"
+MCP_RESOURCE_URL="https://mcp.minna.uz/mcp"
+MCP_HTTP_REQUIRE_AUTH="false"
 
 # Request Timeout
 API_TIMEOUT_MS=10000
@@ -130,16 +131,21 @@ Add the following to your `claude_desktop_config.json`:
 }
 ```
 
-### Connecting to ChatGPT (Remote MCP / Actions over HTTP)
-1. In your GPT configuration or MCP connector, set the Server URL to:
+### Connecting to ChatGPT (Remote MCP with Mixed-Auth OAuth 2.1)
+MinnaUz MCP uses a **mixed-authentication** model:
+- **Public tools** (`get_courses`, `get_course_details`, `get_vocabulary`, `get_kanji_list`, `get_available_tests`, etc.) declare `securitySchemes: [{ type: "noauth" }]` and work without login.
+- **Protected tools** (`get_my_profile`, `get_my_learning_statistics`, `submit_test_answers`, teacher/admin tools) declare `securitySchemes: [{ type: "oauth2", scopes: [...] }]` and return HTTP `401` + `WWW-Authenticate` (`resource_metadata`) when unauthenticated.
+
+1. In ChatGPT (**Settings → Apps / Connectors → Create**), set the MCP Server URL to:
    ```
    https://mcp.minna.uz/mcp
    ```
-2. Set Authentication Type to **OAuth 2.0 / 2.1**:
+2. Set Authentication Type to **OAuth**:
+   - ChatGPT auto-discovers `/.well-known/oauth-protected-resource/mcp` → `/.well-known/oauth-authorization-server` and authenticates via **CIMD** or **DCR** (`POST /api/oauth/register`) + **PKCE (`S256`)**.
    - **Authorization URL:** `https://api.minna.uz/api/oauth/authorize`
    - **Token URL:** `https://api.minna.uz/api/oauth/token`
-   - **Scope:** `read:profile read:courses read:progress read:tests`
-   - **PKCE:** Enabled (`S256`)
+   - **Allowed Callback URLs:** `https://chatgpt.com/connector_platform_oauth_redirect`, `https://chatgpt.com/connector/oauth/<id>`, `https://chat.openai.com/aip/<id>/oauth/callback`
+   - **Scope:** `read:profile read:courses read:progress read:tests write:progress write:tests`
 
 ---
 
@@ -224,7 +230,7 @@ server {
     }
 
     location /.well-known/oauth-protected-resource {
-        proxy_pass http://127.0.0.1:3002/.well-known/oauth-protected-resource;
+        proxy_pass http://127.0.0.1:3002;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
     }

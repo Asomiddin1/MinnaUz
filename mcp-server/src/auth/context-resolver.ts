@@ -98,6 +98,7 @@ export class ContextResolver {
             requestId: opts.requestId,
             transport: opts.transport,
             authHint: "Session revoked or invalid. Run 'npm run login' in mcp-server to reconnect.",
+            authError: 'invalid_token',
           });
         }
 
@@ -119,6 +120,7 @@ export class ContextResolver {
           requestId: opts.requestId,
           transport: opts.transport,
           authHint: "Invalid or expired OAuth token.",
+          authError: 'invalid_token',
         });
       }
     }
@@ -142,6 +144,7 @@ export class ContextResolver {
     return new SecurityContext({
       requestId: opts.requestId,
       transport: opts.transport,
+      authError: 'invalid_token',
     });
   }
 }

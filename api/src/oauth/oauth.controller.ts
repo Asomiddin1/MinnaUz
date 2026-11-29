@@ -94,7 +94,11 @@ export class OAuthController {
       (req.headers['x-forwarded-for'] as string) ||
       req.socket?.remoteAddress ||
       undefined;
-    return this.oauthService.exchangeToken(dto, ip);
+    return this.oauthService.exchangeToken(
+      dto,
+      ip,
+      req.headers.authorization,
+    );
   }
 
   @Post('revoke')

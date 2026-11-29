@@ -1,6 +1,6 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createMinnaUzMcpServer } from '../server.js';
-import { env } from '../config/env.js';
+import { env, resolveMcpResourceUrls } from '../config/env.js';
 import { CredentialsStore } from '../auth/credentials-store.js';
 import { TokenManager } from '../auth/token-manager.js';
 import { OAuthVerifier } from '../auth/oauth-verifier.js';
@@ -18,7 +18,7 @@ async function runStdio() {
   );
   const oauthVerifier = new OAuthVerifier(
     env.MINNAUZ_AUTH_SERVER_URL,
-    env.MCP_RESOURCE_URL
+    resolveMcpResourceUrls(env.MCP_RESOURCE_URL).acceptedAudiences
   );
   const resolver = new ContextResolver(
     apiClient,

@@ -15,7 +15,7 @@ export function registerTeacherTools(
     getContext,
     'teacher_get_stats',
     'Get teacher dashboard statistics (assigned courses, lessons, active students, tests, and recent activities).',
-    { tier: 3, requiredScopes: ['teacher:read'], allowedRoles: TEACHER_ROLES },
+    { tier: 3, requiredScopes: ['teacher:read'], allowedRoles: TEACHER_ROLES, readOnly: true },
     {},
     async (_args, context) => apiClient.getTeacherStats(context.rawBearerToken!)
   );
@@ -25,7 +25,7 @@ export function registerTeacherTools(
     getContext,
     'teacher_list_students',
     'List students enrolled in the teacher assigned courses with completion percentage and average quiz score.',
-    { tier: 3, requiredScopes: ['teacher:read'], allowedRoles: TEACHER_ROLES },
+    { tier: 3, requiredScopes: ['teacher:read'], allowedRoles: TEACHER_ROLES, readOnly: true },
     {
       courseId: z.string().optional(),
       search: z.string().optional(),
@@ -39,7 +39,7 @@ export function registerTeacherTools(
     getContext,
     'teacher_get_student_detail',
     'Get detailed learning progress and feedback history for an assigned student.',
-    { tier: 3, requiredScopes: ['teacher:read'], allowedRoles: TEACHER_ROLES },
+    { tier: 3, requiredScopes: ['teacher:read'], allowedRoles: TEACHER_ROLES, readOnly: true },
     {
       studentId: z.string(),
     },
@@ -52,7 +52,7 @@ export function registerTeacherTools(
     getContext,
     'teacher_get_analytics',
     'Get per-course student performance analytics for the teacher assigned courses.',
-    { tier: 3, requiredScopes: ['teacher:read'], allowedRoles: TEACHER_ROLES },
+    { tier: 3, requiredScopes: ['teacher:read'], allowedRoles: TEACHER_ROLES, readOnly: true },
     {},
     async (_args, context) => apiClient.getTeacherAnalytics(context.rawBearerToken!)
   );
@@ -62,7 +62,7 @@ export function registerTeacherTools(
     getContext,
     'teacher_list_groups',
     'List student study groups managed by the teacher.',
-    { tier: 3, requiredScopes: ['teacher:read'], allowedRoles: TEACHER_ROLES },
+    { tier: 3, requiredScopes: ['teacher:read'], allowedRoles: TEACHER_ROLES, readOnly: true },
     {},
     async (_args, context) => apiClient.getTeacherGroups(context.rawBearerToken!)
   );
@@ -86,7 +86,7 @@ export function registerTeacherTools(
     getContext,
     'teacher_list_own_courses',
     'List courses authored by or assigned to the teacher.',
-    { tier: 3, requiredScopes: ['teacher:read'], allowedRoles: TEACHER_ROLES },
+    { tier: 3, requiredScopes: ['teacher:read'], allowedRoles: TEACHER_ROLES, readOnly: true },
     {},
     async (_args, context) => apiClient.getTeacherCourses(context.rawBearerToken!)
   );
