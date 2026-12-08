@@ -140,6 +140,107 @@ export class AdminMcpController {
     return created;
   }
 
+  @Patch('vouchers/:id')
+  @McpScopes('admin:finance')
+  @ApiOperation({ summary: 'Update voucher limits/expiry/bonus (Super Admin only)' })
+  async updateVoucher(
+    @Param('id') id: string,
+    @CurrentUser() actor: any,
+    @Body()
+    dto: {
+      discountPercent?: number | null;
+      bonusCoins?: number | null;
+      maxUses?: number;
+      expiresAt?: string | null;
+    },
+  ) {
+    const existing = await this.prisma.voucher.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Voucher not found');
+
+    const data: Record<string, unknown> = {};
+
+    if (dto.maxUses !== undefined) {
+      if (!Number.isInteger(dto.maxUses) || dto.maxUses < existing.usedCount) {
+        throw new BadRequestException(
+          `maxUses must be an integer >= usedCount (${existing.usedCount})`,
+        );
+      }
+      data.maxUses = dto.maxUses;
+    }
+    if (dto.discountPercent !== undefined) {
+      if (
+        dto.discountPercent !== null &&
+        (!Number.isInteger(dto.discountPercent) ||
+          dto.discountPercent < 0 ||
+          dto.discountPercent > 100)
+      ) {
+        throw new BadRequestException('discountPercent must be between 0 and 100');
+      }
+      data.discountPercent = dto.discountPercent;
+    }
+    if (dto.bonusCoins !== undefined) {
+      if (dto.bonusCoins !== null && (!Number.isInteger(dto.bonusCoins) || dto.bonusCoins < 0)) {
+        throw new BadRequestException('bonusCoins must be a non-negative integer');
+      }
+      data.bonusCoins = dto.bonusCoins;
+    }
+    if (dto.expiresAt !== undefined) {
+      if (dto.expiresAt === null) {
+        data.expiresAt = null;
+      } else {
+        const parsed = new Date(dto.expiresAt);
+        if (Number.isNaN(parsed.getTime())) {
+          throw new BadRequestException('expiresAt must be a valid ISO date');
+        }
+        data.expiresAt = parsed;
+      }
+    }
+
+    if (Object.keys(data).length === 0) {
+      throw new BadRequestException('No updatable fields provided');
+    }
+
+    const updated = await this.prisma.voucher.update({ where: { id }, data });
+
+    await this.auditService.log({
+      userId: actor.id,
+      grantId: actor.mcpGrantId,
+      transport: actor.mcpGrantId ? 'mcp' : 'web',
+      tier: 4,
+      toolName: 'admin_update_voucher',
+      action: 'ADMIN_VOUCHER_UPDATED',
+      targetType: 'Voucher',
+      targetId: updated.id,
+      status: 'SUCCESS',
+      metadata: { fields: Object.keys(data) },
+    });
+
+    return updated;
+  }
+
+  @Get('users/:id/coin-transactions')
+  @McpScopes('admin:read')
+  @ApiOperation({ summary: 'List a user coin transactions (Super Admin only)' })
+  async listUserCoinTransactions(
+    @Param('id') id: string,
+    @Query('limit') limit = '50',
+  ) {
+    const take = Math.max(1, Math.min(200, Number(limit) || 50));
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: { id: true, coins: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const transactions = await this.prisma.coinTransaction.findMany({
+      where: { userId: id },
+      orderBy: { createdAt: 'desc' },
+      take,
+    });
+
+    return { userId: user.id, currentCoins: user.coins, transactions };
+  }
+
   @Patch('vouchers/:id/toggle')
   @McpScopes('admin:finance')
   @ApiOperation({ summary: 'Toggle voucher active status (Super Admin only)' })
@@ -184,35 +285,67 @@ export class AdminMcpController {
       throw new BadRequestException('Audit reason is required');
     }
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.findUnique({
-        where: { id: dto.userId },
-        select: { id: true, email: true, coins: true },
-      });
-      if (!user) throw new NotFoundException('User not found');
-
-      const nextCoins = user.coins + Math.trunc(dto.delta);
-      if (nextCoins < 0) {
-        throw new BadRequestException('Resulting coin balance cannot be negative');
-      }
-
-      const updatedUser = await tx.user.update({
-        where: { id: user.id },
-        data: { coins: nextCoins },
-        select: { id: true, email: true, coins: true },
-      });
-
-      await tx.coinTransaction.create({
-        data: {
-          userId: user.id,
-          amount: Math.trunc(dto.delta),
-          type: 'ADMIN_ADJUSTMENT',
-          description: dto.reason.trim(),
+    const denyAudit = (reasonCode: string, toolStatus: 'DENIED' | 'ERROR') =>
+      this.auditService.log({
+        userId: actor.id,
+        grantId: actor.mcpGrantId,
+        transport: actor.mcpGrantId ? 'mcp' : 'web',
+        tier: 4,
+        toolName: 'admin_adjust_user_coins',
+        action: 'ADMIN_COINS_ADJUST_REJECTED',
+        targetType: 'User',
+        targetId: dto.userId,
+        status: toolStatus,
+        metadata: {
+          delta: Math.trunc(dto.delta),
+          reason: dto.reason.trim(),
+          reasonCode,
         },
       });
 
-      return updatedUser;
-    });
+    const delta = Math.trunc(dto.delta);
+    let result: { id: string; email: string; balanceBefore: number; coins: number };
+
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.findUnique({
+          where: { id: dto.userId },
+          select: { id: true, email: true, coins: true },
+        });
+        if (!user) throw new NotFoundException('User not found');
+
+        const nextCoins = user.coins + delta;
+        if (nextCoins < 0) {
+          throw new BadRequestException('Resulting coin balance cannot be negative');
+        }
+
+        const updatedUser = await tx.user.update({
+          where: { id: user.id },
+          data: { coins: nextCoins },
+          select: { id: true, email: true, coins: true },
+        });
+
+        await tx.coinTransaction.create({
+          data: {
+            userId: user.id,
+            amount: delta,
+            type: 'ADMIN_ADJUSTMENT',
+            description: dto.reason.trim(),
+          },
+        });
+
+        return { ...updatedUser, balanceBefore: user.coins };
+      });
+    } catch (err: any) {
+      if (err instanceof NotFoundException) {
+        await denyAudit('USER_NOT_FOUND', 'DENIED');
+      } else if (err instanceof BadRequestException) {
+        await denyAudit('NEGATIVE_BALANCE', 'DENIED');
+      } else {
+        await denyAudit('INTERNAL_ERROR', 'ERROR');
+      }
+      throw err;
+    }
 
     await this.auditService.log({
       userId: actor.id,
@@ -224,9 +357,14 @@ export class AdminMcpController {
       targetType: 'User',
       targetId: result.id,
       status: 'SUCCESS',
-      metadata: { delta: Math.trunc(dto.delta), reason: dto.reason.trim() },
+      metadata: {
+        delta,
+        reason: dto.reason.trim(),
+        balanceBefore: result.balanceBefore,
+        balanceAfter: result.coins,
+      },
     });
 
-    return result;
+    return { id: result.id, email: result.email, coins: result.coins };
   }
 }

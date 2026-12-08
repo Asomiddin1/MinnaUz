@@ -118,6 +118,48 @@ export function registerAdminTools(
   registerProtectedTool(
     server,
     getContext,
+    'admin_update_voucher',
+    'Update an existing voucher: maxUses, discountPercent, bonusCoins or expiresAt. Super Admin only; requires explicit confirmation (confirm=true).',
+    {
+      tier: 4,
+      requiredScopes: ['admin:finance'],
+      allowedRoles: SUPER_ADMIN_ONLY,
+      requiresConfirmation: true,
+    },
+    {
+      voucherId: z.string(),
+      discountPercent: z.number().int().min(0).max(100).nullable().optional(),
+      bonusCoins: z.number().int().min(0).nullable().optional(),
+      maxUses: z.number().int().min(1).optional(),
+      expiresAt: z.string().nullable().optional(),
+      confirm: z.boolean().optional(),
+      confirmationToken: z.string().optional(),
+    },
+    async ({ voucherId, discountPercent, bonusCoins, maxUses, expiresAt }, context) =>
+      apiClient.adminUpdateVoucher(
+        voucherId,
+        { discountPercent, bonusCoins, maxUses, expiresAt },
+        context.rawBearerToken!
+      )
+  );
+
+  registerProtectedTool(
+    server,
+    getContext,
+    'admin_list_user_coin_transactions',
+    'List recent coin transactions and current balance for a user. Super Admin only.',
+    { tier: 4, requiredScopes: ['admin:read'], allowedRoles: SUPER_ADMIN_ONLY, readOnly: true },
+    {
+      userId: z.string(),
+      limit: z.number().int().min(1).max(200).default(50),
+    },
+    async ({ userId, limit }, context) =>
+      apiClient.adminListUserCoinTransactions(userId, limit, context.rawBearerToken!)
+  );
+
+  registerProtectedTool(
+    server,
+    getContext,
     'admin_adjust_user_coins',
     'Adjust a user coin balance with a mandatory audit reason. Super Admin only; requires explicit confirmation (confirm=true).',
     {

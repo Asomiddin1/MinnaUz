@@ -706,6 +706,41 @@ export class MinnaUzApiClient {
     }
   }
 
+  async adminUpdateVoucher(
+    id: string,
+    dto: {
+      discountPercent?: number | null;
+      bonusCoins?: number | null;
+      maxUses?: number;
+      expiresAt?: string | null;
+    },
+    token: string
+  ) {
+    try {
+      const response = await this.client.patch(resolveApiPath(`/admin/mcp/vouchers/${id}`), dto, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `updating voucher ${id}`);
+    }
+  }
+
+  async adminListUserCoinTransactions(userId: string, limit: number, token: string) {
+    try {
+      const response = await this.client.get(
+        resolveApiPath(`/admin/mcp/users/${userId}/coin-transactions`),
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          params: { limit },
+        }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `listing coin transactions for user ${userId}`);
+    }
+  }
+
   async adminAdjustUserCoins(
     dto: { userId: string; delta: number; reason: string },
     token: string
