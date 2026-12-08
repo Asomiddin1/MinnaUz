@@ -150,7 +150,7 @@
       { "title": "Huquqiy", "links": ["Qoidalar", "Ommaviy oferta", "Maxfiylik", "Toʻlovlar"] }
     ],
     "rights": "© 2026 Minna.Uz. Barcha huquqlar himoyalangan.",
-    "address": "Toshkent, Oʻzbekiston · support@minna.uz"
+    "address": "Toshkent, Oʻzbekiston · ogabekqodirov2005@gmail.com"
   },
   "auth": {
     "back": "Orqaga",
@@ -1231,6 +1231,258 @@
       "studentsSub": "Talabalarning oʻzlashtirish progressi va baholash",
       "announcements": "Eʼlonlar yuborish",
       "announcementsSub": "Kurs talabalariga yangilik va xabarnomalar yuborish"
+    }
+  },
+  "landing": {
+    "nav": {
+      "demo": "Sinov darsi",
+      "katakana": "Ismim yaponcha",
+      "levels": "Darajalar",
+      "pricing": "Narxlar",
+      "faq": "Savollar",
+      "login": "Kirish"
+    },
+    "hero": {
+      "eyebrow": "日本語を、みんなで",
+      "badge": "Oʻzbekistondagi #1 yapon tili platformasi",
+      "titleStart": "Yaponiyaga yoʻl ",
+      "titleHighlight": "tildan",
+      "titleEnd": " boshlanadi",
+      "sub": "Oʻzbek tilida JLPT tayyorgarligi. Kuniga 10 daqiqa: interaktiv oʻyinlar, video darslar, Kitsune AI ustoz va haqiqiy sinov testlari.",
+      "ctaPrimary": "Bepul boshlash",
+      "ctaSecondary": "1 daqiqa sinab koʻrish",
+      "goalLabel": "Bugungi maqsad",
+      "goalValue": "10 daqiqa",
+      "levelRange": "JLPT N5 → N1",
+      "wordMeaning": "arigatou · rahmat",
+      "streakBadge": "7 kunlik seriya",
+      "trustItems": [
+        "41,200+ faol oʻquvchi",
+        "24/7 Kitsune AI ustoz",
+        "98% talaffuz aniqligi",
+        "2,800+ JLPT savollar"
+      ]
+    },
+    "levels": {
+      "heading": "Har daraja — yangi choʻqqi",
+      "sub": "Boshlangʻich alifbodan erkin biznes muloqotigacha. Istalgan bosqichni tanlab dastur bilan tanishing.",
+      "activeNote": "Platformada kurslar va mock testlar mavjud. Bosqichni bosib tafsilotlarni koʻring.",
+      "kanjiLabel": "Kanji",
+      "wordsLabel": "Soʻz boyligi",
+      "hoursLabel": "Oʻquv soati",
+      "startBtn": "Shu darajadan boshlash",
+      "readyLabel": "Tayyor",
+      "soonLabel": "Tez kunda",
+      "grammarLabel": "Grammatika & Test"
+    },
+    "promo": {
+      "cardTop": "2 oy Premium",
+      "cardJp": "合格おめでとう",
+      "heading": "JLPT’dan oʻtdingizmi? 2 oy Premium sovgʻa!",
+      "body": "Minna.uz yordamida tayyorlanib JLPT darajasini oldingizmi? Sertifikatingizni yuboring va 2 oy Premiumdan mutlaqo bepul foydalaning.",
+      "cta": "Sertifikatni yuboring",
+      "modalTitle": "JLPT sertifikatini yuborish",
+      "modalBody": "Tabriklaymiz! Rasmiy JLPT sertifikatingiz rasmini yoki PDF faylini qoʻllab-quvvatlash xizmatiga yuboring — hisobingizga 2 oylik Premium 24 soat ichida faollashtiriladi.",
+      "modalSteps": [
+        "Sertifikat rasmi va Minna.uz hisobingiz email manzilini tayyorlang",
+        "Telegram (@Mira1_08) yoki ogabekqodirov2005@gmail.com orqali yuboring",
+        "Tasdiqlangach, 60 kunlik Premium sovgʻa sifatida qoʻshiladi"
+      ],
+      "modalClose": "Yopish",
+      "telegramBtn": "Telegram orqali yuborish"
+    },
+    "bento": {
+      "heading": "Zerikmasdan oʻrganing",
+      "sub": "Oʻyin mexanikasi, aqlli takrorlash va sunʼiy intellekt — til oʻrganishni kundalik zavqli odatga aylantiradi.",
+      "cards": {
+        "games": {
+          "title": "Oʻyinlar orqali oʻrganing",
+          "body": "Soʻz va kanjilarni oʻynab yodlang. Dars emas, oʻyindek his qilasiz."
+        },
+        "mock": {
+          "title": "JLPT mock testlari",
+          "body": "Haqiqiy imtihon andozasida: lugʻat, grammatika, oʻqish va tinglash. Vaqt bilan."
+        },
+        "video": {
+          "title": "Video + 3 tilda subtitr",
+          "body": "Yaponcha video koʻring, oʻzbek, rus yoki ingliz subtitri bilan tushuning."
+        },
+        "kitsune": {
+          "title": "Kitsune Sensei bilan gaplashing",
+          "body": "AI ustoz bilan suhbat (kaiwa): gapirishni uyalmasdan, 24/7 mashq qiling.",
+          "q1": "お名前は？",
+          "a1": "マディナです。",
+          "q2": "いいですね！"
+        },
+        "coins": {
+          "title": "Tanga yigʻing, doʻkondan xarid qiling",
+          "body": "Oʻqiganingiz sari tanga toʻplang va ularni doʻkondagi bonuslarga almashtiring.",
+          "shopBtn": "Doʻkon",
+          "buyBtn": "Sotib olish"
+        },
+        "vocab": {
+          "title": "Lugʻatni tez va puxta yodlang",
+          "body": "Fleshkartalar bilan takrorlang: qiyin soʻzlarga koʻproq eʼtibor bering.",
+          "meaning": "manabu · oʻrganmoq"
+        }
+      }
+    },
+    "why": {
+      "eyebrow": "Nega Minna.uz?",
+      "heading": "Oʻyin kabi qiziqarli. Akademiya kabi puxta.",
+      "sub": "Duolingo uslubidagi kundalik motivatsiya va tajribali ustozlar metodikasi bitta ekotizimda.",
+      "items": [
+        {
+          "badge": "Kunlik odat",
+          "title": "10 daqiqalik mikro-darslar",
+          "body": "Uzoq maʼruzalar oʻrniga qisqa, esda qolarli mashqlar. Har kuni seriya (streak) va XP yigʻib boring."
+        },
+        {
+          "badge": "Aqlli tahlil",
+          "title": "Xatolarni darhol tuzatuvchi AI",
+          "body": "Kitsune Sensei talaffuzingiz, ohang va grammatika xatolaringizni real vaqtda muloyim tushuntiradi."
+        },
+        {
+          "badge": "Aniq natija",
+          "title": "Noldan JLPT sertifikatigacha",
+          "body": "Har bir dars sizni Yaponiyada oʻqish, grant yoki nufuzli ish imkoniyatiga bir qadam yaqinlashtiradi."
+        }
+      ]
+    },
+    "countdown": {
+      "headingSuffix": "dagi JLPT’ga tayyorlaning",
+      "daysLabel": "kun qoldi",
+      "datePrefix": "Navbatdagi rasmiy imtihon sanasi:",
+      "cta": "Tayyorgarlikni bugun boshlash"
+    },
+    "flashcard": {
+      "heading": "Kartani aylantiring",
+      "sub": "Birinchi yapon soʻzlaringizni hoziroq sinab koʻring",
+      "wordCounter": "soʻz",
+      "guessHint": "Maʼnosini taxmin qiling",
+      "showMeaning": "Maʼnosini koʻrish",
+      "showWord": "Soʻzni koʻrish",
+      "listen": "Tinglash",
+      "cards": [
+        { "jp": "こんにちは", "reading": "konnichiwa", "meaning": "Salom", "example": "こんにちは、お元気ですか？" },
+        { "jp": "ありがとう", "reading": "arigatou", "meaning": "Rahmat", "example": "手伝ってくれてありがとう！" },
+        { "jp": "頑張って", "reading": "ganbatte", "meaning": "Omad / Boʻsh kelma", "example": "試験、頑張ってね！" },
+        { "jp": "日本語", "reading": "nihongo", "meaning": "Yapon tili", "example": "日本語を勉強しています。" },
+        { "jp": "夢", "reading": "yume", "meaning": "Orzu", "example": "私の夢は日本へ行くことです。" }
+      ]
+    },
+    "katakana": {
+      "heading": "Ismingiz yaponchada",
+      "sub": "Lotin harflarida yozing",
+      "placeholder": "Masalan: Madina",
+      "copy": "Nusxa olish",
+      "copied": "Nusxalandi!",
+      "listen": "Talaffuz",
+      "footnote": "Katakana, taxminiy fonetik yozilish. Skrinshot qilib doʻstlaringizga yuboring."
+    },
+    "pricing": {
+      "heading": "Bepul boshlang",
+      "sub": "Avval bepul sinab koʻring, tayyor boʻlganda oʻzingizga mos tarifga oʻting.",
+      "monthly": "Oylik",
+      "yearly": "Yillik (47% arzon)",
+      "plans": {
+        "free": {
+          "title": "Bepul",
+          "price": "0 soʻm",
+          "period": "",
+          "desc": "Hiragana, Katakana va N5 kirish darslari",
+          "cta": "Boshlash"
+        },
+        "premium": {
+          "title": "Premium · barcha imkoniyatlar",
+          "monthlyPrice": "79 000 soʻm",
+          "monthlyPeriod": "/ oy",
+          "yearlyPrice": "499 000 soʻm",
+          "yearlyPeriod": "/ yil",
+          "desc": "Saytning barcha funksiyalari: oʻyinlar, mock testlar, video, Kitsune Sensei va lugʻat. Yiliga 499 000 soʻm (47% arzon).",
+          "cta": "Premiumni tanlash"
+        },
+        "mentor": {
+          "title": "Ustoz bilan",
+          "price": "1 000 000 soʻm",
+          "period": "/ oy",
+          "desc": "Oʻqituvchi bilan birga oʻrganasiz: savollaringizga javob va natijangiz nazorati. Premiumning barcha imkoniyatlari ham kiradi.",
+          "cta": "Ustozga yozilish"
+        }
+      },
+      "tableHeaders": ["Imkoniyat", "Bepul", "Premium", "Ustoz bilan"],
+      "rows": [
+        ["Hiragana va Katakana", "✓", "✓", "✓"],
+        ["N5 kirish darslari", "✓", "✓", "✓"],
+        ["Barcha darslar va videolar", "—", "✓", "✓"],
+        ["Mock testlar", "—", "✓", "✓"],
+        ["Kitsune Sensei", "Sinov", "Cheksiz", "Cheksiz"],
+        ["Oʻqituvchi bilan darslar", "—", "—", "✓"]
+      ],
+      "payments": "Payme · Click · Uzum Bank · Visa · Mastercard",
+      "mentorModalTitle": "Ustoz bilan individual / guruh darslariga yozilish",
+      "mentorModalBody": "Ustoz bilan tarifida shaxsiy mentor haftasiga 3 marta jonli dars oʻtadi, uy vazifalaringizni tekshiradi va JLPT rejangizni nazorat qiladi. Roʻyxatdan oʻtish uchun Telegram orqali bogʻlaning.",
+      "mentorModalBtn": "Telegramda yozilish",
+      "mentorModalClose": "Yopish"
+    },
+    "faq": {
+      "heading": "Koʻp soʻraladigan savollar",
+      "items": [
+        {
+          "q": "Noldan boshlasam boʻladimi?",
+          "a": "Ha. Darslar eng boshidan — Hiragana va Katakana alifbosidan bosqichma-bosqich boshlanadi."
+        },
+        {
+          "q": "N5 darajasiga qancha vaqtda yetaman?",
+          "a": "Taxminan 300–350 soat amaliyot kerak. Kuniga 30–60 daqiqadan muntazam shugʻullansangiz, 4–6 oyda N5 imtihoniga tayyor boʻlasiz."
+        },
+        {
+          "q": "Pulni qanday toʻlayman?",
+          "a": "Payme, Click, Uzum Bank hamda xalqaro Visa va Mastercard kartalari orqali bir necha soniyada toʻlov qilishingiz mumkin."
+        },
+        {
+          "q": "Pul toʻlamasdan foydalansam boʻladimi?",
+          "a": "Ha. Bepul tarif bilan alifbo, N5 kirish darslari va asosiy mashqlardan muddatsiz foydalanishingiz mumkin."
+        },
+        {
+          "q": "Ustoz bilan darslar qachon boʻladi?",
+          "a": "Darslar haftasiga 3 marta (60 daqiqadan) sizga qulay kechki yoki kunduzgi vaqtda onlayn oʻtkaziladi. Barcha dars yozuvlari kabinetingizda saqlanadi."
+        }
+      ]
+    },
+    "bottomCta": {
+      "heading": "Orzu kutadi. Birinchi soʻz esa bugun.",
+      "sub": "Hoziroq roʻyxatdan oʻting va ilk yaponcha soʻzingizni oʻyin bilan boshlang.",
+      "cta": "Bepul boshlash"
+    },
+    "footer": {
+      "tagline": "Oʻzbekiston uchun yapon tili platformasi. Toshkentda yaratilgan.",
+      "platformTitle": "Platforma",
+      "contactTitle": "Bogʻlanish",
+      "legalTitle": "Huquqiy",
+      "platformLinks": [
+        { "label": "Oʻyinlar", "href": "#features" },
+        { "label": "Mock testlar", "href": "#levels" },
+        { "label": "Video darslar", "href": "#features" },
+        { "label": "Kitsune Sensei", "href": "#features" },
+        { "label": "Narxlar", "href": "#pricing" }
+      ],
+      "contactItems": {
+        "email": "ogabekqodirov2005@gmail.com",
+        "telegramLabel": "Murojaat: @Mira1_08",
+        "telegramHref": "https://t.me/Mira1_08",
+        "channelLabel": "Kanal: @yapontilini_organamiz",
+        "channelHref": "https://t.me/yapontilini_organamiz",
+        "city": "Toshkent, Oʻzbekiston"
+      },
+      "legalLinks": [
+        { "label": "Foydalanish qoidalari", "href": "#faq" },
+        { "label": "Ommaviy oferta", "href": "#pricing" },
+        { "label": "Maxfiylik siyosati", "href": "#faq" },
+        { "label": "Toʻlov shartlari", "href": "#pricing" }
+      ],
+      "rights": "© 2026 Minna.uz. Barcha huquqlar himoyalangan.",
+      "telegramFloating": "Telegram"
     }
   }
 }

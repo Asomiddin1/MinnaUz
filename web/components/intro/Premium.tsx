@@ -1,187 +1,265 @@
 'use client'
 
-import * as React from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
-import { Crown, CheckCircle2, ShieldCheck, ArrowRight } from 'lucide-react'
+import { GraduationCap, Send, X } from 'lucide-react'
 import { Reveal } from './primitives'
-
-interface Plan {
-  id: string
-  name: string
-  price: string
-  period: string
-  description: string
-  features: string[]
-  popular?: boolean
-  tag?: string
-  isFree?: boolean
-}
-
-const PLANS: Plan[] = [
-  {
-    id: 'free',
-    name: 'Bepul',
-    price: "0 so'm",
-    period: '/ doimiy',
-    description: "Yapon tilini mustaqil boshlash va platforma bilan tanishish uchun.",
-    features: [
-      'Hiragana va Katakana toʻliq alifbosi',
-      'JLPT N5 kirish darslari (cheklangan)',
-      'Asosiy lugʻat va soʻz boyligi mashqlari',
-      'Kunlik AI Sensei sinov savollari',
-    ],
-    isFree: true,
-  },
-  {
-    id: 'monthly',
-    name: 'Oylik Pro',
-    price: "79 000 so'm",
-    period: '/ oyiga',
-    description: 'Yapon tilini intensiv va cheklovlarsiz boshlamoqchi boʻlganlar uchun.',
-    features: [
-      'Barcha JLPT N5, N4, N3 darslari',
-      'Cheksiz AI Speaking (Kaiwa) mashgʻulotlari',
-      'Barcha audio va video darslar',
-      'Mock testlar va reyting tizimi',
-      'Reklamalarsiz interfeys',
-    ],
-  },
-  {
-    id: 'annual',
-    name: 'Yillik Premium',
-    price: "499 000 so'm",
-    period: '/ yiliga',
-    description: 'N5 dan N2 gacha barcha bosqichlarni kafolat bilan zabt eting.',
-    features: [
-      'Barcha kurslar va yangi chiqadigan darslar',
-      '40% gacha katta tejash',
-      'Cheksiz AI Sensei tahlil va mashqlari',
-      'VIP Yapon tili jamoasi aʼzoligi',
-      'Yuklab olinadigan PDF qoʻllanmalar',
-      'Yaponiyada oʻqish va ishlash konsultatsiyasi',
-    ],
-    popular: true,
-    tag: 'Eng tejamkor',
-  },
-]
+import { useLang } from '../../lib/i18n'
+import { useAuth } from '../../lib/auth-context'
 
 export default function Premium() {
-  return (
-    <section id="premium" className="border-t border-border py-24 sm:py-28">
-      <div className="mx-auto max-w-[1120px] px-5 space-y-12">
-        {/* Sarlavha qismi */}
-        <Reveal>
-          <div className="text-center max-w-2xl mx-auto space-y-3">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-yellow-500/10 px-3.5 py-1 text-xs font-bold text-yellow-600 dark:text-yellow-400">
-              <Crown className="h-4 w-4" />
-              <span>MinnaUz Tariflari</span>
-            </div>
-            <h2 className="headline text-[clamp(2rem,4vw,3.2rem)] font-extrabold tracking-tight text-foreground">
-              Oʻzingizga mos tarifni tanlang
-            </h2>
-            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-              AI Speaking, toʻliq video darsliklar, interaktiv mashqlar va JLPT imtihonlariga tayyorgarlik.
-            </p>
-          </div>
-        </Reveal>
+  const { t, lang } = useLang()
+  const { isAuthenticated } = useAuth()
+  const [billing, setBilling] = useState<'monthly' | 'yearly'>('monthly')
+  const [mentorOpen, setMentorOpen] = useState(false)
 
-        {/* Tarif Kartalari */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {PLANS.map((plan, i) => (
-            <Reveal key={plan.id} delay={i * 90}>
-              <div
-                className={`relative flex h-full flex-col justify-between rounded-3xl border p-6 sm:p-8 transition-all duration-300 hover:-translate-y-1 ${
-                  plan.popular
-                    ? 'border-yellow-500/50 bg-gradient-to-b from-card via-card to-yellow-500/5 shadow-xl ring-2 ring-yellow-500/20'
-                    : 'border-border bg-card shadow-xs hover:border-primary/40'
+  const p = t.landing.pricing
+  const freeTarget = isAuthenticated ? `/${lang}/dashboard` : `/${lang}/auth/login`
+  const premiumTarget = isAuthenticated
+    ? `/${lang}/dashboard/premium?plan=${billing}`
+    : `/${lang}/auth/login`
+
+  return (
+    <section id="pricing" className="border-t border-border py-20 sm:py-28 scroll-mt-20">
+      <div className="mx-auto max-w-[1120px] px-5">
+        <Reveal>
+          <div className="text-center max-w-2xl mx-auto">
+            <h2 className="headline text-[clamp(2rem,4.4vw,3.1rem)] font-extrabold text-foreground">
+              {p.heading}
+            </h2>
+            <p className="mt-3 text-[15px] sm:text-[16.5px] text-muted-foreground">
+              {p.sub}
+            </p>
+
+            {/* Billing Cycle Switcher */}
+            <div className="mt-6 inline-flex items-center rounded-2xl border border-border bg-card p-1 shadow-xs">
+              <button
+                type="button"
+                onClick={() => setBilling('monthly')}
+                className={`rounded-xl px-4 py-2 text-[13px] font-bold transition-all cursor-pointer ${
+                  billing === 'monthly'
+                    ? 'bg-[var(--torii)] text-white shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                {plan.tag && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3.5 py-0.5 rounded-full bg-yellow-500 text-black text-[11px] font-bold uppercase tracking-wider shadow-sm">
-                    {plan.tag}
-                  </div>
-                )}
-
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-xl font-bold text-foreground">{plan.name}</h3>
-                    <div
-                      className={`p-2 rounded-xl ${
-                        plan.popular
-                          ? 'bg-yellow-500/10 text-yellow-600 dark:text-yellow-400'
-                          : 'bg-secondary text-muted-foreground'
-                      }`}
-                    >
-                      <Crown className="h-5 w-5" />
-                    </div>
-                  </div>
-
-                  <div className="flex items-baseline gap-1 my-4">
-                    <span className="text-3xl sm:text-4xl font-extrabold text-foreground">
-                      {plan.price}
-                    </span>
-                    <span className="text-xs text-muted-foreground font-medium">{plan.period}</span>
-                  </div>
-
-                  <p className="text-xs text-muted-foreground leading-relaxed mb-6">
-                    {plan.description}
-                  </p>
-
-                  <div className="space-y-3 border-t border-border/60 pt-6">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Tarif imkoniyatlari
-                    </div>
-                    {plan.features.map((feat, idx) => (
-                      <div key={idx} className="flex items-start gap-2.5 text-xs text-foreground">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                        <span>{feat}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mt-8 pt-6 border-t border-border/60">
-                  <Link
-                    href={plan.isFree ? '/login' : `/dashboard/premium?plan=${plan.id}`}
-                    className={`flex items-center justify-center gap-2 w-full py-3.5 rounded-2xl font-bold text-xs sm:text-sm transition-all shadow-sm ${
-                      plan.popular
-                        ? 'bg-yellow-500 text-black hover:bg-yellow-400 active:scale-95'
-                        : plan.isFree
-                        ? 'bg-secondary text-foreground hover:bg-secondary/80 active:scale-95'
-                        : 'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-95'
-                    }`}
-                  >
-                    <span>{plan.isFree ? 'Bepul boshlash' : 'Obunani boshlash'}</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </div>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-
-        {/* Ishonch bloki */}
-        <Reveal delay={200}>
-          <div className="rounded-3xl border border-border bg-card p-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
-            <div className="space-y-1">
-              <div className="text-sm font-bold text-foreground flex items-center justify-center sm:justify-start gap-2">
-                <ShieldCheck className="h-4 w-4 text-emerald-500" />
-                <span>Xavfsiz va tezkor toʻlov usullari</span>
-              </div>
-              <div className="text-xs text-muted-foreground">
-                Payme, Click, Uzum Bank va xalqaro Visa/Mastercard kartalari orqali lahzada faollashtiring.
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-              <span className="px-3 py-1.5 rounded-xl bg-secondary border border-border">Payme</span>
-              <span className="px-3 py-1.5 rounded-xl bg-secondary border border-border">Click</span>
-              <span className="px-3 py-1.5 rounded-xl bg-secondary border border-border">Uzum</span>
-              <span className="px-3 py-1.5 rounded-xl bg-secondary border border-border">Visa</span>
+                {p.monthly}
+              </button>
+              <button
+                type="button"
+                onClick={() => setBilling('yearly')}
+                className={`rounded-xl px-4 py-2 text-[13px] font-bold transition-all cursor-pointer ${
+                  billing === 'yearly'
+                    ? 'bg-[var(--torii)] text-white shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {p.yearly}
+              </button>
             </div>
           </div>
         </Reveal>
+
+        {/* 3 Pricing Cards (from 3D variant.pdf Page 4) */}
+        <div className="mt-12 grid gap-6 md:grid-cols-3 items-stretch">
+          {/* 1. Bepul */}
+          <Reveal delay={40}>
+            <div className="flex h-full flex-col justify-between rounded-[28px] border border-border border-b-[5px] bg-card p-7 shadow-sm">
+              <div>
+                <p className="text-[14px] font-bold text-muted-foreground">{p.plans.free.title}</p>
+                <div className="mt-4 flex items-baseline gap-1">
+                  <span className="headline text-[34px] font-black text-foreground">
+                    {p.plans.free.price}
+                  </span>
+                </div>
+                <p className="mt-4 text-[14.5px] leading-relaxed text-muted-foreground">
+                  {p.plans.free.desc}
+                </p>
+              </div>
+
+              <div className="mt-8">
+                <Link
+                  href={freeTarget}
+                  className="btn-3d flex w-full items-center justify-center rounded-2xl border border-border border-b-[4px] bg-secondary px-5 py-3.5 text-[14px] font-bold text-foreground hover:bg-secondary/80"
+                >
+                  {p.plans.free.cta}
+                </Link>
+              </div>
+            </div>
+          </Reveal>
+
+          {/* 2. Premium (Highlighted Torii Vermilion Card) */}
+          <Reveal delay={90}>
+            <div
+              className="flex h-full flex-col justify-between rounded-[28px] border-b-[6px] border-[var(--torii-shadow)] p-7 text-white shadow-[0_24px_60px_-18px_color-mix(in_srgb,var(--torii)_65%,transparent)] md:-translate-y-2"
+              style={{
+                background: 'linear-gradient(155deg, #f56338 0%, var(--torii) 60%, #d43712 100%)',
+              }}
+            >
+              <div>
+                <p className="text-[14px] font-bold text-white/90">{p.plans.premium.title}</p>
+                <div className="mt-4 flex flex-wrap items-baseline gap-1.5">
+                  <span className="headline text-[34px] font-black text-white">
+                    {billing === 'monthly' ? p.plans.premium.monthlyPrice : p.plans.premium.yearlyPrice}
+                  </span>
+                  <span className="text-[13px] font-semibold text-white/85">
+                    {billing === 'monthly' ? p.plans.premium.monthlyPeriod : p.plans.premium.yearlyPeriod}
+                  </span>
+                </div>
+                <p className="mt-4 text-[14.5px] leading-relaxed text-white/90">
+                  {p.plans.premium.desc}
+                </p>
+              </div>
+
+              <div className="mt-8">
+                <Link
+                  href={premiumTarget}
+                  className="btn-3d btn-3d-white flex w-full items-center justify-center rounded-2xl px-5 py-3.5 text-[14.5px] font-extrabold"
+                >
+                  {p.plans.premium.cta}
+                </Link>
+              </div>
+            </div>
+          </Reveal>
+
+          {/* 3. Ustoz bilan (Gold Accent Card) */}
+          <Reveal delay={140}>
+            <div className="flex h-full flex-col justify-between rounded-[28px] border-2 border-[var(--duo-gold)] border-b-[6px] bg-card p-7 shadow-sm">
+              <div>
+                <p className="text-[14px] font-bold text-amber-600 dark:text-[var(--duo-gold)]">
+                  {p.plans.mentor.title}
+                </p>
+                <div className="mt-4 flex flex-wrap items-baseline gap-1.5">
+                  <span className="headline text-[32px] sm:text-[34px] font-black text-foreground">
+                    {p.plans.mentor.price}
+                  </span>
+                  <span className="text-[13px] font-semibold text-muted-foreground">
+                    {p.plans.mentor.period}
+                  </span>
+                </div>
+                <p className="mt-4 text-[14.5px] leading-relaxed text-muted-foreground">
+                  {p.plans.mentor.desc}
+                </p>
+              </div>
+
+              <div className="mt-8">
+                <button
+                  type="button"
+                  onClick={() => setMentorOpen(true)}
+                  className="btn-3d btn-3d-gold flex w-full items-center justify-center rounded-2xl px-5 py-3.5 text-[14.5px] font-extrabold cursor-pointer"
+                >
+                  {p.plans.mentor.cta}
+                </button>
+              </div>
+            </div>
+          </Reveal>
+        </div>
+
+        {/* Comparison Table */}
+        <Reveal delay={160}>
+          <div className="mt-12 overflow-hidden rounded-[24px] border border-border bg-card shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left">
+                <thead>
+                  <tr className="border-b border-border bg-secondary/40 text-[13px] font-bold">
+                    {p.tableHeaders.map((head, idx) => (
+                      <th
+                        key={head}
+                        className={`px-6 py-4 ${
+                          idx === 0
+                            ? 'text-foreground'
+                            : idx === 2
+                              ? 'text-center text-[var(--torii)]'
+                              : idx === 3
+                                ? 'text-center text-amber-600 dark:text-[var(--duo-gold)]'
+                                : 'text-center text-muted-foreground'
+                        }`}
+                      >
+                        {head}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {p.rows.map((row) => (
+                    <tr key={row[0]} className="border-t border-border/70 text-[14px]">
+                      <td className="px-6 py-3.5 font-medium text-foreground">{row[0]}</td>
+                      {row.slice(1).map((cell, cIdx) => (
+                        <td key={cIdx} className="px-6 py-3.5 text-center font-semibold">
+                          {cell === '✓' ? (
+                            <span className="text-[var(--duo-green)] font-black">✓</span>
+                          ) : cell === '—' ? (
+                            <span className="text-muted-foreground/50">—</span>
+                          ) : (
+                            <span className="text-foreground">{cell}</span>
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <p className="mt-5 text-center text-[12.5px] font-medium text-muted-foreground">
+            {p.payments}
+          </p>
+        </Reveal>
       </div>
+
+      {/* Mentor Enrollment Modal */}
+      {mentorOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm animate-in fade-in"
+          onClick={() => setMentorOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-border bg-card p-6 sm:p-7 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <span className="grid h-10 w-10 place-items-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-[var(--duo-gold)]">
+                  <GraduationCap className="h-5 w-5" />
+                </span>
+                <h3 className="headline text-[19px] font-bold text-foreground">
+                  {p.mentorModalTitle}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMentorOpen(false)}
+                aria-label={p.mentorModalClose}
+                className="grid h-8 w-8 place-items-center rounded-full border border-border text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="mt-4 text-[14.5px] leading-relaxed text-muted-foreground">
+              {p.mentorModalBody}
+            </p>
+
+            <div className="mt-6 flex flex-wrap gap-2.5">
+              <a
+                href="https://t.me/Mira1_08"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-3d btn-3d-gold flex-1 inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-[14px] font-extrabold"
+              >
+                <Send className="h-4 w-4" />
+                <span>{p.mentorModalBtn}</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setMentorOpen(false)}
+                className="rounded-2xl border border-border bg-secondary px-4 py-3 text-[14px] font-semibold text-foreground hover:bg-secondary/80 cursor-pointer"
+              >
+                {p.mentorModalClose}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   )
 }

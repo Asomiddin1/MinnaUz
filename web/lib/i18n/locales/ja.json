@@ -150,7 +150,7 @@
       { "title": "法的表記", "links": ["利用規約", "特定商取引法に基づく表記", "プライバシーポリシー", "決済について"] }
     ],
     "rights": "© 2026 Minna.Uz. All rights reserved.",
-    "address": "Tashkent, Uzbekistan · support@minna.uz"
+    "address": "Tashkent, Uzbekistan · ogabekqodirov2005@gmail.com"
   },
   "auth": {
     "back": "戻る",
@@ -1231,6 +1231,258 @@
       "studentsSub": "受講生の学習進捗確認とフィードバック",
       "announcements": "お知らせ配信",
       "announcementsSub": "受講生へのお知らせ・通知の一斉配信"
+    }
+  },
+  "landing": {
+    "nav": {
+      "demo": "体験レッスン",
+      "katakana": "日本語で名前",
+      "levels": "レベル",
+      "pricing": "料金プラン",
+      "faq": "よくある質問",
+      "login": "ログイン"
+    },
+    "hero": {
+      "eyebrow": "日本語を、みんなで",
+      "badge": "ウズベキスタン発・総合日本語学習プラットフォーム",
+      "titleStart": "日本への道は、",
+      "titleHighlight": "ことば",
+      "titleEnd": "から始まる",
+      "sub": "1日10分から始めるJLPT対策。ゲーム感覚の演習、動画講座、Kitsune AI先生、本番形式の模擬試験をひとつに。",
+      "ctaPrimary": "無料で始める",
+      "ctaSecondary": "1分だけ試してみる",
+      "goalLabel": "今日の目標",
+      "goalValue": "10分",
+      "levelRange": "JLPT N5 → N1",
+      "wordMeaning": "arigatou · ありがとう",
+      "streakBadge": "7日連続",
+      "trustItems": [
+        "41,200+ 人の学習者",
+        "24時間 Kitsune AI先生",
+        "98% 発音判定精度",
+        "2,800+ 問のJLPT問題"
+      ]
+    },
+    "levels": {
+      "heading": "すべてのレベルが、次の頂上へ",
+      "sub": "ひらがな・カタカナの基礎からビジネス日本語まで。各ステップをクリックして詳細を確認できます。",
+      "activeNote": "コースと模擬試験を公開中。各レベルを選択して学習内容をご覧ください。",
+      "kanjiLabel": "漢字",
+      "wordsLabel": "語彙数",
+      "hoursLabel": "学習時間",
+      "startBtn": "このレベルから始める",
+      "readyLabel": "公開中",
+      "soonLabel": "近日公開",
+      "grammarLabel": "文法・模試"
+    },
+    "promo": {
+      "cardTop": "Premium 2ヶ月分",
+      "cardJp": "合格おめでとう",
+      "heading": "JLPTに合格しましたか？Premiumを2ヶ月無料プレゼント！",
+      "body": "Minna.uzで学習してJLPTに合格された方は、合格証書をお送りください。2ヶ月分のPremiumを無料で進呈します。",
+      "cta": "合格証書を送る",
+      "modalTitle": "JLPT合格証書の提出方法",
+      "modalBody": "合格おめでとうございます！公式の合格証書の写真またはPDFをサポートまでお送りいただくと、24時間以内に2ヶ月分のPremiumを有効化します。",
+      "modalSteps": [
+        "合格証書の写真とMinna.uz登録メールアドレスをご準備ください",
+        "Telegram (@Mira1_08) または ogabekqodirov2005@gmail.com へ送信してください",
+        "確認後、60日分のPremiumを無料で付与いたします"
+      ],
+      "modalClose": "閉じる",
+      "telegramBtn": "Telegramで送る"
+    },
+    "bento": {
+      "heading": "飽きずに楽しく学べる",
+      "sub": "ゲーム要素、スマート復習、AI会話が毎日の学習を楽しい習慣に変えます。",
+      "cards": {
+        "games": {
+          "title": "ゲームで覚える",
+          "body": "単語や漢字を遊びながら習得。勉強ではなくゲームのように続けられます。"
+        },
+        "mock": {
+          "title": "JLPT模擬試験",
+          "body": "本番と同じ形式で語彙・文法・読解・聴解をタイマー付きで演習。"
+        },
+        "video": {
+          "title": "動画＋3言語字幕",
+          "body": "ウズベク語・ロシア語・英語の字幕を切り替えながら動画で理解。"
+        },
+        "kitsune": {
+          "title": "Kitsune Senseiと会話",
+          "body": "AI先生との会話練習（会話）：恥ずかしがらずに24時間いつでも発話練習。",
+          "q1": "お名前は？",
+          "a1": "マディナです。",
+          "q2": "いいですね！"
+        },
+        "coins": {
+          "title": "コインを集めてショップで交換",
+          "body": "学習するほどコインが貯まり、ショップで特典と交換できます。",
+          "shopBtn": "ショップ",
+          "buyBtn": "交換する"
+        },
+        "vocab": {
+          "title": "語彙を素早く確実に定着",
+          "body": "フラッシュカードで反復し、苦手な単語を優先的に復習します。",
+          "meaning": "manabu · 学ぶ"
+        }
+      }
+    },
+    "why": {
+      "eyebrow": "なぜ Minna.uz？",
+      "heading": "ゲームのように楽しく。専門校のように本格的。",
+      "sub": "毎日の継続を促す仕組みと、確かなJLPT指導メソッドを融合しました。",
+      "items": [
+        {
+          "badge": "毎日の習慣",
+          "title": "10分のマイクロ学習",
+          "body": "長い講義の代わりに短く集中できる演習。連続記録（Streak）とXPを貯めよう。"
+        },
+        {
+          "badge": "AI分析",
+          "title": "間違いをその場でアドバイス",
+          "body": "Kitsune Senseiが発音・アクセント・文法の誤りをリアルタイムで丁寧に解説。"
+        },
+        {
+          "badge": "明確なゴール",
+          "title": "ゼロからJLPT合格へ",
+          "body": "毎日の積み重ねが、日本留学や就職のチャンスへとつながります。"
+        }
+      ]
+    },
+    "countdown": {
+      "headingSuffix": "のJLPTに向けて準備しよう",
+      "daysLabel": "残り日数",
+      "datePrefix": "次回の公式試験予定日：",
+      "cta": "今日から対策を始める"
+    },
+    "flashcard": {
+      "heading": "カードをめくってみよう",
+      "sub": "最初の日本語単語を今すぐ体験",
+      "wordCounter": "語",
+      "guessHint": "意味を当ててみよう",
+      "showMeaning": "意味を見る",
+      "showWord": "単語に戻る",
+      "listen": "発音を聞く",
+      "cards": [
+        { "jp": "こんにちは", "reading": "konnichiwa", "meaning": "こんにちは (Salom)", "example": "こんにちは、お元気ですか？" },
+        { "jp": "ありがとう", "reading": "arigatou", "meaning": "ありがとう (Rahmat)", "example": "手伝ってくれてありがとう！" },
+        { "jp": "頑張って", "reading": "ganbatte", "meaning": "頑張って (Omad)", "example": "試験、頑張ってね！" },
+        { "jp": "日本語", "reading": "nihongo", "meaning": "日本語 (Yapon tili)", "example": "日本語を勉強しています。" },
+        { "jp": "夢", "reading": "yume", "meaning": "夢 (Orzu)", "example": "私の夢は日本へ行くことです。" }
+      ]
+    },
+    "katakana": {
+      "heading": "あなたの名前をカタカナで",
+      "sub": "ローマ字で入力してください",
+      "placeholder": "例：Madina",
+      "copy": "コピー",
+      "copied": "コピーしました！",
+      "listen": "読み上げ",
+      "footnote": "カタカナによる音声表記です。スクリーンショットして友達にシェアしよう。"
+    },
+    "pricing": {
+      "heading": "無料で始めよう",
+      "sub": "まずは無料プランから。必要に応じていつでもアップグレードできます。",
+      "monthly": "月額",
+      "yearly": "年額（47%お得）",
+      "plans": {
+        "free": {
+          "title": "無料プラン",
+          "price": "0 スム",
+          "period": "",
+          "desc": "ひらがな・カタカナとN5入門レッスン",
+          "cta": "始める"
+        },
+        "premium": {
+          "title": "Premium・全機能",
+          "monthlyPrice": "79,000 スム",
+          "monthlyPeriod": "/ 月",
+          "yearlyPrice": "499,000 スム",
+          "yearlyPeriod": "/ 年",
+          "desc": "ゲーム、模擬試験、動画講座、Kitsune Sensei、単語帳すべて使い放題。年額499,000スム（47%お得）。",
+          "cta": "Premiumを選ぶ"
+        },
+        "mentor": {
+          "title": "専属講師付き",
+          "price": "1,000,000 スム",
+          "period": "/ 月",
+          "desc": "講師と一緒に学ぶプラン：質問対応と学習進捗管理に加え、Premiumの全機能も含まれます。",
+          "cta": "講師に申し込む"
+        }
+      },
+      "tableHeaders": ["機能", "無料", "Premium", "講師付き"],
+      "rows": [
+        ["ひらがな・カタカナ", "✓", "✓", "✓"],
+        ["N5入門レッスン", "✓", "✓", "✓"],
+        ["全レッスン・動画講座", "—", "✓", "✓"],
+        ["JLPT模擬試験", "—", "✓", "✓"],
+        ["Kitsune Sensei", "体験版", "無制限", "無制限"],
+        ["講師とのライブ授業", "—", "—", "✓"]
+      ],
+      "payments": "Payme · Click · Uzum Bank · Visa · Mastercard",
+      "mentorModalTitle": "講師付きプランへのお申し込み",
+      "mentorModalBody": "週3回（各60分）のオンラインライブ授業、課題添削、JLPT合格に向けた学習サポートが含まれます。",
+      "mentorModalBtn": "Telegramで申し込む",
+      "mentorModalClose": "閉じる"
+    },
+    "faq": {
+      "heading": "よくある質問",
+      "items": [
+        {
+          "q": "まったくの初心者でも始められますか？",
+          "a": "はい。ひらがな・カタカナの文字と発音から段階的に学べます。"
+        },
+        {
+          "q": "N5レベルまでどれくらいかかりますか？",
+          "a": "約300〜350時間の学習が目安です。毎日30〜60分続けると4〜6ヶ月で受験レベルに到達できます。"
+        },
+        {
+          "q": "支払い方法は何がありますか？",
+          "a": "Payme、Click、Uzum Bank、Visa、Mastercardに対応しています。"
+        },
+        {
+          "q": "無料のまま使い続けることはできますか？",
+          "a": "はい。無料プランで五十音やN5入門レッスン、基本練習を引き続きご利用いただけます。"
+        },
+        {
+          "q": "講師とのレッスンはいつ行われますか？",
+          "a": "週3回・各60分で、ご都合の良い時間帯（午前または夜間）にオンラインで実施します。録画も保存されます。"
+        }
+      ]
+    },
+    "bottomCta": {
+      "heading": "夢は待ってくれる。最初の一言は今日から。",
+      "sub": "今すぐ無料登録して、最初の日本語を楽しく始めましょう。",
+      "cta": "無料で始める"
+    },
+    "footer": {
+      "tagline": "ウズベキスタンのための日本語学習プラットフォーム。タシケント発。",
+      "platformTitle": "プラットフォーム",
+      "contactTitle": "お問い合わせ",
+      "legalTitle": "規約・ポリシー",
+      "platformLinks": [
+        { "label": "ゲーム学習", "href": "#features" },
+        { "label": "模擬試験", "href": "#levels" },
+        { "label": "動画レッスン", "href": "#features" },
+        { "label": "Kitsune Sensei", "href": "#features" },
+        { "label": "料金プラン", "href": "#pricing" }
+      ],
+      "contactItems": {
+        "email": "ogabekqodirov2005@gmail.com",
+        "telegramLabel": "お問い合わせ: @Mira1_08",
+        "telegramHref": "https://t.me/Mira1_08",
+        "channelLabel": "チャンネル: @yapontilini_organamiz",
+        "channelHref": "https://t.me/yapontilini_organamiz",
+        "city": "タシケント・ウズベキスタン"
+      },
+      "legalLinks": [
+        { "label": "利用規約", "href": "#faq" },
+        { "label": "特定商取引法表記", "href": "#pricing" },
+        { "label": "プライバシーポリシー", "href": "#faq" },
+        { "label": "お支払いについて", "href": "#pricing" }
+      ],
+      "rights": "© 2026 Minna.uz. All rights reserved.",
+      "telegramFloating": "Telegram"
     }
   }
 }

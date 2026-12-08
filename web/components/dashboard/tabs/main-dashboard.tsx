@@ -206,25 +206,25 @@ export function MainDashboard() {
       label: t?.dash?.stats?.streak || 'Streak (kunlar)',
       value: `${statsData?.streakDays || 1} ${daysSuffix}`,
       icon: Flame,
-      color: 'text-amber-500 bg-amber-500/10',
+      color: 'text-[var(--torii)] bg-[var(--torii-soft)]',
     },
     {
       label: t?.dash?.stats?.wordsLearned || 'Yodlangan soʻzlar',
       value: `${statsData?.wordsLearned || 0} ${itemsSuffix}`,
       icon: BookOpen,
-      color: 'text-[#0071e3] bg-[#0071e3]/10',
+      color: 'text-[#0284c7] dark:text-[#38bdf8] bg-[#1cb0f6]/15',
     },
     {
       label: t?.dash?.stats?.lessonsCompleted || 'Yakunlangan darslar',
       value: `${statsData?.completedLessons || 0} / ${statsData?.totalLessons || activeCourse?.totalLessons || 0}`,
       icon: CheckCircle2,
-      color: 'text-emerald-500 bg-emerald-500/10',
+      color: 'text-[#16a34a] dark:text-[#4ade80] bg-[#58cc02]/15',
     },
     {
       label: `JLPT ${targetLevel} ${t?.dash?.stats?.levelGoal || 'tayyorgarlik'}`,
       value: `${statsData?.n5ProgressPercent || 0}%`,
       icon: TrendingUp,
-      color: 'text-indigo-500 bg-indigo-500/10',
+      color: 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/15',
     },
   ];
 
@@ -264,10 +264,10 @@ export function MainDashboard() {
       />
 
       {/* 2. ZAMONAVIY JONLI JLPT TIMER PANELI */}
-      <div className="relative overflow-hidden rounded-3xl border border-border bg-gradient-to-r from-card via-card to-amber-500/5 p-4 sm:p-6 shadow-xs">
+      <div className="relative overflow-hidden rounded-3xl border border-border border-b-[4px] bg-gradient-to-r from-card via-card to-[var(--torii-soft)] p-4 sm:p-6 shadow-xs">
         <div className="flex flex-col lg:flex-row items-center justify-between gap-5">
           <div className="space-y-1.5 text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 rounded-full bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-600 dark:text-amber-400">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--torii-soft)] px-3 py-1 text-xs font-bold text-[var(--torii)]">
               <Clock className="h-3.5 w-3.5 animate-pulse" />
               <span>
                 {(t?.dash?.countdown?.untilExam || 'JLPT {season} Imtihonigacha').replace('{season}', countdown.season)}
@@ -286,7 +286,7 @@ export function MainDashboard() {
               {timeUnits.map((unit, index) => (
                 <React.Fragment key={unit.label}>
                   <div className="flex flex-col items-center">
-                    <div className="min-w-[44px] sm:min-w-[54px] h-12 sm:h-14 flex items-center justify-center rounded-2xl bg-secondary/80 border border-border font-mono text-lg sm:text-2xl font-black text-foreground shadow-inner">
+                    <div className="min-w-[44px] sm:min-w-[54px] h-12 sm:h-14 flex items-center justify-center rounded-2xl bg-card border border-border border-b-[3px] border-b-[var(--torii)]/40 font-mono text-lg sm:text-2xl font-black text-foreground shadow-xs">
                       {unit.value}
                     </div>
                     <span className="mt-1 text-[9px] sm:text-[10px] font-bold tracking-wider text-muted-foreground">
@@ -294,7 +294,7 @@ export function MainDashboard() {
                     </span>
                   </div>
                   {index < timeUnits.length - 1 && (
-                    <span className="text-muted-foreground font-bold text-base sm:text-lg -mt-3.5">:</span>
+                    <span className="text-[var(--torii)] font-bold text-base sm:text-lg -mt-3.5">:</span>
                   )}
                 </React.Fragment>
               ))}
@@ -302,7 +302,7 @@ export function MainDashboard() {
 
             <Link
               href={`/${lang}/dashboard/tests`}
-              className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-amber-500 text-black hover:bg-amber-400 font-bold text-xs sm:text-sm transition-all active:scale-95 shadow-sm"
+              className="btn-3d btn-3d-gold flex items-center gap-2 px-5 py-3 rounded-2xl font-extrabold text-xs sm:text-sm"
             >
               <Award className="h-4 w-4" />
               <span>{t?.dash?.countdown?.mockTestBtn || 'Mock Test'}</span>
