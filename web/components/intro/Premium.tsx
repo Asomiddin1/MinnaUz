@@ -1,154 +1,253 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { GraduationCap, Send, X } from 'lucide-react'
+import { ArrowRight, BookOpen, CheckCircle2, Crown, Gift, ShieldCheck } from 'lucide-react'
 import { Reveal } from './primitives'
 import { useLang } from '../../lib/i18n'
 import { useAuth } from '../../lib/auth-context'
+import { api, type SubscriptionPlanItem } from '../../lib/api'
+
+// Oylik tarifning roʻyxat narxi. Sahifada 199 000 soʻm ustidan chizilib,
+// 50% chegirma bilan 99 000 soʻm koʻrsatiladi.
+const MONTHLY_LIST_PRICE = 199000
 
 export default function Premium() {
   const { t, lang } = useLang()
   const { isAuthenticated } = useAuth()
-  const [billing, setBilling] = useState<'monthly' | 'yearly'>('monthly')
-  const [mentorOpen, setMentorOpen] = useState(false)
+  const [livePlans, setLivePlans] = useState<SubscriptionPlanItem[]>([])
+
+  useEffect(() => {
+    let active = true
+    api
+      .getSubscriptionPlans()
+      .then((data) => {
+        if (active && Array.isArray(data) && data.length > 0) {
+          setLivePlans(data)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
   const p = t.landing.pricing
   const freeTarget = isAuthenticated ? `/${lang}/dashboard` : `/${lang}/auth/login`
-  const premiumTarget = isAuthenticated
-    ? `/${lang}/dashboard/premium?plan=${billing}`
-    : `/${lang}/auth/login`
+  const proTarget = isAuthenticated ? `/${lang}/dashboard/premium` : `/${lang}/auth/login`
+
+  const monthlyLive = livePlans.find((item) => item.tier === 'MONTHLY')
+  const annualLive = livePlans.find((item) => item.tier === 'ANNUAL')
+
+  const formatPrice = (uzs: number) => {
+    const suffix = lang === 'ru' ? ' сум' : lang === 'en' ? ' UZS' : lang === 'ja' ? ' スム' : ' soʻm'
+    return `${uzs.toLocaleString('ru-RU').replace(/,/g, ' ')}${suffix}`
+  }
+
+  const monthlyName =
+    lang === 'ru'
+      ? monthlyLive?.nameRu || p.plans.monthly.title
+      : lang === 'uz'
+        ? monthlyLive?.name || p.plans.monthly.title
+        : p.plans.monthly.title
+  const monthlyPrice = monthlyLive ? formatPrice(monthlyLive.priceUzs) : p.plans.monthly.price
+  const monthlyFeatures =
+    lang === 'uz' && Array.isArray(monthlyLive?.features) && monthlyLive.features.length > 0
+      ? (monthlyLive.features as string[])
+      : p.plans.monthly.features
+
+  const annualName =
+    lang === 'ru'
+      ? annualLive?.nameRu || p.plans.annual.title
+      : lang === 'uz'
+        ? annualLive?.name || p.plans.annual.title
+        : p.plans.annual.title
+  const annualPrice = annualLive ? formatPrice(annualLive.priceUzs) : p.plans.annual.price
+  const annualFeatures =
+    lang === 'uz' && Array.isArray(annualLive?.features) && annualLive.features.length > 0
+      ? (annualLive.features as string[])
+      : p.plans.annual.features
+  const annualTag = annualLive?.tag && lang === 'uz' ? annualLive.tag : p.popularTag
 
   return (
     <section id="pricing" className="border-t border-border py-20 sm:py-28 scroll-mt-20">
-      <div className="mx-auto max-w-[1120px] px-5">
+      <div className="mx-auto max-w-[1140px] px-5">
         <Reveal>
           <div className="text-center max-w-2xl mx-auto">
-            <h2 className="headline text-[clamp(2rem,4.4vw,3.1rem)] font-extrabold text-foreground">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 border border-amber-500/25 px-3.5 py-1 text-xs font-bold text-amber-600 dark:text-amber-400">
+              <Crown className="h-3.5 w-3.5" />
+              <span>MinnaUz Pro</span>
+            </div>
+            <h2 className="headline mt-3 text-[clamp(2rem,4.2vw,3rem)] font-extrabold text-foreground">
               {p.heading}
             </h2>
-            <p className="mt-3 text-[15px] sm:text-[16.5px] text-muted-foreground">
+            <p className="mt-2.5 text-[15px] sm:text-[16.5px] text-muted-foreground">
               {p.sub}
             </p>
-
-            {/* Billing Cycle Switcher */}
-            <div className="mt-6 inline-flex items-center rounded-2xl border border-border bg-card p-1 shadow-xs">
-              <button
-                type="button"
-                onClick={() => setBilling('monthly')}
-                className={`rounded-xl px-4 py-2 text-[13px] font-bold transition-all cursor-pointer ${
-                  billing === 'monthly'
-                    ? 'bg-[var(--torii)] text-white shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {p.monthly}
-              </button>
-              <button
-                type="button"
-                onClick={() => setBilling('yearly')}
-                className={`rounded-xl px-4 py-2 text-[13px] font-bold transition-all cursor-pointer ${
-                  billing === 'yearly'
-                    ? 'bg-[var(--torii)] text-white shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {p.yearly}
-              </button>
-            </div>
           </div>
         </Reveal>
 
-        {/* 3 Pricing Cards (from 3D variant.pdf Page 4) */}
+        {/* 3 Pricing Cards — exact sync with Dashboard PremiumTab */}
         <div className="mt-12 grid gap-6 md:grid-cols-3 items-stretch">
-          {/* 1. Bepul */}
+          {/* 1. Bepul (Free) */}
           <Reveal delay={40}>
-            <div className="flex h-full flex-col justify-between rounded-[28px] border border-border border-b-[5px] bg-card p-7 shadow-sm">
+            <div className="flex h-full flex-col justify-between rounded-[28px] border border-border border-b-[5px] bg-card p-6 sm:p-8 shadow-xs">
               <div>
-                <p className="text-[14px] font-bold text-muted-foreground">{p.plans.free.title}</p>
-                <div className="mt-4 flex items-baseline gap-1">
-                  <span className="headline text-[34px] font-black text-foreground">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[19px] font-bold text-foreground">{p.plans.free.title}</h3>
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-secondary text-muted-foreground">
+                    <BookOpen className="h-4 w-4" />
+                  </span>
+                </div>
+
+                <div className="mt-5 flex items-baseline gap-1.5">
+                  <span className="headline text-[32px] sm:text-[36px] font-black text-foreground">
                     {p.plans.free.price}
                   </span>
+                  <span className="text-[13px] font-medium text-muted-foreground">
+                    {p.plans.free.period}
+                  </span>
                 </div>
-                <p className="mt-4 text-[14.5px] leading-relaxed text-muted-foreground">
+
+                <p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">
                   {p.plans.free.desc}
                 </p>
+
+                <ul className="mt-6 space-y-2.5 border-t border-border/60 pt-5">
+                  {p.plans.free.features.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5 text-[13px] text-muted-foreground">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-muted-foreground/70 mt-0.5" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
 
-              <div className="mt-8">
+              <div className="mt-8 pt-5 border-t border-border/60">
                 <Link
                   href={freeTarget}
-                  className="btn-3d flex w-full items-center justify-center rounded-2xl border border-border border-b-[4px] bg-secondary px-5 py-3.5 text-[14px] font-bold text-foreground hover:bg-secondary/80"
+                  className="btn-3d flex w-full items-center justify-center gap-2 rounded-2xl border border-border border-b-[4px] bg-secondary px-5 py-3.5 text-[14px] font-bold text-foreground hover:bg-secondary/80"
                 >
-                  {p.plans.free.cta}
+                  <span>{p.plans.free.cta}</span>
+                  <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
             </div>
           </Reveal>
 
-          {/* 2. Premium (Highlighted Torii Vermilion Card) */}
+          {/* 2. Oylik Pro */}
           <Reveal delay={90}>
-            <div
-              className="flex h-full flex-col justify-between rounded-[28px] border-b-[6px] border-[var(--torii-shadow)] p-7 text-white shadow-[0_24px_60px_-18px_color-mix(in_srgb,var(--torii)_65%,transparent)] md:-translate-y-2"
-              style={{
-                background: 'linear-gradient(155deg, #f56338 0%, var(--torii) 60%, #d43712 100%)',
-              }}
-            >
+            <div className="flex h-full flex-col justify-between rounded-[28px] border border-[var(--torii)]/35 border-b-[5px] bg-card p-6 sm:p-8 shadow-sm">
               <div>
-                <p className="text-[14px] font-bold text-white/90">{p.plans.premium.title}</p>
-                <div className="mt-4 flex flex-wrap items-baseline gap-1.5">
-                  <span className="headline text-[34px] font-black text-white">
-                    {billing === 'monthly' ? p.plans.premium.monthlyPrice : p.plans.premium.yearlyPrice}
-                  </span>
-                  <span className="text-[13px] font-semibold text-white/85">
-                    {billing === 'monthly' ? p.plans.premium.monthlyPeriod : p.plans.premium.yearlyPeriod}
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[19px] font-bold text-foreground">{monthlyName}</h3>
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-[var(--torii-soft)] text-[var(--torii)]">
+                    <Crown className="h-4 w-4" />
                   </span>
                 </div>
-                <p className="mt-4 text-[14.5px] leading-relaxed text-white/90">
-                  {p.plans.premium.desc}
+
+                {(!monthlyLive || monthlyLive.priceUzs < MONTHLY_LIST_PRICE) && (
+                  <div className="mt-5 flex items-center gap-2">
+                    <span className="text-[14px] font-semibold text-muted-foreground line-through">
+                      {formatPrice(MONTHLY_LIST_PRICE)}
+                    </span>
+                    <span className="rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400">
+                      -50%
+                    </span>
+                  </div>
+                )}
+
+                <div className={`${!monthlyLive || monthlyLive.priceUzs < MONTHLY_LIST_PRICE ? 'mt-1' : 'mt-5'} flex items-baseline gap-1.5`}>
+                  <span className="headline text-[32px] sm:text-[36px] font-black text-foreground">
+                    {monthlyPrice}
+                  </span>
+                  <span className="text-[13px] font-medium text-muted-foreground">
+                    {p.plans.monthly.period}
+                  </span>
+                </div>
+
+                <p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">
+                  {p.plans.monthly.desc}
                 </p>
+
+                <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 p-2.5 text-[12px] font-semibold text-amber-700 dark:text-amber-400">
+                  <Gift className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{p.giftLabel}</span>
+                </div>
+
+                <ul className="mt-5 space-y-2.5 border-t border-border/60 pt-5">
+                  {monthlyFeatures.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5 text-[13px] text-foreground">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--duo-green)] mt-0.5" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
 
-              <div className="mt-8">
+              <div className="mt-8 pt-5 border-t border-border/60">
                 <Link
-                  href={premiumTarget}
-                  className="btn-3d btn-3d-white flex w-full items-center justify-center rounded-2xl px-5 py-3.5 text-[14.5px] font-extrabold"
+                  href={proTarget}
+                  className="btn-3d btn-3d-torii flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[14px] font-bold"
                 >
-                  {p.plans.premium.cta}
+                  <span>{p.plans.monthly.cta}</span>
+                  <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
             </div>
           </Reveal>
 
-          {/* 3. Ustoz bilan (Gold Accent Card) */}
+          {/* 3. Ustoz bilan oʻrganish (Popular — matches Dashboard Gold/VIP styling) */}
           <Reveal delay={140}>
-            <div className="flex h-full flex-col justify-between rounded-[28px] border-2 border-[var(--duo-gold)] border-b-[6px] bg-card p-7 shadow-sm">
-              <div>
-                <p className="text-[14px] font-bold text-amber-600 dark:text-[var(--duo-gold)]">
-                  {p.plans.mentor.title}
-                </p>
-                <div className="mt-4 flex flex-wrap items-baseline gap-1.5">
-                  <span className="headline text-[32px] sm:text-[34px] font-black text-foreground">
-                    {p.plans.mentor.price}
-                  </span>
-                  <span className="text-[13px] font-semibold text-muted-foreground">
-                    {p.plans.mentor.period}
-                  </span>
-                </div>
-                <p className="mt-4 text-[14.5px] leading-relaxed text-muted-foreground">
-                  {p.plans.mentor.desc}
-                </p>
+            <div className="relative flex h-full flex-col justify-between rounded-[28px] border-2 border-[var(--duo-gold)] border-b-[6px] bg-gradient-to-b from-card via-card to-amber-500/5 p-6 sm:p-8 shadow-lg">
+              <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-[var(--duo-gold)] px-3.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#141926] shadow-xs">
+                {annualTag}
               </div>
 
-              <div className="mt-8">
-                <button
-                  type="button"
-                  onClick={() => setMentorOpen(true)}
-                  className="btn-3d btn-3d-gold flex w-full items-center justify-center rounded-2xl px-5 py-3.5 text-[14.5px] font-extrabold cursor-pointer"
+              <div>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[19px] font-bold text-foreground">{annualName}</h3>
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-[var(--duo-gold)]">
+                    <Crown className="h-4 w-4" />
+                  </span>
+                </div>
+
+                <div className="mt-5 flex items-baseline gap-1.5">
+                  <span className="headline text-[32px] sm:text-[36px] font-black text-foreground">
+                    {annualPrice}
+                  </span>
+                  <span className="text-[13px] font-medium text-muted-foreground">
+                    {p.plans.annual.period}
+                  </span>
+                </div>
+
+                <p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">
+                  {p.plans.annual.desc}
+                </p>
+
+                <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-500/12 p-2.5 text-[12px] font-semibold text-amber-700 dark:text-amber-400">
+                  <Gift className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{p.giftLabel}</span>
+                </div>
+
+                <ul className="mt-5 space-y-2.5 border-t border-border/60 pt-5">
+                  {annualFeatures.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5 text-[13px] text-foreground">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--duo-green)] mt-0.5" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="mt-8 pt-5 border-t border-border/60">
+                <Link
+                  href={proTarget}
+                  className="btn-3d btn-3d-gold flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[14px] font-extrabold"
                 >
-                  {p.plans.mentor.cta}
-                </button>
+                  <span>{p.plans.annual.cta}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
               </div>
             </div>
           </Reveal>
@@ -200,66 +299,13 @@ export default function Premium() {
               </table>
             </div>
           </div>
-          <p className="mt-5 text-center text-[12.5px] font-medium text-muted-foreground">
-            {p.payments}
-          </p>
+
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-[12.5px] font-medium text-muted-foreground">
+            <ShieldCheck className="h-4 w-4 text-[var(--duo-green)]" />
+            <span>{p.payments}</span>
+          </div>
         </Reveal>
       </div>
-
-      {/* Mentor Enrollment Modal */}
-      {mentorOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm animate-in fade-in"
-          onClick={() => setMentorOpen(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-3xl border border-border bg-card p-6 sm:p-7 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <span className="grid h-10 w-10 place-items-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-[var(--duo-gold)]">
-                  <GraduationCap className="h-5 w-5" />
-                </span>
-                <h3 className="headline text-[19px] font-bold text-foreground">
-                  {p.mentorModalTitle}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMentorOpen(false)}
-                aria-label={p.mentorModalClose}
-                className="grid h-8 w-8 place-items-center rounded-full border border-border text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <p className="mt-4 text-[14.5px] leading-relaxed text-muted-foreground">
-              {p.mentorModalBody}
-            </p>
-
-            <div className="mt-6 flex flex-wrap gap-2.5">
-              <a
-                href="https://t.me/Mira1_08"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-3d btn-3d-gold flex-1 inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-[14px] font-extrabold"
-              >
-                <Send className="h-4 w-4" />
-                <span>{p.mentorModalBtn}</span>
-              </a>
-              <button
-                type="button"
-                onClick={() => setMentorOpen(false)}
-                className="rounded-2xl border border-border bg-secondary px-4 py-3 text-[14px] font-semibold text-foreground hover:bg-secondary/80 cursor-pointer"
-              >
-                {p.mentorModalClose}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   )
 }

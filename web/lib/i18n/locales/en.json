@@ -153,9 +153,21 @@
     "address": "Tashkent, Uzbekistan · ogabekqodirov2005@gmail.com"
   },
   "auth": {
-    "back": "Back",
-    "title": "Sign in to Minna",
-    "sub": "Your streak, your levels, your tests — on every device.",
+    "back": "Home",
+    "title": "Welcome!",
+    "sub": "Sign in or create your account in a minute — no password needed.",
+    "brandLine1": "Your path to Japan",
+    "brandLine2": "starts here.",
+    "brandSub": "Sign in or register — your streak, levels, tests and AI teacher in one place.",
+    "badge": "Japanese & JLPT platform",
+    "perks": [
+      "Structured N5 → N1 program",
+      "Unlimited AI Sensei conversation",
+      "Synced across all your devices"
+    ],
+    "foxLine": "Let's learn together!",
+    "freeNote": "Sign-up is free — no card required.",
+    "devCode": "Dev code:",
     "google": "Continue with Google",
     "or": "or",
     "emailLabel": "Email",
@@ -1244,23 +1256,23 @@
     },
     "hero": {
       "eyebrow": "日本語を、みんなで",
-      "badge": "#1 Japanese learning platform in Uzbekistan",
+      "badge": "Japanese & JLPT Learning Platform",
       "titleStart": "Your road to Japan starts with ",
       "titleHighlight": "language",
       "titleEnd": "",
-      "sub": "JLPT preparation made clear and fun. 10 minutes a day: interactive games, video lessons, Kitsune AI tutor, and real mock exams.",
+      "sub": "Structured JLPT N5–N1 preparation. 10 minutes a day: lessons, Kitsune AI speaking, and realistic mock exams.",
       "ctaPrimary": "Start for free",
       "ctaSecondary": "Try for 1 minute",
       "goalLabel": "Today's goal",
       "goalValue": "10 minutes",
       "levelRange": "JLPT N5 → N1",
       "wordMeaning": "arigatou · thank you",
-      "streakBadge": "7-day streak",
+      "streakBadge": "Daily streak",
       "trustItems": [
-        "41,200+ active learners",
-        "24/7 Kitsune AI tutor",
-        "98% speech accuracy",
-        "2,800+ JLPT questions"
+        "N5 → N1 curriculum",
+        "Kitsune AI speaking",
+        "JLPT mock exams",
+        "Uzbek & Russian support"
       ]
     },
     "levels": {
@@ -1381,49 +1393,71 @@
       "footnote": "Phonetic Katakana approximation. Screenshot and share it with friends."
     },
     "pricing": {
-      "heading": "Start for free",
-      "sub": "Begin free today and upgrade whenever you're ready for full access.",
-      "monthly": "Monthly",
-      "yearly": "Yearly (47% off)",
+      "heading": "Choose your plan",
+      "sub": "Start free and upgrade to Monthly Pro or Learn with a Teacher whenever you're ready.",
+      "popularTag": "With a teacher",
+      "giftLabel": "Gift: \"Shogun Imperator Toji\" golden profile frame",
       "plans": {
         "free": {
           "title": "Free",
           "price": "0 UZS",
-          "period": "",
-          "desc": "Hiragana, Katakana, and N5 starter lessons",
-          "cta": "Get started"
+          "period": "/ forever",
+          "desc": "Starter plan to begin Japanese independently and explore the platform.",
+          "features": [
+            "Complete Hiragana & Katakana scripts",
+            "Minna no Nihongo N5 (lessons 1–5)",
+            "Core vocabulary & grammar drills",
+            "Daily AI Sensei trial questions"
+          ],
+          "cta": "Start for free"
         },
-        "premium": {
-          "title": "Premium · all features",
-          "monthlyPrice": "79,000 UZS",
-          "monthlyPeriod": "/ mo",
-          "yearlyPrice": "499,000 UZS",
-          "yearlyPeriod": "/ yr",
-          "desc": "Everything unlocked: games, mock exams, video courses, Kitsune Sensei, and smart vocabulary. 499,000 UZS yearly (47% off).",
-          "cta": "Choose Premium"
+        "monthly": {
+          "title": "Monthly Pro",
+          "price": "99,000 UZS",
+          "period": "/ month",
+          "desc": "50% off — 99,000 UZS instead of 199,000 UZS. Full access to everything on the site.",
+          "features": [
+            "All JLPT N5, N4, N3 lessons",
+            "All audio & video lessons",
+            "Unlimited AI Speaking (Kaiwa) practice",
+            "All mini-games & exercises",
+            "Mock exams & leaderboard",
+            "Downloadable PDF study guides",
+            "Daily-updated vocabulary database",
+            "Ad-free experience"
+          ],
+          "cta": "Choose Monthly Pro"
         },
-        "mentor": {
-          "title": "With a Mentor",
+        "annual": {
+          "title": "Learn with a Teacher",
           "price": "1,000,000 UZS",
-          "period": "/ mo",
-          "desc": "Learn alongside a live teacher: direct Q&A and progress tracking, plus full Premium access included.",
-          "cta": "Enroll with mentor"
+          "period": "/ month",
+          "desc": "Everything included plus a personal teacher — intensive preparation every month.",
+          "features": [
+            "Live online lessons with a personal teacher",
+            "Individual study plan with your teacher",
+            "Weekly progress review with your teacher",
+            "Everything in Monthly Pro",
+            "Unlimited AI Speaking (Kaiwa) practice",
+            "All audio & video lessons",
+            "Downloadable PDF study guides",
+            "Study & work in Japan consultation",
+            "Priority 24/7 support"
+          ],
+          "cta": "Start with a Teacher"
         }
       },
-      "tableHeaders": ["Feature", "Free", "Premium", "With Mentor"],
+      "tableHeaders": ["Feature", "Free", "Monthly Pro", "With a Teacher"],
       "rows": [
         ["Hiragana & Katakana", "✓", "✓", "✓"],
-        ["N5 starter lessons", "✓", "✓", "✓"],
+        ["N5 starter lessons (1–5)", "✓", "✓", "✓"],
         ["All lessons & videos", "—", "✓", "✓"],
         ["JLPT mock exams", "—", "✓", "✓"],
-        ["Kitsune Sensei AI", "Trial", "Unlimited", "Unlimited"],
-        ["Live teacher sessions", "—", "—", "✓"]
+        ["Kitsune AI Sensei", "Trial", "Unlimited", "Unlimited"],
+        ["PDF guides", "—", "✓", "✓"],
+        ["Lessons with a personal teacher", "—", "—", "✓"]
       ],
-      "payments": "Payme · Click · Uzum Bank · Visa · Mastercard",
-      "mentorModalTitle": "Enroll in live Mentor classes",
-      "mentorModalBody": "Includes 3 live 60-minute online sessions per week with a mentor, homework feedback, and personal JLPT progress tracking.",
-      "mentorModalBtn": "Book on Telegram",
-      "mentorModalClose": "Close"
+      "payments": "Payme · Click · Uzum Bank · Visa · Mastercard"
     },
     "faq": {
       "heading": "Frequently asked questions",
@@ -1445,8 +1479,8 @@
           "a": "Yes. The Free plan gives ongoing access to Kana lessons, N5 starter lessons, and daily practice."
         },
         {
-          "q": "When are live classes with a teacher?",
-          "a": "Live online classes run 3 times a week (60 minutes each) on flexible morning or evening schedules, with full recordings saved."
+          "q": "How do store coins and promo vouchers work?",
+          "a": "Coins earned from lessons and tests can be redeemed in the store for discount vouchers toward any Pro or VIP plan."
         }
       ]
     },

@@ -30,7 +30,7 @@ export class ShopSeedService implements OnModuleInit {
       {
         title: '10% Pro Chegirma Vaucheri',
         description:
-          'Oylik Pro obunasini 49 000 soʻm oʻrniga 10% chegirma bilan xarid qilish vaucheri.',
+          'Oylik Pro obunasini 99 000 soʻm oʻrniga 10% chegirma bilan xarid qilish vaucheri.',
         category: StoreItemCategory.DISCOUNT,
         costCoins: 150,
         icon: 'Percent',

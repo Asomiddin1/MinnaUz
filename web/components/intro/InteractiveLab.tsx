@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Copy, RotateCw, Volume2 } from 'lucide-react'
 import { Reveal } from './primitives'
 import { useLang } from '../../lib/i18n'
 import { useAuth } from '../../lib/auth-context'
 import { getNextJLPTCountdown, type JLPTCountdown } from '../../lib/jlpt'
 
-// Uzbek / Latin -> Katakana phonetic converter
 const DIGRAPH_MAP: Record<string, string> = {
   sha: 'シャ', shi: 'シ', shu: 'シュ', sho: 'ショ',
   cha: 'チャ', chi: 'チ', chu: 'チュ', cho: 'チョ',
@@ -66,7 +66,6 @@ function toKatakanaTokens(rawInput: string): string[] {
   let i = 0
 
   while (i < cleaned.length) {
-    // 3-char match
     const tri = cleaned.slice(i, i + 3)
     if (tri.length === 3 && DIGRAPH_MAP[tri]) {
       tokens.push(DIGRAPH_MAP[tri])
@@ -74,7 +73,6 @@ function toKatakanaTokens(rawInput: string): string[] {
       continue
     }
 
-    // 2-char match
     const bi = cleaned.slice(i, i + 2)
     if (bi.length === 2) {
       if (bi === 'sh') { tokens.push('シュ'); i += 2; continue }
@@ -87,7 +85,6 @@ function toKatakanaTokens(rawInput: string): string[] {
       }
     }
 
-    // Single vowel
     const ch = cleaned[i]
     if (SINGLE_VOWELS[ch]) {
       tokens.push(SINGLE_VOWELS[ch])
@@ -95,14 +92,12 @@ function toKatakanaTokens(rawInput: string): string[] {
       continue
     }
 
-    // Double consonant (e.g. tt, kk)
     if (i + 1 < cleaned.length && cleaned[i + 1] === ch && ch !== 'n') {
       tokens.push('ッ')
       i += 1
       continue
     }
 
-    // Standalone consonant coda
     if (CODA_MAP[ch]) {
       tokens.push(CODA_MAP[ch])
     }
@@ -116,7 +111,6 @@ export default function InteractiveLab() {
   const { t, lang } = useLang()
   const { isAuthenticated } = useAuth()
 
-  // 1. Live JLPT Countdown (fixes static 209 days / hardcoded date in 3D variant.pdf)
   const [countdown, setCountdown] = useState<JLPTCountdown>(() => getNextJLPTCountdown())
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -125,13 +119,11 @@ export default function InteractiveLab() {
     return () => window.clearInterval(id)
   }, [])
 
-  // 2. True 3D Flip Flashcard (fixes mirrored back text bug in 3D variant.pdf)
   const cards = t.landing.flashcard.cards
   const [cardIdx, setCardIdx] = useState(0)
   const [flipped, setFlipped] = useState(false)
   const activeCard = cards[cardIdx % cards.length]
 
-  // 3. Live Katakana Name Converter
   const [nameInput, setNameInput] = useState('Madina')
   const [copied, setCopied] = useState(false)
   const katakanaTokens = useMemo(() => toKatakanaTokens(nameInput), [nameInput])
@@ -168,15 +160,23 @@ export default function InteractiveLab() {
 
   return (
     <section className="border-t border-border py-20 sm:py-28 space-y-24">
-      {/* A. Live JLPT Countdown (Page 3 top) */}
+      {/* A. Live JLPT Countdown with Encouraging Kitsune */}
       <div className="mx-auto max-w-[920px] px-5 text-center">
         <Reveal>
           <h2 className="headline text-[clamp(1.9rem,4.2vw,3rem)] font-extrabold text-foreground">
             {countdownTitle}
           </h2>
 
-          {/* 3D Flip Calendar Counter */}
-          <div className="mt-9 flex justify-center">
+          <div className="mt-9 flex flex-wrap items-center justify-center gap-6">
+            <div className="relative h-32 w-32 hidden sm:block animate-float-slow">
+              <Image
+                src="/kitsune/pozalar/P05_ragbat.png"
+                alt="Kitsune cheering"
+                fill
+                className="object-contain drop-shadow-[0_12px_18px_rgba(0,0,0,0.18)]"
+              />
+            </div>
+
             <div className="relative inline-flex flex-col items-center justify-center rounded-[26px] bg-white px-10 py-6 text-[#141926] shadow-[0_10px_0_#cbd5e1,0_25px_50px_-14px_rgba(0,0,0,0.28)] border border-slate-200">
               <div className="absolute inset-x-0 top-1/2 h-[1px] bg-slate-200/80" />
               <span className="relative z-10 headline text-[52px] sm:text-[64px] font-black leading-none tabular-nums">
@@ -188,7 +188,6 @@ export default function InteractiveLab() {
             </div>
           </div>
 
-          {/* Live HH:MM:SS Ticker Pill */}
           <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-1.5 font-mono text-[13px] font-bold text-muted-foreground shadow-xs">
             <span>{String(countdown.hours).padStart(2, '0')}s</span>
             <span>:</span>
@@ -214,8 +213,8 @@ export default function InteractiveLab() {
         </Reveal>
       </div>
 
-      {/* B. True 3D Flip Flashcard — NO Mirrored Text (id="demo") */}
-      <div id="demo" className="mx-auto max-w-[760px] px-5 text-center scroll-mt-24">
+      {/* B. True 3D Flip Flashcard */}
+      <div id="demo" className="mx-auto max-w-[780px] px-5 text-center scroll-mt-24">
         <Reveal>
           <h2 className="headline text-[clamp(1.9rem,4vw,2.8rem)] font-extrabold text-foreground">
             {t.landing.flashcard.heading}
@@ -246,7 +245,6 @@ export default function InteractiveLab() {
             </button>
           </div>
 
-          {/* 3D Flip Card */}
           <div className="perspective-1000 mx-auto mt-6 w-full max-w-[400px]">
             <div
               onClick={() => setFlipped((f) => !f)}
@@ -262,7 +260,6 @@ export default function InteractiveLab() {
                 flipped ? 'rotate-y-180' : ''
               }`}
             >
-              {/* Front Face */}
               <div className="backface-hidden absolute inset-0 flex flex-col items-center justify-center rounded-[28px] border border-border bg-card p-6 shadow-[0_18px_40px_-14px_rgba(15,23,42,0.22)]">
                 <span className="font-jp text-[40px] sm:text-[44px] font-extrabold text-foreground">
                   {activeCard.jp}
@@ -272,7 +269,6 @@ export default function InteractiveLab() {
                 </span>
               </div>
 
-              {/* Back Face — Upright & Crisp, NEVER Mirrored */}
               <div
                 className="backface-hidden rotate-y-180 absolute inset-0 flex flex-col items-center justify-center rounded-[28px] p-6 text-white shadow-[0_18px_45px_-14px_color-mix(in_srgb,var(--torii)_65%,transparent)]"
                 style={{
@@ -314,9 +310,18 @@ export default function InteractiveLab() {
         </Reveal>
       </div>
 
-      {/* C. Live Katakana Name Converter (id="katakana") */}
-      <div id="katakana" className="mx-auto max-w-[760px] px-5 text-center scroll-mt-24">
+      {/* C. Live Katakana Name Converter with Thinking Kitsune */}
+      <div id="katakana" className="mx-auto max-w-[780px] px-5 text-center scroll-mt-24">
         <Reveal>
+          <div className="mx-auto mb-3 relative h-24 w-24">
+            <Image
+              src="/kitsune/pozalar/P03_fikrlash.png"
+              alt="Kitsune thinking"
+              fill
+              className="object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.16)]"
+            />
+          </div>
+
           <h2 className="headline text-[clamp(1.9rem,4vw,2.8rem)] font-extrabold text-foreground">
             {t.landing.katakana.heading}
           </h2>
@@ -336,7 +341,6 @@ export default function InteractiveLab() {
             />
           </div>
 
-          {/* Tactile 3D White Katakana Keycaps */}
           <div className="mt-7 flex min-h-[76px] flex-wrap items-center justify-center gap-3">
             {katakanaTokens.length > 0 ? (
               katakanaTokens.map((tok, i) => (

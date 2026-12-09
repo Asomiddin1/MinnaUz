@@ -153,9 +153,21 @@
     "address": "Toshkent, Oʻzbekiston · ogabekqodirov2005@gmail.com"
   },
   "auth": {
-    "back": "Orqaga",
-    "title": "Minnaga kirish",
-    "sub": "Seriyangiz, darajalaringiz, testlaringiz — har bir qurilmada.",
+    "back": "Bosh sahifa",
+    "title": "Xush kelibsiz!",
+    "sub": "Kiring yoki bir daqiqada roʻyxatdan oʻting — parol kerak emas.",
+    "brandLine1": "Yaponiyaga yoʻl",
+    "brandLine2": "shu yerdan boshlanadi.",
+    "brandSub": "Roʻyxatdan oʻting yoki kiring — seriyangiz, darajalaringiz, testlaringiz va AI ustozingiz bitta joyda.",
+    "badge": "Yapon tili va JLPT platformasi",
+    "perks": [
+      "N5 dan N1 gacha tizimli dastur",
+      "Cheksiz AI Sensei suhbati",
+      "Har qurilmada sinxron"
+    ],
+    "foxLine": "Birga oʻrganamiz!",
+    "freeNote": "Roʻyxatdan oʻtish bepul — karta talab qilinmaydi.",
+    "devCode": "Dev kod:",
     "google": "Google orqali kirish",
     "or": "yoki",
     "emailLabel": "Email",
@@ -1244,23 +1256,23 @@
     },
     "hero": {
       "eyebrow": "日本語を、みんなで",
-      "badge": "Oʻzbekistondagi #1 yapon tili platformasi",
+      "badge": "Yapon tili va JLPT platformasi",
       "titleStart": "Yaponiyaga yoʻl ",
       "titleHighlight": "tildan",
       "titleEnd": " boshlanadi",
-      "sub": "Oʻzbek tilida JLPT tayyorgarligi. Kuniga 10 daqiqa: interaktiv oʻyinlar, video darslar, Kitsune AI ustoz va haqiqiy sinov testlari.",
+      "sub": "JLPT N5 dan N1 gacha tizimli tayyorgarlik. Kuniga 10 daqiqa: darslar, Kitsune AI suhbat va sinov testlari.",
       "ctaPrimary": "Bepul boshlash",
       "ctaSecondary": "1 daqiqa sinab koʻrish",
       "goalLabel": "Bugungi maqsad",
       "goalValue": "10 daqiqa",
       "levelRange": "JLPT N5 → N1",
       "wordMeaning": "arigatou · rahmat",
-      "streakBadge": "7 kunlik seriya",
+      "streakBadge": "Kunlik seriya",
       "trustItems": [
-        "41,200+ faol oʻquvchi",
-        "24/7 Kitsune AI ustoz",
-        "98% talaffuz aniqligi",
-        "2,800+ JLPT savollar"
+        "N5 → N1 tizimli dastur",
+        "Kitsune AI suhbat",
+        "Real JLPT mock testlar",
+        "Oʻzbek va rus tillarida"
       ]
     },
     "levels": {
@@ -1381,49 +1393,71 @@
       "footnote": "Katakana, taxminiy fonetik yozilish. Skrinshot qilib doʻstlaringizga yuboring."
     },
     "pricing": {
-      "heading": "Bepul boshlang",
-      "sub": "Avval bepul sinab koʻring, tayyor boʻlganda oʻzingizga mos tarifga oʻting.",
-      "monthly": "Oylik",
-      "yearly": "Yillik (47% arzon)",
+      "heading": "Oʻzingizga mos tarifni tanlang",
+      "sub": "Bepul boshlang. Istagan payt Oylik Pro yoki Ustoz bilan oʻrganish tarifiga oʻting.",
+      "popularTag": "Ustoz bilan",
+      "giftLabel": "Sovgʻa: \"Shogun Imperator Toji\" oltin ramkasi",
       "plans": {
         "free": {
-          "title": "Bepul",
+          "title": "Bepul (Free)",
           "price": "0 soʻm",
-          "period": "",
-          "desc": "Hiragana, Katakana va N5 kirish darslari",
-          "cta": "Boshlash"
+          "period": "/ doimiy",
+          "desc": "Yapon tilini mustaqil boshlash va platforma bilan tanishish uchun.",
+          "features": [
+            "Hiragana va Katakana toʻliq alifbosi",
+            "Minna no Nihongo N5 (1–5 kirish darslari)",
+            "Asosiy lugʻat va grammatika mashqlari",
+            "Kunlik AI Sensei sinov savollari"
+          ],
+          "cta": "Bepul boshlash"
         },
-        "premium": {
-          "title": "Premium · barcha imkoniyatlar",
-          "monthlyPrice": "79 000 soʻm",
-          "monthlyPeriod": "/ oy",
-          "yearlyPrice": "499 000 soʻm",
-          "yearlyPeriod": "/ yil",
-          "desc": "Saytning barcha funksiyalari: oʻyinlar, mock testlar, video, Kitsune Sensei va lugʻat. Yiliga 499 000 soʻm (47% arzon).",
-          "cta": "Premiumni tanlash"
+        "monthly": {
+          "title": "Oylik Pro",
+          "price": "99 000 soʻm",
+          "period": "/ oyiga",
+          "desc": "199 000 soʻm oʻrniga 50% chegirma. Saytning barcha imkoniyatlaridan toʻliq foydalaning.",
+          "features": [
+            "Barcha JLPT N5, N4, N3 darslari",
+            "Barcha audio va video darslar",
+            "Cheksiz AI Speaking (Kaiwa) mashgʻulotlari",
+            "Barcha mini-oʻyinlar va mashqlar",
+            "Mock testlar va reyting tizimi",
+            "Yuklab olinadigan PDF qoʻllanmalar",
+            "Kunlik yangilanadigan lugʻat bazasi",
+            "Reklamalarsiz interfeys"
+          ],
+          "cta": "Oylik Pro tanlash"
         },
-        "mentor": {
-          "title": "Ustoz bilan",
+        "annual": {
+          "title": "Ustoz bilan oʻrganish",
           "price": "1 000 000 soʻm",
-          "period": "/ oy",
-          "desc": "Oʻqituvchi bilan birga oʻrganasiz: savollaringizga javob va natijangiz nazorati. Premiumning barcha imkoniyatlari ham kiradi.",
-          "cta": "Ustozga yozilish"
+          "period": "/ oyiga",
+          "desc": "Hammasi birga va shaxsiy ustoz bilan — har oy uzluksiz kuchli tayyorgarlik.",
+          "features": [
+            "Shaxsiy ustoz bilan jonli onlayn darslar",
+            "Ustoz bilan individual oʻquv rejasi",
+            "Har hafta ustoz nazorati va tahlili",
+            "Barcha oylik Pro imkoniyatlari",
+            "Cheksiz AI Speaking (Kaiwa) mashqlari",
+            "Barcha audio va video darslar",
+            "Yuklab olinadigan PDF qoʻllanmalar",
+            "Yaponiyada oʻqish va ishlash konsultatsiyasi",
+            "Ustuvor 24/7 qoʻllab-quvvatlash"
+          ],
+          "cta": "Ustoz bilan boshlash"
         }
       },
-      "tableHeaders": ["Imkoniyat", "Bepul", "Premium", "Ustoz bilan"],
+      "tableHeaders": ["Imkoniyat", "Bepul", "Oylik Pro", "Ustoz bilan"],
       "rows": [
         ["Hiragana va Katakana", "✓", "✓", "✓"],
-        ["N5 kirish darslari", "✓", "✓", "✓"],
+        ["N5 kirish darslari (1–5)", "✓", "✓", "✓"],
         ["Barcha darslar va videolar", "—", "✓", "✓"],
-        ["Mock testlar", "—", "✓", "✓"],
-        ["Kitsune Sensei", "Sinov", "Cheksiz", "Cheksiz"],
-        ["Oʻqituvchi bilan darslar", "—", "—", "✓"]
+        ["JLPT Mock testlar", "—", "✓", "✓"],
+        ["Kitsune AI Sensei", "Sinov", "Cheksiz", "Cheksiz"],
+        ["PDF qoʻllanmalar", "—", "✓", "✓"],
+        ["Shaxsiy ustoz bilan darslar", "—", "—", "✓"]
       ],
-      "payments": "Payme · Click · Uzum Bank · Visa · Mastercard",
-      "mentorModalTitle": "Ustoz bilan individual / guruh darslariga yozilish",
-      "mentorModalBody": "Ustoz bilan tarifida shaxsiy mentor haftasiga 3 marta jonli dars oʻtadi, uy vazifalaringizni tekshiradi va JLPT rejangizni nazorat qiladi. Roʻyxatdan oʻtish uchun Telegram orqali bogʻlaning.",
-      "mentorModalBtn": "Telegramda yozilish",
-      "mentorModalClose": "Yopish"
+      "payments": "Payme · Click · Uzum Bank · Visa · Mastercard"
     },
     "faq": {
       "heading": "Koʻp soʻraladigan savollar",
@@ -1434,19 +1468,19 @@
         },
         {
           "q": "N5 darajasiga qancha vaqtda yetaman?",
-          "a": "Taxminan 300–350 soat amaliyot kerak. Kuniga 30–60 daqiqadan muntazam shugʻullansangiz, 4–6 oyda N5 imtihoniga tayyor boʻlasiz."
+          "a": "Oʻrtacha 300–350 soat amaliyot kerak. Kuniga 30–60 daqiqadan shugʻullansangiz, 4–6 oyda tayyor boʻlasiz."
         },
         {
           "q": "Pulni qanday toʻlayman?",
-          "a": "Payme, Click, Uzum Bank hamda xalqaro Visa va Mastercard kartalari orqali bir necha soniyada toʻlov qilishingiz mumkin."
+          "a": "Payme, Click, Uzum Bank hamda Visa va Mastercard kartalari orqali bir necha soniyada toʻlov qilishingiz mumkin."
         },
         {
           "q": "Pul toʻlamasdan foydalansam boʻladimi?",
           "a": "Ha. Bepul tarif bilan alifbo, N5 kirish darslari va asosiy mashqlardan muddatsiz foydalanishingiz mumkin."
         },
         {
-          "q": "Ustoz bilan darslar qachon boʻladi?",
-          "a": "Darslar haftasiga 3 marta (60 daqiqadan) sizga qulay kechki yoki kunduzgi vaqtda onlayn oʻtkaziladi. Barcha dars yozuvlari kabinetingizda saqlanadi."
+          "q": "Doʻkondagi tangalar va promokodlar qanday ishlaydi?",
+          "a": "Dars va testlardan yigʻilgan tangalarga doʻkondan chegirma vaucheri olishingiz va obunada ishlatishingiz mumkin."
         }
       ]
     },

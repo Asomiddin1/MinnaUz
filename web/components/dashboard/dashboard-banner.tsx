@@ -16,6 +16,9 @@ export interface DashboardSlide {
   btnUrl?: string | null;
   btnIcon: any;
   image: string;
+  mascot?: string;
+  isRichPromo?: boolean;
+  accentGradient?: string;
   actionType?: 'LINK' | 'PLAN_MODAL' | 'NOTIFICATION_DETAIL';
   notification?: NotificationItem | null;
   isDismissible?: boolean;
@@ -81,8 +84,40 @@ export function DashboardBanner({
               isActive ? 'opacity-100 z-10 pointer-events-auto' : 'opacity-0 z-0 pointer-events-none'
             }`}
           >
-            {/* 1. Full-bleed Image: Yozuv rasmning o'zida bo'lgani sababli, rasm hech qanday xiralashtirishsiz 100% toza ko'rinadi */}
-            {slide.image ? (
+            {slide.isRichPromo ? (
+              <div
+                className="absolute inset-0 flex items-center justify-between gap-4 px-5 sm:px-9 py-5 text-white"
+                style={{
+                  background:
+                    slide.accentGradient ||
+                    'linear-gradient(135deg, #1b2238 0%, #2a1f3d 48%, #f04e23 125%)',
+                }}
+              >
+                <div className="relative z-10 max-w-xl space-y-2 sm:space-y-2.5 pr-4">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold backdrop-blur-xs border border-white/15">
+                    {slide.tagIcon && <slide.tagIcon className="h-3.5 w-3.5" />}
+                    <span>{slide.tag}</span>
+                  </span>
+                  <h2 className="headline text-lg sm:text-2xl md:text-[28px] font-extrabold leading-tight text-white">
+                    {slide.title}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-white/85 line-clamp-2 max-w-[52ch]">
+                    {slide.desc}
+                  </p>
+                </div>
+
+                {slide.mascot && (
+                  <div className="relative hidden xs:block h-36 w-36 sm:h-48 sm:w-48 md:h-56 md:w-56 shrink-0 mr-4 sm:mr-10">
+                    <Image
+                      src={slide.mascot}
+                      alt={slide.title}
+                      fill
+                      className="object-contain drop-shadow-[0_14px_24px_rgba(0,0,0,0.35)]"
+                    />
+                  </div>
+                )}
+              </div>
+            ) : slide.image ? (
               <div className="absolute inset-0 z-0 pointer-events-none">
                 <Image
                   src={getMediaUrl(slide.image)}

@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { ArrowRight, Send } from 'lucide-react'
 import { Reveal } from './primitives'
 import { useLang } from '../../lib/i18n'
@@ -21,9 +22,17 @@ export default function Footer() {
 
   return (
     <footer className="border-t border-border">
-      {/* Bottom Conversion Banner (Page 5 of 3D variant.pdf) */}
+      {/* Bottom Conversion Banner */}
       <div className="mx-auto max-w-[820px] px-5 py-20 sm:py-24 text-center">
         <Reveal>
+          <div className="mx-auto mb-5 relative h-28 w-28 animate-float-slow">
+            <Image
+              src="/kitsune/pozalar/P07_dam_olish.png"
+              alt="Kitsune enjoying tea"
+              fill
+              className="object-contain drop-shadow-[0_12px_18px_rgba(0,0,0,0.16)]"
+            />
+          </div>
           <h2 className="headline mx-auto max-w-[16ch] text-[clamp(2.1rem,5.2vw,3.8rem)] font-extrabold text-foreground">
             {bottom.heading}
           </h2>

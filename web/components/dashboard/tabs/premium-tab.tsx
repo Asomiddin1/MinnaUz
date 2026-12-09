@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Image from 'next/image';
 import {
   Crown,
   CheckCircle2,
@@ -181,18 +182,28 @@ export function PremiumTab() {
     <div className="space-y-8 animate-in fade-in duration-300 pb-16 font-sans">
       {/* 1. HERO BANNER */}
       <div className="relative overflow-hidden rounded-3xl border border-yellow-500/20 bg-gradient-to-br from-card via-card to-yellow-500/10 p-6 sm:p-10 shadow-xs">
-        <div className="max-w-3xl space-y-3">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-yellow-500/15 border border-yellow-500/30 px-3.5 py-1 text-xs font-bold text-yellow-600 dark:text-yellow-400">
-            <Crown className="h-4 w-4" />
-            <span>MinnaUz Pro Obuna</span>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="max-w-2xl space-y-3">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-yellow-500/15 border border-yellow-500/30 px-3.5 py-1 text-xs font-bold text-yellow-600 dark:text-yellow-400">
+              <Crown className="h-4 w-4" />
+              <span>MinnaUz Pro Obuna</span>
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground">
+              Yapon tilini toʻsiqlarsiz va cheklovlarsiz oʻrganing!
+            </h1>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Barcha JLPT darajalaridagi darslar (N5–N2), AI jonli suhbat Sensei, barcha professional
+              audio/video darsliklar va Mock testlar siz uchun ochiq.
+            </p>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground">
-            Yapon tilini toʻsiqlarsiz va cheklovlarsiz oʻrganing!
-          </h1>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            Barcha JLPT darajalaridagi darslar (N5–N2), AI jonli suhbat Sensei, barcha professional
-            audio/video darsliklar va Mock testlar siz uchun ochiq.
-          </p>
+          <div className="relative hidden md:block h-40 w-40 shrink-0">
+            <Image
+              src="/kitsune/darajalar/L05_N2_N1.png"
+              alt="Kitsune VIP"
+              fill
+              className="object-contain drop-shadow-[0_12px_20px_rgba(245,158,11,0.28)]"
+            />
+          </div>
         </div>
       </div>
 
@@ -439,6 +450,14 @@ export function PremiumTab() {
               discountedPrice = `${finalVal.toLocaleString('uz-UZ')} so'm`;
             }
 
+            // Oylik tarif uchun doimiy marketing chegirmasi: 199 000 → 99 000 soʻm
+            const compareAtPrice = plan.tier === 'MONTHLY' ? 199000 : null;
+            const showCompareAt =
+              !appliedDiscount && compareAtPrice !== null && compareAtPrice > plan.priceUzs;
+            const compareAtPercent = showCompareAt
+              ? Math.round((1 - plan.priceUzs / compareAtPrice!) * 100)
+              : 0;
+
             return (
               <div
                 key={plan.id}
@@ -486,18 +505,30 @@ export function PremiumTab() {
                             {discountedPrice}
                           </span>
                           <span className="text-xs text-muted-foreground font-medium">
-                            / {plan.durationDays >= 365 ? 'yiliga' : `${plan.durationDays} kun`}
+                            / {plan.durationDays >= 365 ? 'yiliga' : plan.durationDays === 30 ? 'oyiga' : `${plan.durationDays} kun`}
                           </span>
                         </div>
                       </div>
                     ) : (
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-3xl sm:text-4xl font-black text-foreground">
-                          {displayPrice}
-                        </span>
-                        <span className="text-xs text-muted-foreground font-medium">
-                          / {plan.durationDays >= 365 ? 'yiliga' : `${plan.durationDays} kun`}
-                        </span>
+                      <div>
+                        {showCompareAt && (
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="text-xs line-through text-muted-foreground font-semibold">
+                              {compareAtPrice!.toLocaleString('uz-UZ')} so'm
+                            </span>
+                            <span className="text-xs font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-md">
+                              -{compareAtPercent}%
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-3xl sm:text-4xl font-black text-foreground">
+                            {displayPrice}
+                          </span>
+                          <span className="text-xs text-muted-foreground font-medium">
+                            / {plan.durationDays >= 365 ? 'yiliga' : plan.durationDays === 30 ? 'oyiga' : `${plan.durationDays} kun`}
+                          </span>
+                        </div>
                       </div>
                     )}
                   </div>

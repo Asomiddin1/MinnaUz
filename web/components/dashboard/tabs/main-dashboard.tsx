@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import {
   Flame,
   BookOpen,
@@ -156,6 +157,27 @@ export function MainDashboard() {
       btnIcon: TrendingUp,
       actionType: 'PLAN_MODAL',
       image: '/new-default-banner.jpg',
+      mascot: '/kitsune/pozalar/P02_oqish.png',
+      isRichPromo: true,
+      accentGradient: 'linear-gradient(125deg, #1b2238 0%, #243258 55%, #f04e23 135%)',
+      isDismissible: false,
+    },
+    {
+      id: 'default-jlpt-mock',
+      tag: t?.dash?.testsWidget?.eyebrow || 'JLPT Mock',
+      tagIcon: Award,
+      title: t?.dash?.countdown?.untilExam
+        ? t.dash.countdown.untilExam.replace('{season}', countdown.season)
+        : `JLPT ${countdown.season}`,
+      desc: t?.dash?.testsWidget?.emptyDesc || 'Haqiqiy imtihon andozasidagi mock testlar bilan bilimingizni sinab koʻring.',
+      btnText: t?.dash?.countdown?.mockTestBtn || 'Mock Test',
+      btnUrl: `/${lang}/dashboard/tests`,
+      btnIcon: ArrowRight,
+      actionType: 'LINK',
+      image: '',
+      mascot: '/kitsune/pozalar/P06_test.png',
+      isRichPromo: true,
+      accentGradient: 'linear-gradient(125deg, #cf320e 0%, #f04e23 60%, #ffb800 135%)',
       isDismissible: false,
     },
   ];
@@ -266,19 +288,29 @@ export function MainDashboard() {
       {/* 2. ZAMONAVIY JONLI JLPT TIMER PANELI */}
       <div className="relative overflow-hidden rounded-3xl border border-border border-b-[4px] bg-gradient-to-r from-card via-card to-[var(--torii-soft)] p-4 sm:p-6 shadow-xs">
         <div className="flex flex-col lg:flex-row items-center justify-between gap-5">
-          <div className="space-y-1.5 text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--torii-soft)] px-3 py-1 text-xs font-bold text-[var(--torii)]">
-              <Clock className="h-3.5 w-3.5 animate-pulse" />
-              <span>
-                {(t?.dash?.countdown?.untilExam || 'JLPT {season} Imtihonigacha').replace('{season}', countdown.season)}
-              </span>
+          <div className="flex items-center gap-4 text-center lg:text-left">
+            <div className="relative hidden sm:block h-16 w-16 shrink-0">
+              <Image
+                src="/kitsune/pozalar/P05_ragbat.png"
+                alt="Kitsune motivation"
+                fill
+                className="object-contain drop-shadow-sm"
+              />
             </div>
-            <h3 className="text-base sm:text-lg font-bold text-foreground">
-              {t?.dash?.countdown?.title || 'Vaqt ketyapti! Bilimingizni muntazam mustahkamlab boring.'}
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              {t?.dash?.countdown?.officialDate || 'Rasmiy imtihon sanasi:'} <span className="font-semibold text-foreground">{countdown.formattedDate}</span>
-            </p>
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 rounded-full bg-[var(--torii-soft)] px-3 py-1 text-xs font-bold text-[var(--torii)]">
+                <Clock className="h-3.5 w-3.5 animate-pulse" />
+                <span>
+                  {(t?.dash?.countdown?.untilExam || 'JLPT {season} Imtihonigacha').replace('{season}', countdown.season)}
+                </span>
+              </div>
+              <h3 className="text-base sm:text-lg font-bold text-foreground">
+                {t?.dash?.countdown?.title || 'Vaqt ketyapti! Bilimingizni muntazam mustahkamlab boring.'}
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                {t?.dash?.countdown?.officialDate || 'Rasmiy imtihon sanasi:'} <span className="font-semibold text-foreground">{countdown.formattedDate}</span>
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3">

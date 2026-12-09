@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Image from 'next/image'
 import { Flame, Play, Sparkles, Trophy, Zap } from 'lucide-react'
 import { Reveal } from './primitives'
 import { useLang } from '../../lib/i18n'
@@ -10,25 +11,6 @@ const SUBTITLE_SAMPLES = {
   RU: 'Пойдёмте вместе',
   EN: "Let's go together",
 } as const
-
-function KitsuneFoxSvg() {
-  return (
-    <svg viewBox="0 0 120 120" className="h-24 w-24 drop-shadow-[0_12px_20px_rgba(240,78,35,0.35)]" aria-hidden>
-      <polygon points="18,18 46,40 24,62" fill="#d9411a" />
-      <polygon points="102,18 74,40 96,62" fill="#d9411a" />
-      <polygon points="24,26 42,40 28,53" fill="#ffe4d6" />
-      <polygon points="96,26 78,40 92,53" fill="#ffe4d6" />
-      <polygon points="24,62 60,34 96,62 60,104" fill="#f2592c" />
-      <polygon points="24,62 60,68 60,104" fill="#fff5ef" />
-      <polygon points="96,62 60,68 60,104" fill="#fde6da" />
-      <polygon points="60,34 40,56 60,68" fill="#ff7347" />
-      <polygon points="60,34 80,56 60,68" fill="#e64b22" />
-      <polygon points="41,58 50,62 44,66" fill="#141926" />
-      <polygon points="79,58 70,62 76,66" fill="#141926" />
-      <polygon points="55,95 65,95 60,104" fill="#141926" />
-    </svg>
-  )
-}
 
 export default function FeaturesBento() {
   const { t } = useLang()
@@ -67,7 +49,7 @@ export default function FeaturesBento() {
           </div>
         </Reveal>
 
-        {/* 6 Interactive 3D Bento Cards (from 3D variant.pdf Page 2) */}
+        {/* 6 Interactive 3D Bento Cards */}
         <div className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {/* 1. O'yinlar orqali o'rganing */}
           <Reveal delay={40}>
@@ -107,24 +89,24 @@ export default function FeaturesBento() {
             </div>
           </Reveal>
 
-          {/* 2. JLPT mock testlari */}
+          {/* 2. JLPT mock testlari (with P06_test stopwatch Kitsune) */}
           <Reveal delay={90}>
             <div className="group flex h-full flex-col justify-between rounded-[28px] border border-border bg-card p-6 sm:p-7 shadow-xs transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
-              <div className="relative flex h-44 items-center justify-center rounded-2xl bg-secondary/45 p-4">
-                <div className="w-full max-w-[240px] rounded-2xl border border-border bg-white p-4 text-[#141926] shadow-[0_14px_30px_-10px_rgba(15,23,42,0.2)] transition-transform duration-300 group-hover:scale-[1.02]">
+              <div className="relative flex h-44 items-center justify-between gap-3 rounded-2xl bg-secondary/45 px-4 py-3 overflow-hidden">
+                <div className="w-[175px] rounded-2xl border border-border bg-white p-3.5 text-[#141926] shadow-[0_14px_30px_-10px_rgba(15,23,42,0.2)] transition-transform duration-300 group-hover:scale-[1.02]">
                   <p className="text-[11px] font-extrabold text-[#141926]">JLPT N5 Mock</p>
                   <div className="mt-2.5 space-y-1.5">
                     <div className="h-2 w-4/5 rounded-full bg-slate-200" />
                     <div className="h-2 w-3/5 rounded-full bg-slate-100" />
                   </div>
-                  <div className="mt-4 flex items-center gap-2.5">
+                  <div className="mt-3.5 flex items-center gap-2">
                     {[0, 1, 2].map((opt) => (
                       <button
                         key={opt}
                         type="button"
                         onClick={() => setMockOption(opt)}
                         aria-label={`Option ${opt + 1}`}
-                        className={`h-6 w-6 rounded-full border-2 transition-all cursor-pointer ${
+                        className={`h-5 w-5 rounded-full border-2 transition-all cursor-pointer ${
                           mockOption === opt
                             ? 'border-[var(--torii)] bg-[var(--torii)] scale-110 shadow-sm'
                             : 'border-slate-300 bg-white hover:border-slate-400'
@@ -132,6 +114,14 @@ export default function FeaturesBento() {
                       />
                     ))}
                   </div>
+                </div>
+                <div className="relative h-36 w-32 shrink-0 transition-transform duration-300 group-hover:scale-105">
+                  <Image
+                    src="/kitsune/pozalar/P06_test.png"
+                    alt="Kitsune JLPT Mock Test"
+                    fill
+                    className="object-contain drop-shadow-[0_10px_16px_rgba(0,0,0,0.18)]"
+                  />
                 </div>
               </div>
               <div className="mt-6">
@@ -197,12 +187,17 @@ export default function FeaturesBento() {
             </div>
           </Reveal>
 
-          {/* 4. Kitsune Sensei bilan gaplashing */}
+          {/* 4. Kitsune Sensei bilan gaplashing (Real M01_xursand mascot) */}
           <Reveal delay={60}>
             <div className="group flex h-full flex-col justify-between rounded-[28px] border-2 border-[var(--torii)]/60 bg-card p-6 sm:p-7 shadow-[0_20px_50px_-24px_color-mix(in_srgb,var(--torii)_45%,transparent)] transition-all duration-300 hover:-translate-y-1">
-              <div className="flex h-44 items-center justify-between gap-3 rounded-2xl bg-secondary/45 px-4 py-3">
-                <div className="shrink-0 transition-transform duration-300 group-hover:scale-105">
-                  <KitsuneFoxSvg />
+              <div className="flex h-44 items-center justify-between gap-2 rounded-2xl bg-secondary/45 px-3 py-3 overflow-hidden">
+                <div className="relative h-36 w-32 shrink-0 transition-transform duration-300 group-hover:scale-105">
+                  <Image
+                    src="/kitsune/mimikalar/M01_xursand.png"
+                    alt="Kitsune Sensei"
+                    fill
+                    className="object-contain drop-shadow-[0_10px_18px_rgba(240,78,35,0.28)]"
+                  />
                 </div>
                 <div className="flex flex-col gap-2 text-[11.5px] font-bold">
                   <div className="rounded-xl bg-white px-3 py-1.5 text-[#141926] shadow-xs font-jp">
@@ -259,22 +254,31 @@ export default function FeaturesBento() {
             </div>
           </Reveal>
 
-          {/* 6. Lug'atni tez va puxta yodlang */}
+          {/* 6. Lug'atni tez va puxta yodlang (with P02_oqish reading Kitsune) */}
           <Reveal delay={160}>
             <div className="group flex h-full flex-col justify-between rounded-[28px] border border-border bg-card p-6 sm:p-7 shadow-xs transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
-              <div className="relative flex h-44 items-center justify-center rounded-2xl bg-secondary/45 p-4">
-                <div className="absolute h-28 w-44 translate-x-2 -rotate-6 rounded-2xl bg-[var(--torii)]/85 shadow-md" />
-                <div className="absolute h-28 w-44 -translate-x-2 rotate-6 rounded-2xl bg-[#253052] shadow-md" />
-                <button
-                  type="button"
-                  onClick={() => speakJa('学ぶ')}
-                  className="relative z-10 flex h-28 w-44 flex-col items-center justify-center rounded-2xl bg-white p-4 text-center text-[#141926] shadow-xl transition-transform duration-300 group-hover:scale-105 cursor-pointer"
-                >
-                  <span className="font-jp text-[30px] font-extrabold leading-none">学ぶ</span>
-                  <span className="mt-2 text-[11px] font-semibold text-slate-500">
-                    {bento.cards.vocab.meaning}
-                  </span>
-                </button>
+              <div className="relative flex h-44 items-center justify-between gap-2 rounded-2xl bg-secondary/45 px-4 py-3 overflow-hidden">
+                <div className="relative flex items-center justify-center">
+                  <div className="absolute h-24 w-36 translate-x-1.5 -rotate-6 rounded-2xl bg-[var(--torii)]/85 shadow-md" />
+                  <button
+                    type="button"
+                    onClick={() => speakJa('学ぶ')}
+                    className="relative z-10 flex h-24 w-36 flex-col items-center justify-center rounded-2xl bg-white p-3 text-center text-[#141926] shadow-xl transition-transform duration-300 group-hover:scale-105 cursor-pointer"
+                  >
+                    <span className="font-jp text-[28px] font-extrabold leading-none">学ぶ</span>
+                    <span className="mt-1.5 text-[10.5px] font-semibold text-slate-500">
+                      {bento.cards.vocab.meaning}
+                    </span>
+                  </button>
+                </div>
+                <div className="relative h-36 w-32 shrink-0 transition-transform duration-300 group-hover:scale-105">
+                  <Image
+                    src="/kitsune/pozalar/P02_oqish.png"
+                    alt="Kitsune studying vocabulary"
+                    fill
+                    className="object-contain drop-shadow-[0_10px_16px_rgba(0,0,0,0.18)]"
+                  />
+                </div>
               </div>
               <div className="mt-6">
                 <h3 className="headline text-[20px] font-bold text-foreground">
@@ -288,9 +292,9 @@ export default function FeaturesBento() {
           </Reveal>
         </div>
 
-        {/* Duolingo x Englify 3-Pillar Strip */}
+        {/* 3-Pillar Strip with Kitsune Mood Avatars */}
         <Reveal delay={120}>
-          <div className="mt-16 rounded-[32px] border border-border bg-card p-7 sm:p-10 shadow-sm">
+          <div className="mt-14 rounded-[32px] border border-border bg-card p-7 sm:p-10 shadow-sm">
             <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between border-b border-border pb-7">
               <div>
                 <span className="inline-flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.18em] text-[var(--duo-green)]">
@@ -307,6 +311,12 @@ export default function FeaturesBento() {
             <div className="mt-7 grid gap-6 md:grid-cols-3">
               {why.items.map((item, idx) => {
                 const Icon = idx === 0 ? Flame : idx === 1 ? Zap : Trophy
+                const avatar =
+                  idx === 0
+                    ? '/kitsune/mimikalar/M06_ragbat.png'
+                    : idx === 1
+                      ? '/kitsune/mimikalar/M04_fikr.png'
+                      : '/kitsune/mimikalar/M05_gurur.png'
                 const badgeStyle =
                   idx === 0
                     ? 'bg-[var(--torii-soft)] text-[var(--torii)]'
@@ -315,13 +325,20 @@ export default function FeaturesBento() {
                       : 'bg-[#58cc02]/15 text-[#16a34a] dark:text-[#4ade80]'
                 return (
                   <div key={item.title} className="rounded-2xl border border-border/70 bg-secondary/35 p-5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold ${badgeStyle}`}>
                         <Icon className="h-3.5 w-3.5" />
                         {item.badge}
                       </span>
+                      <Image
+                        src={avatar}
+                        alt={item.title}
+                        width={40}
+                        height={40}
+                        className="h-10 w-10 object-contain"
+                      />
                     </div>
-                    <h4 className="mt-4 text-[17px] font-bold text-foreground">{item.title}</h4>
+                    <h4 className="mt-3 text-[17px] font-bold text-foreground">{item.title}</h4>
                     <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
                       {item.body}
                     </p>

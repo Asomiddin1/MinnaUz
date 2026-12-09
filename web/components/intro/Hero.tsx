@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, Flame, Play, Sparkles, Volume2 } from 'lucide-react'
 import { Reveal } from './primitives'
@@ -146,13 +147,13 @@ export default function Hero() {
             </Reveal>
           </div>
 
-          {/* Right Column — Interactive 3D Japanese Cube Scene (from 3D variant.pdf Page 1) */}
+          {/* Right Column — Interactive 3D Cube + Minna the Kitsune */}
           <Reveal delay={120}>
-            <div className="relative mx-auto flex h-[380px] sm:h-[430px] w-full max-w-[460px] items-center justify-center">
+            <div className="relative mx-auto flex h-[420px] w-full max-w-[480px] items-center justify-center sm:h-[470px]">
               {/* Glowing Vermilion Sun / Orb */}
               <div
                 aria-hidden
-                className="absolute h-60 w-60 sm:h-72 sm:w-72 rounded-full blur-[2px]"
+                className="absolute h-60 w-60 rounded-full blur-[2px] sm:h-72 sm:w-72"
                 style={{
                   background:
                     'radial-gradient(circle at 38% 35%, #ff824d 0%, var(--torii) 45%, color-mix(in srgb, var(--torii) 12%, transparent) 78%)',
@@ -163,107 +164,140 @@ export default function Hero() {
               {/* Orbital Ring */}
               <div
                 aria-hidden
-                className="pointer-events-none absolute h-44 w-[310px] sm:w-[350px] rounded-[100%] border border-foreground/15 dark:border-white/20"
+                className="pointer-events-none absolute h-44 w-[320px] rounded-[100%] border border-foreground/15 dark:border-white/20 sm:w-[400px]"
                 style={{ transform: 'rotateX(72deg) rotateZ(-8deg)' }}
               />
 
-              {/* Real CSS 3D Cube */}
-              <button
-                type="button"
-                onClick={() => setPaused((p) => !p)}
-                title="3D kubni to'xtatish / aylantirish"
-                className="perspective-1000 relative z-10 h-[136px] w-[136px] cursor-pointer focus-visible:outline-none"
-              >
-                <div
-                  className={`preserve-3d relative h-full w-full transition-transform duration-700 ${
-                    paused ? '' : 'animate-cube-spin'
-                  }`}
-                  style={paused ? { transform: 'rotateX(-16deg) rotateY(32deg)' } : undefined}
-                >
-                  {/* Front */}
-                  <div
-                    className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl border-2 border-white/80 bg-white/95 text-[#141926] shadow-2xl dark:bg-[#f4f7ff]"
-                    style={{ transform: 'translateZ(68px)' }}
+              {/* Main stage: 3D cube + Minna the kitsune */}
+              <div className="relative z-10 flex items-end justify-center gap-0 sm:gap-3">
+                {/* 3D Cube + Level Badge */}
+                <div className="flex origin-bottom scale-[0.9] flex-col items-center gap-3 sm:scale-100">
+                  <button
+                    type="button"
+                    onClick={() => setPaused((p) => !p)}
+                    title="3D kubni to'xtatish / aylantirish"
+                    className="perspective-1000 relative h-[136px] w-[136px] cursor-pointer focus-visible:outline-none"
                   >
-                    <span className="font-jp text-[54px] font-extrabold leading-none">{CUBE_FACES[0].char}</span>
-                    <span className="mt-1 text-[10px] font-bold uppercase tracking-widest text-[var(--torii)]">
-                      日本語
-                    </span>
-                  </div>
-                  {/* Right */}
-                  <div
-                    className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl border-2 border-white/60 bg-[#eef2ff] text-[#141926] shadow-xl"
-                    style={{ transform: 'rotateY(90deg) translateZ(68px)' }}
-                  >
-                    <span className="font-jp text-[52px] font-extrabold leading-none">{CUBE_FACES[1].char}</span>
-                    <span className="mt-1 text-[10px] font-bold uppercase tracking-widest text-[#0071e3]">
-                      {CUBE_FACES[1].label}
-                    </span>
-                  </div>
-                  {/* Back */}
-                  <div
-                    className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl border-2 border-white/60 bg-[#fff3ef] text-[#141926] shadow-xl"
-                    style={{ transform: 'rotateY(180deg) translateZ(68px)' }}
-                  >
-                    <span className="font-jp text-[52px] font-extrabold leading-none">{CUBE_FACES[2].char}</span>
-                    <span className="mt-1 text-[10px] font-bold uppercase tracking-widest text-[var(--torii)]">
-                      {CUBE_FACES[2].label}
-                    </span>
-                  </div>
-                  {/* Left */}
-                  <div
-                    className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl border-2 border-white/60 bg-[#f0fdf4] text-[#141926] shadow-xl"
-                    style={{ transform: 'rotateY(-90deg) translateZ(68px)' }}
-                  >
-                    <span className="font-jp text-[52px] font-extrabold leading-none">{CUBE_FACES[3].char}</span>
-                    <span className="mt-1 text-[10px] font-bold uppercase tracking-widest text-[#16a34a]">
-                      {CUBE_FACES[3].label}
-                    </span>
-                  </div>
-                  {/* Top */}
-                  <div
-                    className="absolute inset-0 rounded-2xl border border-white/40 bg-gradient-to-br from-white to-slate-200"
-                    style={{ transform: 'rotateX(90deg) translateZ(68px)' }}
-                  />
-                  {/* Bottom */}
-                  <div
-                    className="absolute inset-0 rounded-2xl bg-slate-300/90"
-                    style={{ transform: 'rotateX(-90deg) translateZ(68px)' }}
-                  />
-                </div>
-              </button>
+                    <div
+                      className={`preserve-3d relative h-full w-full transition-transform duration-700 ${
+                        paused ? '' : 'animate-cube-spin'
+                      }`}
+                      style={paused ? { transform: 'rotateX(-16deg) rotateY(32deg)' } : undefined}
+                    >
+                      {/* Front */}
+                      <div
+                        className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl border-2 border-white/80 bg-white/95 text-[#141926] shadow-2xl dark:bg-[#f4f7ff]"
+                        style={{ transform: 'translateZ(68px)' }}
+                      >
+                        <span className="font-jp text-[54px] font-extrabold leading-none">{CUBE_FACES[0].char}</span>
+                        <span className="mt-1 text-[10px] font-bold uppercase tracking-widest text-[var(--torii)]">
+                          日本語
+                        </span>
+                      </div>
+                      {/* Right */}
+                      <div
+                        className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl border-2 border-white/60 bg-[#eef2ff] text-[#141926] shadow-xl"
+                        style={{ transform: 'rotateY(90deg) translateZ(68px)' }}
+                      >
+                        <span className="font-jp text-[52px] font-extrabold leading-none">{CUBE_FACES[1].char}</span>
+                        <span className="mt-1 text-[10px] font-bold uppercase tracking-widest text-[#0071e3]">
+                          {CUBE_FACES[1].label}
+                        </span>
+                      </div>
+                      {/* Back */}
+                      <div
+                        className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl border-2 border-white/60 bg-[#fff3ef] text-[#141926] shadow-xl"
+                        style={{ transform: 'rotateY(180deg) translateZ(68px)' }}
+                      >
+                        <span className="font-jp text-[52px] font-extrabold leading-none">{CUBE_FACES[2].char}</span>
+                        <span className="mt-1 text-[10px] font-bold uppercase tracking-widest text-[var(--torii)]">
+                          {CUBE_FACES[2].label}
+                        </span>
+                      </div>
+                      {/* Left */}
+                      <div
+                        className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl border-2 border-white/60 bg-[#f0fdf4] text-[#141926] shadow-xl"
+                        style={{ transform: 'rotateY(-90deg) translateZ(68px)' }}
+                      >
+                        <span className="font-jp text-[52px] font-extrabold leading-none">{CUBE_FACES[3].char}</span>
+                        <span className="mt-1 text-[10px] font-bold uppercase tracking-widest text-[#16a34a]">
+                          {CUBE_FACES[3].label}
+                        </span>
+                      </div>
+                      {/* Top */}
+                      <div
+                        className="absolute inset-0 rounded-2xl border border-white/40 bg-gradient-to-br from-white to-slate-200"
+                        style={{ transform: 'rotateX(90deg) translateZ(68px)' }}
+                      />
+                      {/* Bottom */}
+                      <div
+                        className="absolute inset-0 rounded-2xl bg-slate-300/90"
+                        style={{ transform: 'rotateX(-90deg) translateZ(68px)' }}
+                      />
+                    </div>
+                  </button>
 
-              {/* Floating Card 1: Top-Right Greeting + Audio */}
-              <button
-                type="button"
-                onClick={speakGreeting}
-                className="animate-float-slow absolute right-1 sm:right-0 top-6 z-20 flex items-center gap-2.5 rounded-2xl border border-border bg-card/95 px-4 py-3 text-left shadow-xl backdrop-blur-md transition-transform hover:scale-105 cursor-pointer"
-              >
-                <div>
-                  <p className="font-jp text-[18px] font-bold text-foreground leading-tight">ありがとう</p>
-                  <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">{hero.wordMeaning}</p>
+                  <div className="rounded-full border border-border bg-card/90 px-3.5 py-1 text-[11px] font-extrabold tracking-wide text-foreground shadow-lg backdrop-blur-md">
+                    {hero.levelRange}
+                  </div>
                 </div>
-                <span
-                  className={`grid h-8 w-8 place-items-center rounded-xl transition-colors ${
-                    speaking
-                      ? 'bg-[var(--torii)] text-white'
-                      : 'bg-secondary text-foreground'
-                  }`}
-                >
-                  <Volume2 className="h-4 w-4" />
-                </span>
-              </button>
 
-              {/* Floating Card 2: Top-Left Duolingo-style Streak Pill */}
-              <div className="animate-float-delayed absolute left-0 sm:left-2 top-14 z-20 flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-card/95 px-3.5 py-2 shadow-lg backdrop-blur-md">
+                {/* Minna — waving kitsune mascot */}
+                <div className="animate-float-slow relative -mb-1 select-none">
+                  {/* Speech bubble + audio (fox greeting) */}
+                  <button
+                    type="button"
+                    onClick={speakGreeting}
+                    className="absolute -top-8 right-0 z-30 flex cursor-pointer items-center gap-2 rounded-2xl rounded-bl-md border border-border bg-card/95 px-3 py-2 text-left shadow-xl backdrop-blur-md transition-transform hover:scale-105 sm:-right-4"
+                  >
+                    <div>
+                      <p className="font-jp text-[15px] font-bold leading-tight text-foreground">ありがとう</p>
+                      <p className="text-[10px] font-medium text-muted-foreground">{hero.wordMeaning}</p>
+                    </div>
+                    <span
+                      className={`grid h-7 w-7 place-items-center rounded-xl transition-colors ${
+                        speaking ? 'bg-[var(--torii)] text-white' : 'bg-secondary text-foreground'
+                      }`}
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="absolute -bottom-1.5 left-6 h-3 w-3 rotate-45 border-b border-r border-border bg-card" />
+                  </button>
+
+                  {/* Grounding shadow */}
+                  <div
+                    aria-hidden
+                    className="absolute inset-x-5 bottom-0 h-5 rounded-[100%] bg-black/25 blur-lg"
+                  />
+
+                  <Image
+                    src="/kitsune/pozalar/P01_salom.png"
+                    alt="Minna — MinnaUz tulki personaji"
+                    width={240}
+                    height={240}
+                    sizes="(max-width: 640px) 160px, 205px"
+                    loading="eager"
+                    className="relative h-auto w-[160px] drop-shadow-[0_22px_38px_rgba(20,25,38,0.3)] sm:w-[205px]"
+                  />
+
+                  <Sparkles className="absolute left-0 top-10 h-4 w-4 animate-pulse text-[var(--duo-gold)]" />
+
+                  <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-[var(--torii)] px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-white shadow-lg">
+                    Minna
+                  </div>
+                </div>
+              </div>
+
+              {/* Floating Card: Top-Left Duolingo-style Streak Pill */}
+              <div className="animate-float-delayed absolute left-0 top-14 z-20 flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-card/95 px-3.5 py-2 shadow-lg backdrop-blur-md sm:left-2">
                 <span className="grid h-7 w-7 place-items-center rounded-xl bg-amber-500/15 text-amber-500">
                   <Flame className="h-4 w-4 fill-amber-500" />
                 </span>
                 <span className="text-[12px] font-bold text-foreground">{hero.streakBadge}</span>
               </div>
 
-              {/* Floating Card 3: Bottom-Left Daily Goal */}
-              <div className="animate-float-delayed absolute bottom-6 left-1 sm:left-3 z-20 w-48 rounded-2xl border border-border bg-card/95 p-3.5 shadow-xl backdrop-blur-md">
+              {/* Floating Card: Bottom-Left Daily Goal */}
+              <div className="animate-float-delayed absolute bottom-6 left-1 z-20 w-48 rounded-2xl border border-border bg-card/95 p-3.5 shadow-xl backdrop-blur-md sm:left-3">
                 <p className="text-[11px] font-semibold text-muted-foreground">{hero.goalLabel}</p>
                 <p className="mt-0.5 text-[18px] font-extrabold text-foreground">{hero.goalValue}</p>
                 <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-secondary">
@@ -274,11 +308,6 @@ export default function Hero() {
                     }}
                   />
                 </div>
-              </div>
-
-              {/* Floating Card 4: Bottom-Right Level Range Pill */}
-              <div className="animate-float-slow absolute bottom-8 right-2 sm:right-3 z-20 rounded-2xl border border-border bg-white px-4 py-2.5 text-[13px] font-extrabold text-[#141926] shadow-xl">
-                {hero.levelRange}
               </div>
             </div>
           </Reveal>
