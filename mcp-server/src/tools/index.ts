@@ -8,6 +8,7 @@ import { registerLearningProgressTools } from './learning/learning-progress.tool
 import { registerTestTools } from './tests/tests.tools.js';
 import { registerTeacherTools } from './teacher/teacher.tools.js';
 import { registerAdminTools } from './admin/admin.tools.js';
+import { registerAdminCourseTools } from './admin/admin-courses.tools.js';
 
 export function registerAllTools(
   server: McpServer,
@@ -21,4 +22,5 @@ export function registerAllTools(
   registerTestTools(server, apiClient, getContext);
   registerTeacherTools(server, apiClient, getContext);
   registerAdminTools(server, apiClient, getContext);
+  registerAdminCourseTools(server, apiClient, getContext);
 }

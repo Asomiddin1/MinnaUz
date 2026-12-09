@@ -178,6 +178,36 @@ MinnaUz MCP uses a **mixed-authentication** model:
 | `get_test_history` | `limit?: number` | `read:tests` | History of completed JLPT tests with scores. |
 | `get_test_results` | `resultId: string` | `read:tests` | Detailed test analysis, question reviews, and explanations. |
 
+### Tier 4: Admin Course Authoring (Requires `admin:courses` scope)
+
+> **Role rule:** creating courses/modules/lessons is **SUPER_ADMIN only**; updating, publishing, writing content and deleting is allowed for **ADMIN** and **SUPER_ADMIN**. Every write requires `confirm=true` (or `confirmationToken`).
+
+| Tool Name | Parameters | Description |
+| :--- | :--- | :--- |
+| `admin_list_courses` | `search?, published?` | List all courses with module/lesson counts. |
+| `admin_get_course_outline` | `courseId` | Course + modules + lessons (no content). |
+| `admin_get_lesson_content` | `courseId, lessonId` | Full Kotoba/Bunpou/Kanji/Renshuu content. |
+| `admin_validate_lesson_content` | `courseId, lessonId, kotoba?, bunpou?, kanji?, renshuu?` | Dry-run validation; writes nothing. |
+| `admin_create_course` | `title, slug, description?, level?, ...` | **SUPER_ADMIN.** Create a course. |
+| `admin_update_course` | `courseId, title?, ..., isPublished?` | Update/publish a course. |
+| `admin_delete_course` | `courseId` | Delete a course (cascades). |
+| `admin_create_module` | `courseId, title, description?, order?` | **SUPER_ADMIN.** Add a module. |
+| `admin_update_module` | `courseId, moduleId, ...` | Update a module. |
+| `admin_delete_module` | `courseId, moduleId` | Delete a module. |
+| `admin_create_lesson` | `courseId, moduleId, title, ...` | **SUPER_ADMIN.** Add a lesson. |
+| `admin_update_lesson` | `courseId, lessonId, ..., isPublished?` | Update/publish a lesson. |
+| `admin_delete_lesson` | `courseId, lessonId` | Delete a lesson. |
+| `admin_import_lesson_content` | `courseId, lessonId, mode?, kotoba?, bunpou?, kanji?, renshuu?` | **Atomic** bulk write. `merge` upserts by natural key; `replace` clears the section first. |
+| `admin_save_content_item` | `courseId, lessonId, type, data` | Create/update one item (`type`: kotoba/bunpou/kanji/renshuu). |
+| `admin_delete_content_item` | `courseId, lessonId, type, id` | Delete one item. |
+
+**Recommended AI workflow (Claude Desktop, user's own AI subscription):**
+1. `admin_get_course_outline` → get module/lesson IDs.
+2. Claude generates content using the `course_content_author` prompt.
+3. `admin_validate_lesson_content` → fix any errors.
+4. `admin_import_lesson_content` with `confirm=true`.
+5. `admin_update_lesson` with `isPublished=true`.
+
 ---
 
 ## 6. Available Resources & Prompts
@@ -188,10 +218,14 @@ MinnaUz MCP uses a **mixed-authentication** model:
 - `minnauz://methodology/uzbek-japanese`: Uzbek-Japanese linguistic parallels (SOV word order, agglutinative particle correspondences).
 - `minnauz://courses/catalog`: Live course catalog JSON.
 
+- `minnauz://schemas/lesson-content`: Strict JSON schema for `admin_import_lesson_content`.
+- `minnauz://guides/content-style`: Kotoba/Bunpou/Kanji/Renshuu authoring guidelines.
+
 ### Prompts
 - `japanese_sensei`: Bilingual Sensei tutor explaining grammar and vocabulary in Uzbek with furigana and Japanese examples.
 - `jlpt_exam_tutor`: JLPT exam coach running realistic question drills per level and section.
 - `grammar_breakdown`: Detailed pedagogical breakdown of specific Japanese grammar patterns.
+- `course_content_author`: Generates complete lesson content as strict JSON, ready for validation and import.
 
 ---
 

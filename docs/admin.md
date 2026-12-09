@@ -34,6 +34,26 @@ Browser -> /app/[locale]/admin/* -> Next.js Protected Layout -> Role Check (ADMI
   - **Kanji Editor**: Configure kanji, onyomi/kunyomi, radicals, and stroke order visuals.
   - **Renshuu Editor**: Build multiple-choice quizzes, listening comprehension drills, and blank-fill exercises.
 
+#### 2.2.1 Role Rules for Course Authoring
+- **Create** course, module or lesson → `SUPER_ADMIN` only.
+- **Update**, publish/unpublish, write content, delete → `ADMIN` and `SUPER_ADMIN`.
+- Every write endpoint requires explicit confirmation when invoked through MCP (`confirm=true` or `confirmationToken`).
+
+#### 2.2.2 Authoring Course Content via MCP (Claude Desktop)
+Admins can fill course content using their **own Claude AI subscription**; the platform incurs no AI cost. The MCP server never calls an LLM — Claude generates the content, and the MCP server validates and persists it.
+
+1. `admin_get_course_outline` → retrieve `courseId`, `moduleId` and `lessonId`.
+2. Use the `course_content_author` prompt (or `minnauz://schemas/lesson-content` resource) to generate strict JSON.
+3. `admin_validate_lesson_content` → dry-run validation, writes nothing (checks required fields, duplicates, types).
+4. `admin_import_lesson_content` with `confirm=true` → atomic write in a single Prisma transaction.
+5. `admin_update_lesson` with `isPublished=true` → publish when ready.
+
+**Bulk import behaviour:**
+- `mode: "merge"` (default) — upserts by natural key: `kotoba.word`, `bunpou.title`, `kanji.character`, `renshuu.question`.
+- `mode: "replace"` — deletes that section for the lesson, then inserts the provided items (destructive, requires confirmation).
+- Limits: 200 items per section, 2000 characters per text field.
+- New content is saved as **draft** (`isPublished: false`) unless explicitly published.
+
 ### 2.3 Promotional Banner Manager (`/admin/banners`)
 - Create dynamic banners displayed on the student dashboard.
 - Customize tag badges, icons, color gradients, and CTA buttons.

@@ -102,5 +102,104 @@ Include the following sections:
       ],
     })
   );
+
+  // 4. course_content_author
+  server.prompt(
+    'course_content_author',
+    'Generate complete MinnaUz lesson content (Kotoba, Bunpou, Kanji, Renshuu) as strict JSON that can be saved with admin_import_lesson_content.',
+    {
+      level: z
+        .enum(['N5', 'N4', 'N3', 'N2', 'N1'])
+        .default('N5')
+        .describe('Target JLPT level'),
+      lessonTitle: z
+        .string()
+        .describe('Lesson title, e.g. "1-dars: Oʻzini tanishtirish"'),
+      topic: z
+        .string()
+        .optional()
+        .describe('Optional topic focus, e.g. "particles wa and ga"'),
+    },
+    ({ level, lessonTitle, topic }) => ({
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `You are a senior Japanese curriculum author for MinnaUz, writing for Uzbek native speakers at JLPT ${level} level.
+
+Lesson: "${lessonTitle}"
+${topic ? `Topic focus: ${topic}` : ''}
+
+Produce COMPLETE lesson content and return ONLY valid JSON (no markdown fences, no commentary) in this exact shape:
+
+{
+  "kotoba": [
+    {
+      "word": "私",
+      "furigana": "わたし",
+      "romaji": "watashi",
+      "meaningUz": "men",
+      "meaningRu": "я",
+      "meaningEn": "I, me",
+      "partOfSpeech": "Olmosh",
+      "sampleSentence": "わたしは がくせいです。",
+      "sampleSentenceUz": "Men talabaman.",
+      "order": 1
+    }
+  ],
+  "bunpou": [
+    {
+      "title": "〜は〜です",
+      "structure": "N1 は N2 です",
+      "explanationUz": "Oʻzbekcha sodda va aniq izoh.",
+      "examples": [
+        { "japanese": "わたしは がくせいです。", "romaji": "watashi wa gakusei desu.", "uzbek": "Men talabaman." }
+      ],
+      "order": 1
+    }
+  ],
+  "kanji": [
+    {
+      "character": "日",
+      "onyomi": "ニチ, ジツ",
+      "kunyomi": "ひ, -び, -か",
+      "meaningUz": "Quyosh, kun",
+      "strokeCount": 4,
+      "radical": "日",
+      "examples": [
+        { "word": "日本", "reading": "にほん", "meaning": "Yaponiya" }
+      ],
+      "order": 1
+    }
+  ],
+  "renshuu": [
+    {
+      "type": "QUIZ",
+      "question": "「私」の読み方は？",
+      "options": ["わたし", "あなた", "かれ", "かのじょ"],
+      "correctAnswer": "わたし",
+      "explanation": "「私」は「わたし」と読みます。",
+      "order": 1
+    }
+  ]
+}
+
+Requirements:
+1. 15-25 kotoba items, 2-4 bunpou items, 5-10 kanji items, 8-12 renshuu items.
+2. All Uzbek explanations must be natural, simple and correct.
+3. Every kotoba item must have word and meaningUz.
+4. Every bunpou item must have title and explanationUz.
+5. Every kanji item must have character and meaningUz.
+6. Every renshuu item must have question and correctAnswer; options must contain correctAnswer.
+7. Do not repeat the same word, grammar title, kanji character or question.
+8. Keep item descriptions under 2000 characters.
+9. After generating, call admin_validate_lesson_content first, then admin_import_lesson_content with confirm=true.
+`,
+          },
+        },
+      ],
+    })
+  );
 }
 

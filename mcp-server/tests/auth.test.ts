@@ -51,7 +51,11 @@ describe('Phase 3 Auth, CredentialsStore, TokenManager, OAuthVerifier & Permissi
     expect(backend).toBe('file');
 
     const stat = await fs.stat(credPath);
-    expect(stat.mode & 0o777).toBe(0o600);
+    // POSIX file modes are not expressible on Windows (ACLs are used instead),
+    // so the 0600 assertion only applies on POSIX platforms.
+    if (process.platform !== 'win32') {
+      expect(stat.mode & 0o777).toBe(0o600);
+    }
 
     const loaded = await store.load();
     expect(loaded.credentials?.accessToken).toBe('acc-1');
