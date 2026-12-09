@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
 import {
   ShoppingBag,
   Coins,
@@ -18,16 +17,13 @@ import {
   RotateCcw,
   Check,
   Copy,
-  ArrowRight,
-  Info,
   History,
   CheckCircle2,
   AlertCircle,
   Loader2,
   X,
-  Lock,
-  Gift,
   HelpCircle,
+  ExternalLink,
 } from 'lucide-react';
 import {
   api,
@@ -42,64 +38,86 @@ import { useAuth } from '@/lib/auth-context';
 import { useLang } from '@/lib/i18n';
 import { UserAvatar } from '@/components/shared/user-avatar';
 
+const DAILY_LADDER = [5, 8, 10, 12, 15, 20, 35];
+
+const SOCIAL_CHANNELS: {
+  id: 'telegram' | 'youtube' | 'instagram';
+  name: string;
+  href: string;
+  reward: number;
+  badgeBg: string;
+}[] = [
+  {
+    id: 'telegram',
+    name: 'Telegram',
+    href: 'https://t.me/MinaUzBot',
+    reward: 20,
+    badgeBg: 'bg-sky-500/10 text-sky-500 border-sky-500/25',
+  },
+  {
+    id: 'youtube',
+    name: 'YouTube',
+    href: 'https://youtube.com/@MinnaUz',
+    reward: 20,
+    badgeBg: 'bg-rose-500/10 text-rose-500 border-rose-500/25',
+  },
+  {
+    id: 'instagram',
+    name: 'Instagram',
+    href: 'https://instagram.com/minnauz',
+    reward: 20,
+    badgeBg: 'bg-pink-500/10 text-pink-500 border-pink-500/25',
+  },
+];
+
 export function StoreTab() {
   const { user, updateUser, equipFrame } = useAuth();
   const router = useRouter();
-  const { lang, t } = useLang();
+  const { lang } = useLang();
 
   const [items, setItems] = React.useState<StoreItem[]>([]);
   const [inventory, setInventory] = React.useState<UserInventoryItem[]>([]);
   const [userCoins, setUserCoins] = React.useState<UserCoinsState | null>(null);
   const [loading, setLoading] = React.useState(true);
 
-  // Active Category filter or 'INVENTORY'
   const [selectedTab, setSelectedTab] = React.useState<string>('ALL');
+  const [claimingSocial, setClaimingSocial] = React.useState<string | null>(null);
+  const [socialToast, setSocialToast] = React.useState<string | null>(null);
 
-  // Purchase Modal
   const [purchasingItem, setPurchasingItem] = React.useState<StoreItem | null>(null);
   const [isPurchasing, setIsPurchasing] = React.useState(false);
   const [purchaseSuccessMessage, setPurchaseSuccessMessage] = React.useState<string | null>(null);
   const [purchaseErrorMessage, setPurchaseErrorMessage] = React.useState<string | null>(null);
 
-  // How to earn coins modal
   const [showEarnGuide, setShowEarnGuide] = React.useState(false);
-
-  // History modal
   const [showHistoryModal, setShowHistoryModal] = React.useState(false);
   const [historyList, setHistoryList] = React.useState<CoinTransaction[]>([]);
   const [historyLoading, setHistoryLoading] = React.useState(false);
-
-  // Copied promo code toast state
   const [copiedCode, setCopiedCode] = React.useState<string | null>(null);
 
-  const loadStoreData = React.useCallback(async () => {
-    setLoading(true);
-    try {
-      const [itemsData, coinsData, inventoryData] = await Promise.allSettled([
-        api.getStoreItems(),
-        api.getUserCoins(),
-        api.getUserInventory(),
-      ]);
-
-      if (itemsData.status === 'fulfilled') {
-        setItems(itemsData.value);
-      }
-      if (coinsData.status === 'fulfilled') {
-        setUserCoins(coinsData.value);
-      }
-      if (inventoryData.status === 'fulfilled') {
-        setInventory(inventoryData.value);
-      }
-    } catch {
-      // ignore
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   React.useEffect(() => {
+    let cancelled = false;
+    async function loadStoreData() {
+      try {
+        const [itemsData, coinsData, inventoryData] = await Promise.allSettled([
+          api.getStoreItems(),
+          api.getUserCoins(),
+          api.getUserInventory(),
+        ]);
+
+        if (cancelled) return;
+        if (itemsData.status === 'fulfilled') setItems(itemsData.value);
+        if (coinsData.status === 'fulfilled') setUserCoins(coinsData.value);
+        if (inventoryData.status === 'fulfilled') setInventory(inventoryData.value);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
     loadStoreData();
-  }, [loadStoreData]);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadHistory = async () => {
     setShowHistoryModal(true);
@@ -114,6 +132,34 @@ export function StoreTab() {
     }
   };
 
+  const handleClaimSocial = async (ch: (typeof SOCIAL_CHANNELS)[number]) => {
+    if (typeof window !== 'undefined') {
+      window.open(ch.href, '_blank', 'noopener,noreferrer');
+    }
+    const alreadyClaimed = userCoins?.claimedSocials?.includes(ch.id);
+    if (alreadyClaimed || claimingSocial) return;
+
+    setClaimingSocial(ch.id);
+    try {
+      const res = await api.claimSocialReward(ch.id);
+      setUserCoins((prev) =>
+        prev
+          ? {
+              ...prev,
+              coins: res.coins,
+              claimedSocials: Array.from(new Set([...(prev.claimedSocials || []), ch.id])),
+            }
+          : prev
+      );
+      setSocialToast(res.message);
+      setTimeout(() => setSocialToast(null), 3500);
+    } catch {
+      // ignore
+    } finally {
+      setClaimingSocial(null);
+    }
+  };
+
   const handlePurchase = async () => {
     if (!purchasingItem) return;
     setIsPurchasing(true);
@@ -124,7 +170,6 @@ export function StoreTab() {
       setUserCoins((prev) => (prev ? { ...prev, coins: res.remainingCoins } : null));
       setInventory((prev) => [res.inventoryItem, ...prev]);
 
-      // If cosmetic frame, also update avatarFrame state
       if (purchasingItem.category === 'COSMETIC' && purchasingItem.actionKey) {
         setUserCoins((prev) =>
           prev ? { ...prev, avatarFrame: purchasingItem.actionKey || null } : null
@@ -135,9 +180,9 @@ export function StoreTab() {
       setTimeout(() => {
         setPurchasingItem(null);
         setPurchaseSuccessMessage(null);
-      }, 1800);
-    } catch (err: any) {
-      setPurchaseErrorMessage(err?.message || 'Xarid qilishda xatolik yuz berdi');
+      }, 1500);
+    } catch (err: unknown) {
+      setPurchaseErrorMessage(err instanceof Error ? err.message : 'Xarid qilishda xatolik');
     } finally {
       setIsPurchasing(false);
     }
@@ -147,8 +192,8 @@ export function StoreTab() {
     try {
       await equipFrame(frameKey);
       setUserCoins((prev) => (prev ? { ...prev, avatarFrame: frameKey } : null));
-    } catch (err: any) {
-      alert(err?.message || 'Ramkani almashtirishda xatolik yuz berdi');
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Xatolik');
     }
   };
 
@@ -203,54 +248,56 @@ export function StoreTab() {
     }
   };
 
+  const streakDays = userCoins?.streakDays ?? 0;
+  const currentCycleDay = streakDays > 0 ? ((streakDays - 1) % 7) + 1 : 0;
+  const claimedSocials = userCoins?.claimedSocials || [];
+
   return (
-    <div className="space-y-7 pb-20 animate-in fade-in duration-300">
-      {/* 1. HERO WALLET BANNER */}
-      <div className="relative overflow-hidden rounded-3xl border border-border/60 bg-gradient-to-br from-card/90 via-card to-background p-6 sm:p-8 backdrop-blur-xl shadow-xs space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-2 max-w-lg">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-amber-500/20 bg-amber-500/10 text-[11px] font-bold text-amber-500">
+    <div className="space-y-6 pb-20 animate-in fade-in duration-300">
+      {socialToast && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{socialToast}</span>
+        </div>
+      )}
+
+      {/* 1. COMPACT WALLET + DAILY LADDER + SOCIAL COINS */}
+      <div className="relative overflow-hidden rounded-[28px] border border-border border-b-[4px] bg-card p-5 sm:p-7 shadow-xs space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--torii-soft)] px-3 py-1 text-[11px] font-extrabold text-[var(--torii)]">
               <Coins className="h-3.5 w-3.5" />
-              <span>MinnaUz Raqamli Doʻkon</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
-              Minna Coin Doʻkoni 🛍️
+              <span>Minna Coin</span>
+            </span>
+            <h1 className="headline text-2xl sm:text-3xl font-extrabold text-foreground">
+              Tangalar & Doʻkon
             </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              Darslarni oʻqib va testlarni yechib tangalar toʻplang! Ularni Pro obuna chegirmalari,
-              Streak muzlatgichlari, AI repetitor va maxsus ramkalarga sarflang.
-            </p>
           </div>
 
-          {/* Golden Coin Wallet Card */}
-          <div className="flex flex-col items-center justify-center p-5 rounded-2xl border border-amber-500/30 bg-gradient-to-b from-amber-500/10 to-card shadow-md min-w-[200px] shrink-0 text-center space-y-2">
-            <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-1.5">
-              <Coins className="h-3.5 w-3.5 text-amber-500" />
-              Sizning Balansingiz
-            </span>
-            <div className="flex items-center justify-center gap-2">
-              <div className="h-9 w-9 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-300 flex items-center justify-center text-black font-black text-sm shadow-md animate-bounce">
-                🪙
+          <div className="flex items-center gap-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-5 py-3">
+            <div className="flex items-center gap-2">
+              <span className="text-2xl">🪙</span>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Balans</p>
+                <p className="headline text-2xl font-black text-amber-500 leading-none">
+                  {userCoins?.coins ?? 0}
+                </p>
               </div>
-              <p className="text-3xl sm:text-4xl font-black text-amber-500">
-                {userCoins?.coins ?? 0}
-              </p>
             </div>
-
-            <div className="flex items-center gap-2 pt-1">
+            <div className="h-8 w-px bg-border" />
+            <div className="flex flex-col gap-1 text-[11px] font-bold">
               <button
                 type="button"
                 onClick={() => setShowEarnGuide(true)}
-                className="text-[11px] font-bold text-primary hover:underline cursor-pointer flex items-center gap-1"
+                className="text-[var(--torii)] hover:underline cursor-pointer flex items-center gap-1"
               >
                 <HelpCircle className="h-3 w-3" />
-                <span>Coin ishlash</span>
+                <span>Qanday yigʻiladi?</span>
               </button>
-              <span className="text-muted-foreground">•</span>
               <button
                 type="button"
                 onClick={loadHistory}
-                className="text-[11px] font-bold text-muted-foreground hover:text-foreground cursor-pointer flex items-center gap-1"
+                className="text-muted-foreground hover:text-foreground cursor-pointer flex items-center gap-1"
               >
                 <History className="h-3 w-3" />
                 <span>Tarix</span>
@@ -259,45 +306,86 @@ export function StoreTab() {
           </div>
         </div>
 
-        {/* Quick Streak & Perks Status Bar */}
-        <div className="grid gap-3 sm:grid-cols-3 pt-2 border-t border-border/40">
-          <div className="flex items-center gap-3 rounded-2xl bg-secondary/30 p-3 border border-border/40">
-            <div className="h-8 w-8 rounded-xl bg-orange-500/10 text-orange-500 flex items-center justify-center shrink-0">
-              <Flame className="h-4 w-4 fill-current" />
+        {/* Daily Login Ladder + Social Rewards */}
+        <div className="grid gap-4 lg:grid-cols-2 pt-3 border-t border-border/60">
+          {/* Daily 7-day escalating ladder */}
+          <div className="rounded-2xl border border-border/70 bg-secondary/30 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-foreground flex items-center gap-1.5">
+                <Flame className="h-4 w-4 text-[var(--torii)]" />
+                Kunlik kirish bonusi
+              </span>
+              <span className="text-[11px] font-bold text-muted-foreground">
+                Streak: <strong className="text-foreground">{streakDays} kun</strong>
+              </span>
             </div>
-            <div>
-              <p className="text-[10px] uppercase font-bold text-muted-foreground">Streak</p>
-              <p className="text-xs font-black text-foreground">
-                {userCoins?.streakDays || 0} kunlik faollik
-              </p>
+            <div className="grid grid-cols-7 gap-1.5">
+              {DAILY_LADDER.map((amt, idx) => {
+                const day = idx + 1;
+                const done = day <= currentCycleDay;
+                const isNext = day === currentCycleDay + 1 || (currentCycleDay === 0 && day === 1);
+                return (
+                  <div
+                    key={day}
+                    className={`rounded-xl py-2 px-1 text-center border transition-all ${
+                      done
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                        : isNext
+                        ? 'border-[var(--torii)] bg-[var(--torii-soft)] text-[var(--torii)]'
+                        : 'border-border/60 bg-card text-muted-foreground'
+                    }`}
+                  >
+                    <p className="text-[9px] font-bold">{day}-kun</p>
+                    <p className="text-xs font-black mt-0.5">+{amt}</p>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          <div className="flex items-center gap-3 rounded-2xl bg-secondary/30 p-3 border border-border/40">
-            <div className="h-8 w-8 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
-              <Shield className="h-4 w-4" />
+          {/* Social channels (+20 coin each) */}
+          <div className="rounded-2xl border border-border/70 bg-secondary/30 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-foreground">
+                Kanallarga qoʻshiling
+              </span>
+              <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-500">
+                +20 🪙 har biri
+              </span>
             </div>
-            <div>
-              <p className="text-[10px] uppercase font-bold text-muted-foreground">
-                Streak Muzlatgich
-              </p>
-              <p className="text-xs font-black text-foreground">
-                {userCoins?.streakFrozen ? 'Faol ❄️ (Himoyalangan)' : 'Oʻchiq'}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 rounded-2xl bg-secondary/30 p-3 border border-border/40">
-            <div className="h-8 w-8 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center shrink-0">
-              <Palette className="h-4 w-4" />
-            </div>
-            <div>
-              <p className="text-[10px] uppercase font-bold text-muted-foreground">Profil Ramkasi</p>
-              <p className="text-xs font-black text-foreground">
-                {userCoins?.avatarFrame
-                  ? userCoins.avatarFrame.replace('FRAME_', '') + ' Ramkasi'
-                  : 'Oddiy'}
-              </p>
+            <div className="grid grid-cols-3 gap-2">
+              {SOCIAL_CHANNELS.map((ch) => {
+                const isClaimed = claimedSocials.includes(ch.id);
+                const isBusy = claimingSocial === ch.id;
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => handleClaimSocial(ch)}
+                    className={`rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
+                      isClaimed
+                        ? 'border-emerald-500/30 bg-emerald-500/10'
+                        : 'border-border bg-card hover:border-[var(--torii)]/50 hover:-translate-y-0.5'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`text-[11px] font-extrabold px-1.5 py-0.5 rounded-md border ${ch.badgeBg}`}>
+                        {ch.name}
+                      </span>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground shrink-0" />
+                    </div>
+                    <p className="mt-2 text-[11px] font-extrabold">
+                      {isBusy ? (
+                        <span className="text-muted-foreground">...</span>
+                      ) : isClaimed ? (
+                        <span className="text-emerald-500">Olindi ✓</span>
+                      ) : (
+                        <span className="text-amber-500">+{ch.reward} 🪙</span>
+                      )}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -307,14 +395,11 @@ export function StoreTab() {
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
         {[
           { id: 'ALL', label: 'Barchasi' },
-          { id: 'DISCOUNT', label: 'Chegirmalar & Obuna 💎' },
-          { id: 'POWERUP', label: 'Streak & Kuchaytirgichlar 🔥' },
-          { id: 'AI_PERK', label: 'AI & Imtihon Chiptalari 🤖' },
-          { id: 'COSMETIC', label: 'Profil Bezaklari 🌸' },
-          {
-            id: 'INVENTORY',
-            label: `Mening Inventarim (${inventory.length}) 🎒`,
-          },
+          { id: 'DISCOUNT', label: 'Chegirmalar' },
+          { id: 'POWERUP', label: 'Kuchaytirgichlar' },
+          { id: 'AI_PERK', label: 'AI & Test' },
+          { id: 'COSMETIC', label: 'Ramkalar' },
+          { id: 'INVENTORY', label: `Menda bor (${inventory.length})` },
         ].map((tab) => {
           const isActive = selectedTab === tab.id;
           return (
@@ -322,10 +407,10 @@ export function StoreTab() {
               key={tab.id}
               type="button"
               onClick={() => setSelectedTab(tab.id)}
-              className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 shadow-xs ${
+              className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 isActive
-                  ? 'bg-primary text-primary-foreground shadow-md'
-                  : 'border border-border/60 bg-card hover:bg-secondary text-muted-foreground hover:text-foreground'
+                  ? 'bg-[var(--torii)] text-white shadow-sm'
+                  : 'border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground'
               }`}
             >
               {tab.label}
@@ -336,170 +421,116 @@ export function StoreTab() {
 
       {/* 3. INVENTORY VIEW */}
       {selectedTab === 'INVENTORY' ? (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-foreground flex items-center gap-2">
-              <span>Mening Sotib Olgan Buyumlarim</span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-bold">
-                {inventory.length} ta
-              </span>
-            </h2>
+        inventory.length === 0 ? (
+          <div className="p-10 text-center rounded-[28px] border border-dashed border-border bg-secondary/10 space-y-3">
+            <ShoppingBag className="h-9 w-9 text-muted-foreground mx-auto" />
+            <p className="text-sm font-bold text-foreground">Hali xaridlar yoʻq</p>
+            <button
+              type="button"
+              onClick={() => setSelectedTab('ALL')}
+              className="btn-3d btn-3d-torii px-5 py-2 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              Doʻkonni ochish
+            </button>
           </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {inventory.map((inv) => {
+              const isFrame = inv.item.category === 'COSMETIC';
+              const isEquipped = isFrame && user?.avatarFrame === inv.item.actionKey;
 
-          {inventory.length === 0 ? (
-            <div className="p-12 text-center rounded-3xl border border-dashed border-border/80 bg-secondary/10 space-y-3">
-              <ShoppingBag className="h-10 w-10 text-muted-foreground mx-auto" />
-              <h3 className="text-base font-bold text-foreground">Inventar boʻsh</h3>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                Siz hali doʻkondan hech narsa xarid qilmadingiz. Tangalaringiz evaziga foydali
-                chegirma yoki kuchaytirgichlar oling!
-              </p>
-              <button
-                type="button"
-                onClick={() => setSelectedTab('ALL')}
-                className="px-4 py-2 rounded-xl bg-primary text-xs font-bold text-primary-foreground"
-              >
-                Doʻkonni koʻrish
-              </button>
-            </div>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {inventory.map((inv) => {
-                const isFrame = inv.item.category === 'COSMETIC';
-                const isEquipped = isFrame && user?.avatarFrame === inv.item.actionKey;
-
-                return (
-                  <div
-                    key={inv.id}
-                    className="rounded-3xl border border-border/60 bg-card p-5 shadow-xs space-y-3.5 flex flex-col justify-between"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        {isFrame && inv.item.actionKey ? (
-                          <div className="flex items-center gap-2">
-                            <UserAvatar
-                              user={user}
-                              size="sm"
-                              frame={inv.item.actionKey}
-                              showFrame={true}
-                            />
-                            {isEquipped && (
-                              <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
-                                Oʻrnatilgan
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <div
-                            className={`h-10 w-10 rounded-2xl bg-gradient-to-br flex items-center justify-center border shadow-xs ${getCategoryColor(
-                              inv.item.category
-                            )}`}
-                          >
-                            {getItemIcon(inv.item.icon)}
-                          </div>
-                        )}
-                        {inv.item.badge && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-secondary text-foreground">
-                            {inv.item.badge}
-                          </span>
-                        )}
-                      </div>
-
-                      <h3 className="text-sm font-bold text-foreground">{inv.item.title}</h3>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        {inv.item.description}
-                      </p>
-
-                      {/* Promo code display for discounts */}
-                      {inv.code && (
-                        <div className="p-2.5 rounded-xl border border-border/60 bg-secondary/30 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-[10px] font-bold text-muted-foreground uppercase">
-                              Vaucher Promokodi:
-                            </p>
-                            <p className="text-xs font-mono font-bold text-primary truncate">
-                              {inv.code}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => copyToClipboard(inv.code!)}
-                            className="h-7 px-2 rounded-lg bg-card hover:bg-secondary border border-border text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer shrink-0"
-                          >
-                            {copiedCode === inv.code ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-500" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5 text-muted-foreground" />
-                            )}
-                            <span>{copiedCode === inv.code ? 'Nusxalandi' : 'Nusxa'}</span>
-                          </button>
+              return (
+                <div
+                  key={inv.id}
+                  className="rounded-[24px] border border-border border-b-[4px] bg-card p-5 space-y-3 flex flex-col justify-between"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      {isFrame && inv.item.actionKey ? (
+                        <div className="flex items-center gap-2">
+                          <UserAvatar user={user} size="sm" frame={inv.item.actionKey} showFrame={true} />
+                          {isEquipped && (
+                            <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-md">
+                              Faol
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className={`h-10 w-10 rounded-2xl bg-gradient-to-br flex items-center justify-center border ${getCategoryColor(inv.item.category)}`}>
+                          {getItemIcon(inv.item.icon)}
                         </div>
                       )}
-                    </div>
-
-                    <div className="pt-2 border-t border-border/40">
-                      {isFrame ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleEquipFrame(isEquipped ? null : inv.item.actionKey ?? null)
-                          }
-                          className={`w-full py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                            isEquipped
-                              ? 'border border-border/60 bg-secondary text-muted-foreground hover:bg-destructive/10 hover:text-destructive'
-                              : 'bg-primary text-primary-foreground hover:opacity-90'
-                          }`}
-                        >
-                          {isEquipped ? 'Ramkani yechish' : 'Profilga taqish'}
-                        </button>
-                      ) : inv.item.category === 'DISCOUNT' ? (
-                        inv.isUsed ? (
-                          <span className="text-[11px] text-muted-foreground font-medium flex items-center gap-1">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground" />
-                            <span>Ushbu vaucher ishlatilgan</span>
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (inv.code) {
-                                sessionStorage.setItem('minna_apply_promo', inv.code);
-                              }
-                              router.push(`/${lang}/dashboard/premium`);
-                            }}
-                            className="w-full py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
-                          >
-                            <Crown className="h-3.5 w-3.5" />
-                            <span>Obunada qoʻllash</span>
-                          </button>
-                        )
-                      ) : (
-                        <span className="text-[11px] text-muted-foreground font-medium flex items-center gap-1">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                          <span>Hisobingizda faollashtirilgan</span>
+                      {inv.item.badge && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-secondary text-foreground">
+                          {inv.item.badge}
                         </span>
                       )}
                     </div>
+
+                    <h3 className="text-sm font-bold text-foreground">{inv.item.title}</h3>
+
+                    {inv.code && (
+                      <div className="p-2.5 rounded-xl border border-border bg-secondary/30 flex items-center justify-between gap-2">
+                        <p className="text-xs font-mono font-bold text-primary truncate">{inv.code}</p>
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(inv.code!)}
+                          className="h-7 px-2 rounded-lg bg-card border border-border text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          {copiedCode === inv.code ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                          <span>{copiedCode === inv.code ? 'Nusxalandi' : 'Nusxa'}</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+
+                  <div className="pt-2 border-t border-border/50">
+                    {isFrame ? (
+                      <button
+                        type="button"
+                        onClick={() => handleEquipFrame(isEquipped ? null : inv.item.actionKey ?? null)}
+                        className={`w-full py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                          isEquipped ? 'bg-secondary text-muted-foreground' : 'bg-[var(--torii)] text-white'
+                        }`}
+                      >
+                        {isEquipped ? 'Yechish' : 'Taqish'}
+                      </button>
+                    ) : inv.item.category === 'DISCOUNT' ? (
+                      inv.isUsed ? (
+                        <span className="text-[11px] text-muted-foreground font-medium">Ishlatilgan</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (inv.code) sessionStorage.setItem('minna_apply_promo', inv.code);
+                            router.push(`/${lang}/dashboard/premium`);
+                          }}
+                          className="w-full py-2 rounded-xl text-xs font-bold bg-emerald-500 text-white cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <Crown className="h-3.5 w-3.5" />
+                          <span>Obunada qoʻllash</span>
+                        </button>
+                      )
+                    ) : (
+                      <span className="text-[11px] text-emerald-500 font-bold">Faol ✓</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
       ) : (
         /* 4. STORE ITEMS GRID */
-        <div className="space-y-4">
+        <div>
           {loading ? (
-            <div className="py-20 flex flex-col items-center justify-center space-y-3">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              <p className="text-xs font-semibold text-muted-foreground">
-                Doʻkon mahsulotlari yuklanmoqda...
-              </p>
+            <div className="py-16 flex flex-col items-center justify-center space-y-3">
+              <Loader2 className="h-7 w-7 animate-spin text-[var(--torii)]" />
+              <p className="text-xs font-semibold text-muted-foreground">Yuklanmoqda...</p>
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="p-12 text-center rounded-3xl border border-dashed border-border/80 bg-secondary/10 space-y-3">
-              <ShoppingBag className="h-10 w-10 text-muted-foreground mx-auto" />
-              <h3 className="text-base font-bold text-foreground">Mahsulotlar topilmadi</h3>
+            <div className="p-10 text-center rounded-[28px] border border-dashed border-border bg-secondary/10">
+              <p className="text-sm font-bold text-foreground">Mahsulotlar topilmadi</p>
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -512,61 +543,36 @@ export function StoreTab() {
                 return (
                   <div
                     key={item.id}
-                    className="group relative rounded-3xl border border-border/60 bg-card p-5 sm:p-6 shadow-xs hover:shadow-md hover:border-primary/40 transition-all duration-200 flex flex-col justify-between space-y-4"
+                    className="group rounded-[24px] border border-border border-b-[4px] bg-card p-5 shadow-xs hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 flex flex-col justify-between space-y-4"
                   >
-                    <div className="space-y-3">
-                      {/* Top Row: Icon & Badge */}
+                    <div className="space-y-2.5">
                       <div className="flex items-center justify-between">
                         {isFrame && item.actionKey ? (
-                          <div className="flex items-center gap-2.5">
-                            <UserAvatar
-                              user={user}
-                              size="md"
-                              frame={item.actionKey}
-                              showFrame={true}
-                            />
-                            <span className="text-[11px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-md border border-primary/20">
-                              Jonli Prevyu
-                            </span>
-                          </div>
+                          <UserAvatar user={user} size="md" frame={item.actionKey} showFrame={true} />
                         ) : (
-                          <div
-                            className={`h-11 w-11 rounded-2xl bg-gradient-to-br flex items-center justify-center border shadow-xs group-hover:scale-105 transition-transform ${getCategoryColor(
-                              item.category
-                            )}`}
-                          >
+                          <div className={`h-10 w-10 rounded-2xl bg-gradient-to-br flex items-center justify-center border ${getCategoryColor(item.category)}`}>
                             {getItemIcon(item.icon)}
                           </div>
                         )}
-
                         {item.badge && (
-                          <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-black border bg-primary/10 text-primary border-primary/20">
+                          <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-black bg-[var(--torii-soft)] text-[var(--torii)]">
                             {item.badge}
                           </span>
                         )}
                       </div>
 
-                      {/* Title & Description */}
                       <div>
-                        <h3 className="text-sm sm:text-base font-bold text-foreground group-hover:text-primary transition-colors">
-                          {item.title}
-                        </h3>
-                        <p className="text-xs text-muted-foreground leading-relaxed mt-1">
+                        <h3 className="text-sm font-bold text-foreground">{item.title}</h3>
+                        <p className="text-xs text-muted-foreground line-clamp-2 mt-1">
                           {item.description}
                         </p>
                       </div>
                     </div>
 
-                    {/* Bottom Action Row: Price & Buy Button */}
                     <div className="pt-3 border-t border-border/50 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-1.5">
                         <span className="text-base">🪙</span>
-                        <span className="text-base font-black text-amber-500">
-                          {item.costCoins}
-                        </span>
-                        <span className="text-[10px] font-bold text-muted-foreground uppercase">
-                          coin
-                        </span>
+                        <span className="text-base font-black text-amber-500">{item.costCoins}</span>
                       </div>
 
                       <button
@@ -576,19 +582,15 @@ export function StoreTab() {
                           setPurchaseErrorMessage(null);
                         }}
                         disabled={!canAfford && !isOwned}
-                        className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer active:scale-95 shadow-xs ${
+                        className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                           isOwned && isFrame
-                            ? 'bg-secondary text-foreground hover:bg-secondary/80'
+                            ? 'bg-secondary text-foreground'
                             : canAfford
-                            ? 'bg-primary text-primary-foreground hover:opacity-90 shadow-sm'
-                            : 'border border-border/60 bg-secondary/40 text-muted-foreground cursor-not-allowed opacity-60'
+                            ? 'btn-3d btn-3d-torii'
+                            : 'bg-secondary/50 text-muted-foreground cursor-not-allowed opacity-60'
                         }`}
                       >
-                        {isOwned && isFrame
-                          ? 'Sotib olingan'
-                          : canAfford
-                          ? 'Xarid qilish'
-                          : `Yetarli emas`}
+                        {isOwned && isFrame ? 'Olingan' : canAfford ? 'Olish' : 'Yetarli emas'}
                       </button>
                     </div>
                   </div>
@@ -599,70 +601,55 @@ export function StoreTab() {
         </div>
       )}
 
-      {/* 5. PURCHASE CONFIRMATION MODAL */}
+      {/* 5. PURCHASE MODAL */}
       {purchasingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-sm overflow-hidden rounded-3xl border border-border/80 bg-card p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 text-center">
-            <div
-              className={`h-14 w-14 rounded-3xl mx-auto flex items-center justify-center border shadow-md ${getCategoryColor(
-                purchasingItem.category
-              )}`}
-            >
+          <div className="w-full max-w-sm rounded-[28px] border border-border bg-card p-6 shadow-2xl space-y-4 text-center">
+            <div className={`h-12 w-12 rounded-2xl mx-auto flex items-center justify-center border ${getCategoryColor(purchasingItem.category)}`}>
               {getItemIcon(purchasingItem.icon)}
             </div>
 
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-foreground">{purchasingItem.title}</h3>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                {purchasingItem.description}
-              </p>
-            </div>
+            <h3 className="text-base font-bold text-foreground">{purchasingItem.title}</h3>
 
-            <div className="p-3 rounded-2xl bg-secondary/30 border border-border/50 space-y-1 text-xs">
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span>Mahsulot narxi:</span>
-                <span className="font-bold text-amber-500">{purchasingItem.costCoins} coin</span>
+            <div className="p-3 rounded-2xl bg-secondary/35 border border-border/50 space-y-1 text-xs">
+              <div className="flex justify-between text-muted-foreground">
+                <span>Narxi:</span>
+                <span className="font-bold text-amber-500">{purchasingItem.costCoins} 🪙</span>
               </div>
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span>Sizning balansingiz:</span>
-                <span className="font-bold text-foreground">{userCoins?.coins ?? 0} coin</span>
-              </div>
-              <div className="flex items-center justify-between pt-1 border-t border-border/40 font-bold text-foreground">
-                <span>Qoladigan balans:</span>
-                <span className="text-primary">
-                  {(userCoins?.coins ?? 0) - purchasingItem.costCoins} coin
-                </span>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Qoldiq:</span>
+                <span className="font-bold text-foreground">{(userCoins?.coins ?? 0) - purchasingItem.costCoins} 🪙</span>
               </div>
             </div>
 
             {purchaseErrorMessage && (
-              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-destructive/10 border border-destructive/20 text-xs font-semibold text-destructive">
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-destructive/10 text-xs font-semibold text-destructive">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>{purchaseErrorMessage}</span>
               </div>
             )}
 
             {purchaseSuccessMessage && (
-              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs font-bold text-emerald-500">
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 text-xs font-bold text-emerald-500">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span>{purchaseSuccessMessage}</span>
               </div>
             )}
 
-            <div className="flex items-center justify-center gap-2.5 pt-2">
+            <div className="flex items-center justify-center gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => setPurchasingItem(null)}
                 disabled={isPurchasing}
-                className="px-4 py-2 rounded-xl border border-border/60 bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-all cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-border bg-card text-xs font-semibold cursor-pointer"
               >
-                Bekor qilish
+                Bekor
               </button>
               <button
                 type="button"
                 onClick={handlePurchase}
                 disabled={isPurchasing || !!purchaseSuccessMessage}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-primary text-xs font-bold text-primary-foreground hover:opacity-90 active:scale-95 shadow-md transition-all cursor-pointer disabled:opacity-50"
+                className="btn-3d btn-3d-torii inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 {isPurchasing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>Tasdiqlash</span>
@@ -675,104 +662,47 @@ export function StoreTab() {
       {/* 6. HOW TO EARN COINS MODAL */}
       {showEarnGuide && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-border/80 bg-card p-6 sm:p-7 shadow-2xl space-y-5 animate-in zoom-in-95 duration-200">
+          <div className="w-full max-w-md rounded-[28px] border border-border bg-card p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border/50">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">🪙</span>
-                <h3 className="text-base font-bold text-foreground">Coin Toʻplash Yoʻllari</h3>
-              </div>
+              <h3 className="text-base font-bold text-foreground">🪙 Tanga yigʻish</h3>
               <button
                 type="button"
                 onClick={() => setShowEarnGuide(false)}
-                className="h-8 w-8 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+                className="h-8 w-8 rounded-xl border border-border bg-secondary/40 flex items-center justify-center cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="space-y-3 text-xs max-h-[60vh] overflow-y-auto pr-1">
-              <div className="flex items-start gap-3 p-3 rounded-2xl bg-secondary/20 border border-border/40">
-                <div className="h-8 w-8 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0 font-black">
-                  📖
-                </div>
-                <div>
-                  <div className="flex items-center justify-between">
-                    <p className="font-bold text-foreground">Darslarni tugatish</p>
-                    <span className="font-black text-amber-500">+10 coin</span>
-                  </div>
-                  <p className="text-muted-foreground text-[11px]">
-                    Har bir yangi dars va mashqlarni yakunlaganda.
-                  </p>
-                </div>
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-secondary/30">
+                <span className="font-bold text-foreground">🔥 Kunlik kirish (1→7 kun)</span>
+                <span className="font-black text-amber-500">+5 → +35 🪙</span>
               </div>
-
-              <div className="flex items-start gap-3 p-3 rounded-2xl bg-secondary/20 border border-border/40">
-                <div className="h-8 w-8 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0 font-black">
-                  🎯
-                </div>
-                <div>
-                  <div className="flex items-center justify-between">
-                    <p className="font-bold text-foreground">JLPT Mock Imtihondan oʻtish</p>
-                    <span className="font-black text-amber-500">+50 coin</span>
-                  </div>
-                  <p className="text-muted-foreground text-[11px]">
-                    Rasmiy oʻtish balini toʻplaganda (90%+ boʻlsa +80 coin!).
-                  </p>
-                </div>
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-secondary/30">
+                <span className="font-bold text-foreground">📢 Telegram / YouTube / Instagram</span>
+                <span className="font-black text-amber-500">+20 🪙 har biri</span>
               </div>
-
-              <div className="flex items-start gap-3 p-3 rounded-2xl bg-secondary/20 border border-border/40">
-                <div className="h-8 w-8 rounded-xl bg-orange-500/10 text-orange-500 flex items-center justify-center shrink-0 font-black">
-                  🔥
-                </div>
-                <div>
-                  <div className="flex items-center justify-between">
-                    <p className="font-bold text-foreground">Kunlik faollik (Streak)</p>
-                    <span className="font-black text-amber-500">+5 coin</span>
-                  </div>
-                  <p className="text-muted-foreground text-[11px]">
-                    Har kuni kamida bitta dars qilganingizda.
-                  </p>
-                </div>
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-secondary/30">
+                <span className="font-bold text-foreground">📖 Darsni yakunlash</span>
+                <span className="font-black text-amber-500">+10 🪙</span>
               </div>
-
-              <div className="flex items-start gap-3 p-3 rounded-2xl bg-secondary/20 border border-border/40">
-                <div className="h-8 w-8 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center shrink-0 font-black">
-                  ⚡️
-                </div>
-                <div>
-                  <div className="flex items-center justify-between">
-                    <p className="font-bold text-foreground">7 kunlik uzluksiz Streak</p>
-                    <span className="font-black text-amber-500">+30 coin</span>
-                  </div>
-                  <p className="text-muted-foreground text-[11px]">
-                    Hafta davomida birorta kunni qoldirmasdan dars qilganda.
-                  </p>
-                </div>
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-secondary/30">
+                <span className="font-bold text-foreground">🎯 JLPT Mock Test</span>
+                <span className="font-black text-amber-500">+50 / +80 🪙</span>
               </div>
-
-              <div className="flex items-start gap-3 p-3 rounded-2xl bg-secondary/20 border border-border/40">
-                <div className="h-8 w-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0 font-black">
-                  🎁
-                </div>
-                <div>
-                  <div className="flex items-center justify-between">
-                    <p className="font-bold text-foreground">30 kunlik katta Streak</p>
-                    <span className="font-black text-amber-500">+150 coin</span>
-                  </div>
-                  <p className="text-muted-foreground text-[11px]">
-                    1 oylik muntazam yapon tili oʻrganish intizomi uchun.
-                  </p>
-                </div>
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-secondary/30">
+                <span className="font-bold text-foreground">🎁 30 kunlik streak bonusi</span>
+                <span className="font-black text-amber-500">+150 🪙</span>
               </div>
             </div>
 
             <button
               type="button"
               onClick={() => setShowEarnGuide(false)}
-              className="w-full py-2.5 rounded-xl bg-primary text-xs font-bold text-primary-foreground hover:opacity-90"
+              className="btn-3d btn-3d-torii w-full py-2.5 rounded-xl text-xs font-bold cursor-pointer"
             >
-              Tushunarli!
+              Tushunarli
             </button>
           </div>
         </div>
@@ -781,71 +711,41 @@ export function StoreTab() {
       {/* 7. COIN TRANSACTION HISTORY MODAL */}
       {showHistoryModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-border/80 bg-card p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
+          <div className="w-full max-w-md rounded-[28px] border border-border bg-card p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border/50">
-              <div className="flex items-center gap-2">
-                <History className="h-4 w-4 text-primary" />
-                <h3 className="text-base font-bold text-foreground">Coinlar Tarixi</h3>
-              </div>
+              <h3 className="text-base font-bold text-foreground">Tangalar tarixi</h3>
               <button
                 type="button"
                 onClick={() => setShowHistoryModal(false)}
-                className="h-8 w-8 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+                className="h-8 w-8 rounded-xl border border-border bg-secondary/40 flex items-center justify-center cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {historyLoading ? (
-              <div className="py-10 flex flex-col items-center justify-center space-y-2">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                <p className="text-xs text-muted-foreground">Tarix yuklanmoqda...</p>
+              <div className="py-10 flex justify-center">
+                <Loader2 className="h-6 w-6 animate-spin text-[var(--torii)]" />
               </div>
             ) : historyList.length === 0 ? (
-              <div className="py-10 text-center text-xs text-muted-foreground">
-                Hozircha hech qanday tranzaksiya mavjud emas
-              </div>
+              <p className="py-8 text-center text-xs text-muted-foreground">Hali tranzaksiyalar yoʻq</p>
             ) : (
               <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
-                {historyList.map((tx) => {
-                  const isPositive = tx.amount > 0;
-                  return (
-                    <div
-                      key={tx.id}
-                      className="flex items-center justify-between p-3 rounded-2xl bg-secondary/20 border border-border/40 text-xs"
-                    >
-                      <div className="space-y-0.5 min-w-0 pr-2">
-                        <p className="font-semibold text-foreground truncate">{tx.description}</p>
-                        <p className="text-[10px] text-muted-foreground">
-                          {new Date(tx.createdAt).toLocaleDateString('uz-UZ', {
-                            day: 'numeric',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </p>
-                      </div>
-
-                      <span
-                        className={`font-black shrink-0 ${
-                          isPositive ? 'text-emerald-500' : 'text-amber-500'
-                        }`}
-                      >
-                        {isPositive ? `+${tx.amount}` : tx.amount} coin
-                      </span>
+                {historyList.map((tx) => (
+                  <div key={tx.id} className="flex items-center justify-between p-3 rounded-2xl bg-secondary/25 text-xs">
+                    <div className="min-w-0 pr-2">
+                      <p className="font-semibold text-foreground truncate">{tx.description}</p>
+                      <p className="text-[10px] text-muted-foreground">
+                        {new Date(tx.createdAt).toLocaleDateString('uz-UZ', { day: 'numeric', month: 'short' })}
+                      </p>
                     </div>
-                  );
-                })}
+                    <span className={`font-black shrink-0 ${tx.amount > 0 ? 'text-emerald-500' : 'text-amber-500'}`}>
+                      {tx.amount > 0 ? `+${tx.amount}` : tx.amount} 🪙
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={() => setShowHistoryModal(false)}
-              className="w-full py-2 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-semibold"
-            >
-              Yopish
-            </button>
           </div>
         </div>
       )}

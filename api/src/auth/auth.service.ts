@@ -350,7 +350,7 @@ export class AuthService {
 
     const studyPlan = await this.prisma.userStudyPlan.findUnique({
       where: { userId: user.id },
-      select: { isConfigured: true, completedAt: true },
+      select: { isConfigured: true },
     });
     const needsOnboarding = !studyPlan || !studyPlan.isConfigured;
 

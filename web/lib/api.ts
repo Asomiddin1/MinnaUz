@@ -655,6 +655,15 @@ export interface UserCoinsState {
   streakDays: number;
   streakFrozen: boolean;
   avatarFrame?: string | null;
+  claimedSocials?: string[];
+}
+
+export interface SocialRewardResponse {
+  alreadyClaimed: boolean;
+  channel: string;
+  earnedCoins: number;
+  coins: number;
+  message: string;
 }
 
 export interface CoinTransaction {
@@ -1757,6 +1766,13 @@ class ApiClient {
   async dailyCheckin() {
     return this.request<DailyCheckinResponse>('/coins/daily-checkin', {
       method: 'POST',
+    });
+  }
+
+  async claimSocialReward(channel: 'telegram' | 'youtube' | 'instagram') {
+    return this.request<SocialRewardResponse>('/coins/social-reward', {
+      method: 'POST',
+      body: JSON.stringify({ channel }),
     });
   }
 

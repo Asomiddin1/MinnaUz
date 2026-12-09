@@ -146,7 +146,9 @@ export class CoursesService {
       }),
     ]);
 
-    const completedProgress = allUserProgress.filter((p) => p.isCompleted);
+    const completedProgress = allUserProgress.filter(
+      (p) => p.isCompleted && p.lesson?.isPublished,
+    );
     const progressMap = new Map(allUserProgress.map((p) => [p.lessonId, p]));
 
     // 1. Calculate words learned
@@ -450,6 +452,21 @@ export class CoursesService {
     return Math.max(2, Math.min(24, Math.round(totalHours / (weekly * 4.33))));
   }
 
+  private normalizeCurrentLevel(currentLevel?: string): string | null {
+    if (!currentLevel) return null;
+    const upper = currentLevel.toUpperCase();
+    if (['N5', 'N4', 'N3', 'N2', 'N1', 'OTHER'].includes(upper)) {
+      return upper;
+    }
+    if (currentLevel === 'beginner' || currentLevel === 'kana') {
+      return 'OTHER';
+    }
+    if (currentLevel === 'n2plus') {
+      return 'N2';
+    }
+    return null;
+  }
+
   async saveOnboarding(
     userId: string,
     dto: {
@@ -463,8 +480,9 @@ export class CoursesService {
     },
   ) {
     const validLevels = ['N5', 'N4', 'N3', 'N2', 'N1'];
-    const targetLevel = validLevels.includes(dto.targetLevel || '')
-      ? (dto.targetLevel as string)
+    const normalizedTarget = dto.targetLevel?.toUpperCase() || '';
+    const targetLevel = validLevels.includes(normalizedTarget)
+      ? normalizedTarget
       : this.recommendedTargetLevel(dto.currentLevel);
 
     const weeklyGoalHours = Math.max(
@@ -500,9 +518,7 @@ export class CoursesService {
       isConfigured: true,
       japanReason: dto.japanReason || null,
       learningGoal: dto.learningGoal || null,
-      currentLevel: (validLevels.includes(dto.currentLevel || '')
-        ? dto.currentLevel
-        : null) as any,
+      currentLevel: this.normalizeCurrentLevel(dto.currentLevel) as any,
       studyRhythm: dto.studyRhythm || null,
       mainCourseId: course?.id || null,
       completedAt: new Date(),
@@ -578,6 +594,12 @@ export class CoursesService {
       Math.min(36, Number(dto.targetMonths) || 6),
     );
 
+    const course = await this.prisma.course.findFirst({
+      where: { isPublished: true, level: targetLevel as any },
+      orderBy: { order: 'asc' },
+      select: { id: true },
+    });
+
     return (this.prisma as any).userStudyPlan.upsert({
       where: { userId },
       update: {
@@ -586,6 +608,7 @@ export class CoursesService {
         dailyMinutes,
         targetMonths,
         isConfigured: true,
+        ...(course ? { mainCourseId: course.id } : {}),
       },
       create: {
         userId,
@@ -594,6 +617,7 @@ export class CoursesService {
         dailyMinutes,
         targetMonths,
         isConfigured: true,
+        mainCourseId: course?.id || null,
       },
     });
   }

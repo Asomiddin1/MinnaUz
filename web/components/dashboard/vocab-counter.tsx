@@ -1,16 +1,15 @@
 'use client';
 
 import * as React from 'react';
-import { Clock, Sparkles, TrendingUp, Atom } from 'lucide-react';
+import { Clock, Sparkles, Atom } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
 
 export function VocabCounter() {
   const { t } = useLang();
-  const vcDict = (t?.hero || {}).vocabCounter || (t?.courses || {}).vocabCounter || {};
+  const vcDict = ((t as { onboarding?: { hero?: { vocabCounter?: Record<string, string> } } })?.onboarding?.hero?.vocabCounter) || {};
   const [dailyCount, setDailyCount] = React.useState(0);
   const [streakDays, setStreakDays] = React.useState(0);
-  const [lastLogin, setLastLogin] = React.useState<Date | null>(null);
   const [isTracking, setIsTracking] = React.useState(false);
 
   // Check today's login/study status
@@ -53,20 +52,11 @@ export function VocabCounter() {
     }
   };
 
-  // Calculate daily progress
-  const today = new Date();
-  const lastLoginDate = lastLogin ? new Date(lastLogin) : null;
-  const daysSinceLast = lastLoginDate 
-    ? Math.floor((today.getTime() - lastLoginDate.getTime()) / (1000 * 60 * 60 * 24))
-    : 0;
-
-  const daysSuffix = daysSinceLast <= 1 ? '' : daysSinceLast > 0 ? ` (${daysSinceLast} kun oldin)` : '';
-
   return (
     <div className="rounded-[20px] border border-border bg-card p-5 space-y-4">
       {/* Daily Progress */}
       <div>
-        <span className="text-[11px] font-bold uppercase tracking-widest text-[var(--torii)] mb-1">
+        <span className="text-[11px] font-bold uppercase tracking-widest text-[var(--torii)] mb-1 block">
           {vcDict?.dailyTitle || 'Bugungi progress'}
         </span>
         <div className="flex items-center gap-3">
@@ -75,7 +65,7 @@ export function VocabCounter() {
               {dailyCount}
             </p>
             <p className="text-xs text-muted-foreground">
-              {vcDict?.words || 'soz'} yodlangan
+              {vcDict?.words || 'soʻz'} yodlangan
             </p>
           </div>
           <div className="rounded-full bg-secondary/50 px-4 py-2 text-xs font-medium text-muted-foreground">
@@ -92,28 +82,30 @@ export function VocabCounter() {
         </span>
         <Sparkles className="h-3 w-3 text-amber-500" />
         <span className="text-[11px] text-muted-foreground">
-          {vcDict?.streakDesc || 'Kutarlu kunlar'}
+          {vcDict?.streakDesc || 'Ketma-ket faol kunlar'}
         </span>
       </div>
 
       {/* Today's Goal */}
-      <div>
-        <Atom className="h-4 w-4 text-emerald-500" />
-        <p className="text-[12px] font-medium text-foreground mt-1">
+      <div className="flex items-center gap-2">
+        <Atom className="h-4 w-4 text-emerald-500 shrink-0" />
+        <p className="text-[12px] font-medium text-foreground">
           {vcDict?.goalTitle || 'Kunlik maqsad'}:
           <span className="ml-2 text-[var(--torii)] font-bold">
-            {dailyCount >= 10 ? 'Ochirildi' : 'Keyinroq'}
+            {dailyCount >= 10 ? 'Bajarildi' : 'Jarayonda'}
           </span>
         </p>
       </div>
 
       {/* Log Study Button */}
       <button
+        type="button"
         onClick={logStudy}
-        className="w-full rounded-2xl border border-border bg-primary py-2.5 text-[12px] font-semibold text-white hover:bg-primary/90 transition-all cursor-pointer"
+        disabled={isTracking}
+        className="w-full inline-flex items-center justify-center rounded-2xl border border-border bg-primary py-2.5 text-[12px] font-semibold text-white hover:bg-primary/90 transition-all cursor-pointer disabled:opacity-60"
       >
         <Clock className="h-3.5 w-3.5 me-2" />
-        <span>{vcDict?.logStudy || 'Ornigashtirish'}</span>
+        <span>{vcDict?.logStudy || 'Mashgʻulotni qayd etish'}</span>
       </button>
     </div>
   );

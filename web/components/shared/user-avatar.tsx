@@ -140,7 +140,8 @@ export interface UserAvatarProps {
   name?: string | null;
   email?: string | null;
   alt?: string;
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
+  shape?: 'circle' | 'squircle';
   frame?: string | null;
   showFrame?: boolean;
   className?: string;
@@ -155,6 +156,7 @@ const SIZE_CONFIG = {
   lg: { box: 'h-11 w-11', text: 'text-[14px]', framePad: 'p-[3px]', showBadge: true, badgeSize: 'text-[12px]' },
   xl: { box: 'h-14 w-14', text: 'text-[18px]', framePad: 'p-[3.5px]', showBadge: true, badgeSize: 'text-[14px]' },
   '2xl': { box: 'h-16 w-16', text: 'text-[22px]', framePad: 'p-[4px]', showBadge: true, badgeSize: 'text-[16px]' },
+  '3xl': { box: 'h-32 w-32 sm:h-40 sm:w-40', text: 'text-4xl sm:text-5xl', framePad: 'p-[5px]', showBadge: true, badgeSize: 'text-2xl' },
 };
 
 export function UserAvatar({
@@ -164,16 +166,18 @@ export function UserAvatar({
   email,
   alt,
   size = 'md',
+  shape = 'circle',
   frame: frameProp,
   showFrame = true,
   className = '',
   imgClassName = '',
   fallbackClassName = '',
 }: UserAvatarProps) {
-  const [imgError, setImgError] = React.useState(false);
+  const [failedUrl, setFailedUrl] = React.useState<string | null>(null);
 
   const rawUrl = src || user?.avatarUrl;
   const resolvedUrl = React.useMemo(() => getMediaUrl(rawUrl), [rawUrl]);
+  const imgError = Boolean(resolvedUrl && failedUrl === resolvedUrl);
 
   const displayName = name || user?.fullName;
   const displayEmail = email || user?.email;
@@ -193,12 +197,9 @@ export function UserAvatar({
       ? AVATAR_FRAMES[activeFrameKey]
       : null;
 
-  // Reset imgError if resolvedUrl changes
-  React.useEffect(() => {
-    setImgError(false);
-  }, [resolvedUrl]);
-
   const sizeStyle = SIZE_CONFIG[size] || SIZE_CONFIG.md;
+  const radiusClass = shape === 'squircle' ? 'rounded-3xl' : 'rounded-full';
+  const innerRadiusClass = shape === 'squircle' ? 'rounded-[20px]' : 'rounded-full';
 
   // Core inner Avatar (Image or Gradient Initials)
   const renderInnerAvatar = () => {
@@ -210,9 +211,9 @@ export function UserAvatar({
           referrerPolicy="no-referrer"
           onError={() => {
             console.warn('Avatar image load failed for URL:', resolvedUrl);
-            setImgError(true);
+            setFailedUrl(resolvedUrl);
           }}
-          className={`${sizeStyle.box} shrink-0 rounded-full object-cover ${
+          className={`${sizeStyle.box} shrink-0 ${activeFrameConfig ? innerRadiusClass : radiusClass} object-cover ${
             activeFrameConfig ? 'border border-card/40' : 'border border-border/80'
           } shadow-xs ${imgClassName}`}
         />
@@ -222,7 +223,7 @@ export function UserAvatar({
     return (
       <div
         title={displayName || displayEmail || undefined}
-        className={`${sizeStyle.box} ${sizeStyle.text} grid shrink-0 place-items-center rounded-full bg-gradient-to-br ${gradient} font-bold text-white shadow-xs select-none ${fallbackClassName}`}
+        className={`${sizeStyle.box} ${sizeStyle.text} grid shrink-0 place-items-center ${activeFrameConfig ? innerRadiusClass : radiusClass} bg-gradient-to-br ${gradient} font-bold text-white shadow-xs select-none ${fallbackClassName}`}
       >
         {initials}
       </div>
@@ -231,14 +232,14 @@ export function UserAvatar({
 
   // If no frame, return inner avatar directly
   if (!activeFrameConfig) {
-    return <div className={`inline-flex shrink-0 rounded-full ${className}`}>{renderInnerAvatar()}</div>;
+    return <div className={`inline-flex shrink-0 ${radiusClass} ${className}`}>{renderInnerAvatar()}</div>;
   }
 
   // If has frame, wrap with animated / styled gradient frame
   return (
-    <div className={`relative inline-flex shrink-0 items-center justify-center rounded-full ${className}`}>
+    <div className={`relative inline-flex shrink-0 items-center justify-center ${radiusClass} ${className}`}>
       <div
-        className={`rounded-full ${sizeStyle.framePad} ${activeFrameConfig.gradientClass} ${activeFrameConfig.shadowClass} transition-all duration-300`}
+        className={`${radiusClass} ${sizeStyle.framePad} ${activeFrameConfig.gradientClass} ${activeFrameConfig.shadowClass} transition-all duration-300`}
       >
         {renderInnerAvatar()}
       </div>

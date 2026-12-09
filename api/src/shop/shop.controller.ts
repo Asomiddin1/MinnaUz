@@ -85,4 +85,18 @@ export class CoinsController {
   async dailyCheckin(@CurrentUser('id') userId: string) {
     return this.shopService.dailyCheckin(userId);
   }
+
+  @Post('social-reward')
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Telegram, YouTube yoki Instagram kanaliga qoʻshilganlik uchun tanga olish',
+  })
+  async claimSocialReward(
+    @CurrentUser('id') userId: string,
+    @Body('channel') channel: string,
+  ) {
+    return this.shopService.claimSocialReward(userId, channel);
+  }
 }

@@ -1,12 +1,12 @@
 'use client';
 
 import * as React from 'react';
-import { Globe, Mail, Phone, Star } from 'lucide-react';
+import { Globe } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 
 export function SocialLinks() {
   const { t } = useLang();
-  const sDict = (t?.hero || {}).socialLinks || (t?.courses || {}).socialLinks || {};
+  const sDict = ((t as { onboarding?: { hero?: { socialLinks?: Record<string, string> } } })?.onboarding?.hero?.socialLinks) || {};
 
   // Channel data with available lucide icons
   const channels = [
@@ -14,21 +14,21 @@ export function SocialLinks() {
       name: 'Telegram',
       Icon: Globe,
       href: 'https://t.me/MinaUzBot',
-      description: sDict?.telegramDesc || 'Havolab o`ting va kunlik so`z oling',
+      description: sDict?.telegramDesc || 'Obuna boʻling va kunlik soʻz oling',
       color: 'text-blue-500',
     },
     {
       name: 'YouTube',
       Icon: Globe,
       href: 'https://youtube.com/@MinnaUz',
-      description: sDict?.youtubeDesc || 'Video darslar va JLFT sinovlari',
+      description: sDict?.youtubeDesc || 'Video darslar va JLPT sinovlari',
       color: 'text-red-500',
     },
     {
       name: 'Instagram',
       Icon: Globe,
       href: 'https://instagram.com/minnauz',
-      description: sDict?.instagramDesc || 'Ozgarishlar va inspiratsiya',
+      description: sDict?.instagramDesc || 'Yangiliklar va foydali maslahatlar',
       color: 'text-pink-500',
     },
   ];

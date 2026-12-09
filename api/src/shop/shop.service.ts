@@ -7,6 +7,25 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { StoreItemCategory } from '@prisma/client';
 
+const DAILY_STREAK_LADDER = [5, 8, 10, 12, 15, 20, 35];
+const SOCIAL_REWARD_COINS = 20;
+const SOCIAL_CHANNELS = {
+  telegram: {
+    type: 'SOCIAL_TELEGRAM',
+    label: 'Telegram',
+  },
+  youtube: {
+    type: 'SOCIAL_YOUTUBE',
+    label: 'YouTube',
+  },
+  instagram: {
+    type: 'SOCIAL_INSTAGRAM',
+    label: 'Instagram',
+  },
+} as const;
+
+type SocialChannelKey = keyof typeof SOCIAL_CHANNELS;
+
 @Injectable()
 export class ShopService {
   private readonly logger = new Logger(ShopService.name);
@@ -21,24 +40,42 @@ export class ShopService {
     });
   }
 
-  // 2. Get user's coin balance & streak state
+  // 2. Get user's coin balance, streak state & claimed social rewards
   async getUserCoins(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        id: true,
-        coins: true,
-        streakDays: true,
-        streakFrozen: true,
-        avatarFrame: true,
-      },
-    });
+    const [user, socialTxs] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          coins: true,
+          streakDays: true,
+          streakFrozen: true,
+          avatarFrame: true,
+        },
+      }),
+      this.prisma.coinTransaction.findMany({
+        where: {
+          userId,
+          type: {
+            in: ['SOCIAL_TELEGRAM', 'SOCIAL_YOUTUBE', 'SOCIAL_INSTAGRAM'],
+          },
+        },
+        select: { type: true },
+      }),
+    ]);
 
     if (!user) {
       throw new NotFoundException('Foydalanuvchi topilmadi');
     }
 
-    return user;
+    const claimedSocials = socialTxs.map((tx) =>
+      tx.type.replace('SOCIAL_', '').toLowerCase(),
+    );
+
+    return {
+      ...user,
+      claimedSocials,
+    };
   }
 
   // 3. Get user's purchased inventory
@@ -247,16 +284,16 @@ export class ShopService {
       newStreakDays = user.streakDays + 1;
     }
 
-    // Base daily reward: +5 coins
-    let reward = 5;
+    // Progressive 7-day cycle reward: 5 -> 8 -> 10 -> 12 -> 15 -> 20 -> 35
+    const cycleIndex = (Math.max(1, newStreakDays) - 1) % DAILY_STREAK_LADDER.length;
+    let reward = DAILY_STREAK_LADDER[cycleIndex];
     let bonusMessage = '';
 
     if (newStreakDays > 0 && newStreakDays % 30 === 0) {
       reward += 150;
       bonusMessage = ' (30 kunlik oylik intizom uchun +150 bonus!)';
-    } else if (newStreakDays > 0 && newStreakDays % 7 === 0) {
-      reward += 30;
-      bonusMessage = ' (7 kunlik haftalik intizom uchun +30 bonus!)';
+    } else if (cycleIndex === DAILY_STREAK_LADDER.length - 1) {
+      bonusMessage = ' (7 kunlik haftalik bonus!)';
     }
 
     const [updatedUser] = await this.prisma.$transaction([
@@ -289,7 +326,60 @@ export class ShopService {
       earnedCoins: reward,
       streakDays: updatedUser.streakDays,
       coins: updatedUser.coins,
-      message: `Tabriklaymiz! Bugungi kunlik faollik uchun +${reward} tanga berildi! Kunlik streak: ${updatedUser.streakDays} kun 🔥`,
+      message: `Bugungi kirish uchun +${reward} tanga! Streak: ${updatedUser.streakDays} kun 🔥`,
+    };
+  }
+
+  // 9. One-time reward for joining official Telegram / YouTube / Instagram channels
+  async claimSocialReward(userId: string, rawChannel: string) {
+    const channel = rawChannel?.toLowerCase() as SocialChannelKey;
+    const meta = SOCIAL_CHANNELS[channel];
+    if (!meta) {
+      throw new BadRequestException(
+        'Kanal notoʻgʻri (telegram, youtube yoki instagram boʻlishi kerak)',
+      );
+    }
+
+    const existing = await this.prisma.coinTransaction.findFirst({
+      where: { userId, type: meta.type },
+    });
+
+    if (existing) {
+      const current = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { coins: true },
+      });
+      return {
+        alreadyClaimed: true,
+        channel,
+        earnedCoins: 0,
+        coins: current?.coins ?? 0,
+        message: `${meta.label} bonusi allaqachon olingan`,
+      };
+    }
+
+    const [updatedUser] = await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { coins: { increment: SOCIAL_REWARD_COINS } },
+        select: { id: true, coins: true },
+      }),
+      this.prisma.coinTransaction.create({
+        data: {
+          userId,
+          amount: SOCIAL_REWARD_COINS,
+          type: meta.type,
+          description: `${meta.label} kanaliga qoʻshilganlik uchun +${SOCIAL_REWARD_COINS} tanga`,
+        },
+      }),
+    ]);
+
+    return {
+      alreadyClaimed: false,
+      channel,
+      earnedCoins: SOCIAL_REWARD_COINS,
+      coins: updatedUser.coins,
+      message: `${meta.label} uchun +${SOCIAL_REWARD_COINS} tanga qoʻshildi! 🪙`,
     };
   }
 

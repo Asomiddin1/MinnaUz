@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Manrope, Geist_Mono } from "next/font/google";
 import "@/app/globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const manrope = Manrope({
+  variable: "--font-manrope",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
 const geistMono = Geist_Mono({
@@ -36,8 +37,8 @@ export default async function RootLayout({
     : 'uz';
   
   return (
-    <html lang={validLocale} suppressHydrationWarning>
-      <body suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} min-h-screen flex flex-col antialiased bg-background text-foreground`}>
+    <html lang={validLocale} className="dark" suppressHydrationWarning>
+      <body suppressHydrationWarning className={`${manrope.variable} ${geistMono.variable} min-h-screen flex flex-col antialiased bg-background text-foreground`}>
         <NextTopLoader
           color="#0071e3"
           initialPosition={0.08}

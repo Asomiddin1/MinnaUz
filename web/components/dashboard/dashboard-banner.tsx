@@ -58,7 +58,7 @@ export function DashboardBanner({
   if (slides.length === 0) return null;
 
   return (
-    <div className="relative overflow-hidden rounded-[20px] sm:rounded-[28px] border border-border bg-card shadow-xs aspect-[16/7] xs:aspect-[16/6.5] sm:aspect-[21/8] md:aspect-[24/8] min-h-[170px] xs:min-h-[190px] sm:min-h-[220px] md:min-h-[250px] flex items-center group">
+    <div className="relative h-full min-h-[270px] sm:min-h-[320px] overflow-hidden rounded-[28px] border border-border border-b-[4px] bg-card shadow-xs flex items-center group">
       {slides.map((slide, index) => {
         const isActive = index === activeSlide;
 

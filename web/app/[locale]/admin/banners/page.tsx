@@ -748,7 +748,7 @@ export default function AdminBannersPage() {
                     type="text"
                     value={formData.btnUrl || ''}
                     onChange={(e) => setFormData({ ...formData, btnUrl: e.target.value })}
-                    placeholder="/dashboard/courses yoki https://..."
+                    placeholder="/dashboard yoki https://..."
                     className="w-full rounded-2xl border border-border bg-secondary/30 px-4 py-2.5 text-[14px] text-foreground outline-none focus:border-[#0071e3] focus:bg-card"
                   />
                 </div>

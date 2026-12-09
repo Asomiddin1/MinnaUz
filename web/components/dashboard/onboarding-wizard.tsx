@@ -35,6 +35,10 @@ interface OnboardingWizardProps {
   initialPlan?: UserStudyPlan | null;
 }
 
+type TargetLevel = 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
+
+const TARGET_LEVELS: TargetLevel[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
+
 const JAPAN_REASONS = [
   { id: 'career', icon: Briefcase, color: 'text-blue-500 bg-blue-500/10 border-blue-500/30' },
   { id: 'culture', icon: Sparkles, color: 'text-amber-500 bg-amber-500/10 border-amber-500/30' },
@@ -53,12 +57,62 @@ const JAPANESE_GOALS = [
   { id: 'communication', icon: MessageCircle, badge: 'Muloqot' },
 ];
 
-const LEVEL_OPTIONS = [
-  { id: 'beginner', levelTag: 'N5', recommendedLevel: 'N5' },
-  { id: 'kana', levelTag: 'N5', recommendedLevel: 'N5' },
-  { id: 'n5', levelTag: 'N4', recommendedLevel: 'N4' },
-  { id: 'n4', levelTag: 'N3', recommendedLevel: 'N3' },
-  { id: 'n3', levelTag: 'N2/N1', recommendedLevel: 'N2' },
+const LEVEL_OPTIONS: {
+  id: string;
+  levelTag: string;
+  recommendedLevel: TargetLevel;
+  kitsune: string;
+  fallbackTitle: string;
+  fallbackDesc: string;
+}[] = [
+  {
+    id: 'beginner',
+    levelTag: '0 → N5',
+    recommendedLevel: 'N5',
+    kitsune: '/kitsune/darajalar/L01_kana.png',
+    fallbackTitle: 'Noldan boshlayman',
+    fallbackDesc: 'Hiragana va katakana ham yangi.',
+  },
+  {
+    id: 'kana',
+    levelTag: 'Kana → N5',
+    recommendedLevel: 'N5',
+    kitsune: '/kitsune/darajalar/L02_N5.png',
+    fallbackTitle: 'Kana bilaman',
+    fallbackDesc: 'Oʻqiy olaman, lekin grammatika yangi.',
+  },
+  {
+    id: 'n5',
+    levelTag: 'N5 → N4',
+    recommendedLevel: 'N4',
+    kitsune: '/kitsune/darajalar/L03_N4.png',
+    fallbackTitle: 'N5 darajadaman',
+    fallbackDesc: 'Asosiy grammatika va 100+ kanji.',
+  },
+  {
+    id: 'n4',
+    levelTag: 'N4 → N3',
+    recommendedLevel: 'N3',
+    kitsune: '/kitsune/darajalar/L04_N3.png',
+    fallbackTitle: 'N4 darajadaman',
+    fallbackDesc: 'Kundalik suhbatni tushunaman.',
+  },
+  {
+    id: 'n3',
+    levelTag: 'N3 → N2',
+    recommendedLevel: 'N2',
+    kitsune: '/kitsune/darajalar/L05_N2_N1.png',
+    fallbackTitle: 'N3 darajadaman',
+    fallbackDesc: 'Murakkab matnlarni oʻqiyman.',
+  },
+  {
+    id: 'n2plus',
+    levelTag: 'N2+ → N1',
+    recommendedLevel: 'N1',
+    kitsune: '/kitsune/darajalar/L05_N2_N1.png',
+    fallbackTitle: 'N2 yoki undan yuqori',
+    fallbackDesc: 'Akademik va biznes yapon tiliga tayyorlanaman.',
+  },
 ];
 
 const PACES = [
@@ -70,32 +124,84 @@ const PACES = [
 
 const RHYTHMS = ['morning', 'afternoon', 'evening', 'night', 'flexible'];
 
+function mapInitialCurrentLevel(plan?: UserStudyPlan | null): string {
+  if (!plan?.currentLevel) {
+    if (plan?.targetLevel === 'N4') return 'n5';
+    if (plan?.targetLevel === 'N3') return 'n4';
+    if (plan?.targetLevel === 'N2') return 'n3';
+    if (plan?.targetLevel === 'N1') return 'n2plus';
+    return 'beginner';
+  }
+  const lower = plan.currentLevel.toLowerCase();
+  if (lower === 'n5' || lower === 'n4' || lower === 'n3') return lower;
+  if (lower === 'n2' || lower === 'n1') return 'n2plus';
+  return 'beginner';
+}
+
+interface WizardSectionDict {
+  eyebrow?: string;
+  title?: string;
+  sub?: string;
+  options?: Record<string, string>;
+  beginnerDesc?: string;
+  kanaDesc?: string;
+  n5Desc?: string;
+  n4Desc?: string;
+  n3Desc?: string;
+}
+
+interface WizardPaceDict {
+  eyebrow?: string;
+  title?: string;
+  sub?: string;
+  hours?: string;
+  daily?: string;
+  light?: string;
+  balanced?: string;
+  serious?: string;
+  intense?: string;
+  rhythmTitle?: string;
+  rhythms?: Record<string, string>;
+}
+
+interface WizardDict {
+  back?: string;
+  next?: string;
+  step?: string;
+  welcome?: Record<string, string>;
+  japan?: WizardSectionDict;
+  goal?: WizardSectionDict;
+  level?: WizardSectionDict;
+  pace?: WizardPaceDict;
+  result?: Record<string, string>;
+}
+
 export function OnboardingWizard({
   isOpen,
   onClose,
   onCompleted,
   initialPlan,
 }: OnboardingWizardProps) {
-  const { t, lang } = useLang();
+  const { t } = useLang();
   const { user, updateProfile } = useAuth();
-  const oDict = (t as any)?.onboarding?.wizard || {};
+  const oDict = ((t as { onboarding?: { wizard?: WizardDict } })?.onboarding?.wizard) || {};
 
   const [step, setStep] = React.useState<number>(0);
   const [userName, setUserName] = React.useState<string>(user?.fullName || '');
   const [japanReason, setJapanReason] = React.useState<string>(initialPlan?.japanReason || 'career');
   const [learningGoal, setLearningGoal] = React.useState<string>(initialPlan?.learningGoal || 'jlpt');
-  const [currentLevel, setCurrentLevel] = React.useState<string>(initialPlan?.currentLevel || 'beginner');
+  const [currentLevel, setCurrentLevel] = React.useState<string>(() => mapInitialCurrentLevel(initialPlan));
+  const [customTargetLevel, setCustomTargetLevel] = React.useState<TargetLevel | null>(() => {
+    const initTarget = initialPlan?.targetLevel;
+    return initTarget && TARGET_LEVELS.includes(initTarget as TargetLevel) && initialPlan?.isConfigured
+      ? (initTarget as TargetLevel)
+      : null;
+  });
   const [weeklyHours, setWeeklyHours] = React.useState<number>(initialPlan?.weeklyGoalHours || 4);
   const [studyRhythm, setStudyRhythm] = React.useState<string>(initialPlan?.studyRhythm || 'evening');
   const [saving, setSaving] = React.useState(false);
   const [speaking, setSpeaking] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    if (user?.fullName && !userName) {
-      setUserName(user.fullName);
-    }
-  }, [user?.fullName, userName]);
 
   if (!isOpen) return null;
 
@@ -111,17 +217,26 @@ export function OnboardingWizard({
     window.speechSynthesis.speak(utter);
   };
 
-  const getTargetLevel = () => {
+  const getRecommendedLevel = (): TargetLevel => {
     const match = LEVEL_OPTIONS.find((l) => l.id === currentLevel);
     return match?.recommendedLevel || 'N5';
   };
 
+  const getTargetLevel = (): TargetLevel => {
+    return customTargetLevel || getRecommendedLevel();
+  };
+
   const getEstimatedMonths = () => {
     const lvl = getTargetLevel();
-    const hoursNeededMap: Record<string, number> = { N5: 120, N4: 220, N3: 380, N2: 600, N1: 850 };
+    const hoursNeededMap: Record<TargetLevel, number> = { N5: 120, N4: 220, N3: 380, N2: 600, N1: 850 };
     const hours = hoursNeededMap[lvl] || 150;
     const weekly = Math.max(1, weeklyHours);
     return Math.max(2, Math.min(24, Math.round(hours / (weekly * 4.33))));
+  };
+
+  const handleSelectCurrentLevel = (lvlId: string) => {
+    setCurrentLevel(lvlId);
+    setCustomTargetLevel(null);
   };
 
   const handleNext = () => {
@@ -156,13 +271,18 @@ export function OnboardingWizard({
         targetMonths,
       });
 
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem('minna_needs_onboarding');
+      }
+
       if (onCompleted) {
-        onCompleted(res);
+        await onCompleted(res);
       }
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : undefined;
       console.error('Failed to complete onboarding:', err);
-      setError(err.message || oDict.result?.error || 'Xatolik yuz berdi. Qayta urinib koʻring.');
+      setError(message || oDict.result?.error || 'Xatolik yuz berdi. Qayta urinib koʻring.');
     } finally {
       setSaving(false);
     }
@@ -196,38 +316,57 @@ export function OnboardingWizard({
     }
 
     return (
-      <div className="relative flex flex-col items-center justify-center p-4">
-        <div className="relative h-32 w-32 sm:h-40 sm:w-40 animate-float-slow">
-          <Image src={image} alt="Minna fox" fill className="object-contain drop-shadow-lg" priority />
+      <div className="relative flex flex-col items-center justify-center rounded-3xl border border-border/70 bg-gradient-to-b from-[var(--torii-soft)]/50 via-secondary/40 to-card p-5 overflow-hidden">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-10 h-40 w-40 rounded-full opacity-55 blur-xl"
+          style={{
+            background: 'radial-gradient(circle, color-mix(in srgb, var(--torii) 42%, transparent), transparent 70%)',
+          }}
+        />
+        <div className="relative h-36 w-36 sm:h-44 sm:w-44 animate-float-slow">
+          <Image src={image} alt="Minna Kitsune" fill className="object-contain drop-shadow-[0_14px_24px_rgba(20,25,38,0.22)]" priority />
         </div>
         <button
           type="button"
           onClick={() => speakGreeting(phrase)}
-          className="mt-3 inline-flex items-center gap-2 rounded-full border border-border bg-card/90 backdrop-blur-md px-3.5 py-1 text-xs font-semibold text-foreground shadow-xs hover:border-[var(--torii)]/40 hover:text-[var(--torii)] transition-colors cursor-pointer"
+          className="relative z-10 mt-2 inline-flex items-center gap-2 rounded-full border border-border bg-card/95 backdrop-blur-md px-3.5 py-1.5 text-xs font-bold text-foreground shadow-sm hover:border-[var(--torii)]/50 hover:text-[var(--torii)] transition-all cursor-pointer"
         >
           <Volume2 className={`h-3.5 w-3.5 text-[var(--torii)] ${speaking ? 'animate-bounce' : ''}`} />
-          <span>{phrase}</span>
+          <span className="font-jp">{phrase}</span>
         </button>
-        <p className="mt-1.5 text-center text-xs text-muted-foreground max-w-[240px]">
+        <p className="relative z-10 mt-2 text-center text-xs text-muted-foreground max-w-[240px] leading-relaxed">
           {bubble}
         </p>
       </div>
     );
   };
 
+  const canClose = Boolean(initialPlan?.isConfigured);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/65 backdrop-blur-md animate-in fade-in duration-200">
       <div
-        className="relative w-full max-w-3xl overflow-hidden rounded-[28px] sm:rounded-[36px] border border-border bg-card shadow-2xl flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
+        className="relative w-full max-w-3xl overflow-hidden rounded-[28px] sm:rounded-[34px] border border-border border-b-[5px] bg-card shadow-2xl flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
         role="dialog"
         aria-modal="true"
       >
+        {/* Ambient radial glow + perspective grid matching landing Hero */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 opacity-50"
+          style={{
+            background:
+              'radial-gradient(circle at center, color-mix(in srgb, var(--torii) 28%, transparent), transparent 65%)',
+          }}
+        />
+
         {/* Top Header bar with visual progress step indicator */}
-        <div className="border-b border-border bg-secondary/30 px-6 py-4 flex items-center justify-between">
+        <div className="relative z-10 border-b border-border bg-secondary/35 px-6 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--torii-soft)] px-3 py-1 text-[11px] font-extrabold text-[var(--torii)]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--torii)]/25 bg-[var(--torii-soft)] px-3 py-1 text-[11px] font-extrabold text-[var(--torii)]">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>{oDict.welcome?.badge || 'Minna Onboarding'}</span>
+              <span>{oDict.welcome?.badge || 'Minna bilan tanishuv'}</span>
             </span>
             {step > 0 && (
               <span className="text-xs font-bold text-muted-foreground">
@@ -238,24 +377,37 @@ export function OnboardingWizard({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <div
-                key={i}
-                className={`h-2 rounded-full transition-all duration-300 ${
-                  i === step
-                    ? 'w-6 bg-[var(--torii)]'
-                    : i < step
-                    ? 'w-2 bg-[var(--torii)]/50'
-                    : 'w-2 bg-secondary'
-                }`}
-              />
-            ))}
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <div
+                  key={i}
+                  className={`h-2 rounded-full transition-all duration-300 ${
+                    i === step
+                      ? 'w-7 bg-[var(--torii)]'
+                      : i < step
+                      ? 'w-2.5 bg-[var(--torii)]/55'
+                      : 'w-2 bg-secondary border border-border'
+                  }`}
+                />
+              ))}
+            </div>
+
+            {canClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Yopish"
+                className="grid h-8 w-8 place-items-center rounded-full border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
 
         {/* Content Area */}
-        <div className="flex-1 overflow-y-auto p-6 sm:p-8">
+        <div className="relative z-10 flex-1 overflow-y-auto p-6 sm:p-8">
           {error && (
             <div className="mb-4 rounded-2xl bg-destructive/10 p-3.5 text-center text-xs font-semibold text-destructive border border-destructive/20">
               {error}
@@ -266,6 +418,9 @@ export function OnboardingWizard({
           {step === 0 && (
             <div className="grid gap-8 md:grid-cols-[1fr_260px] items-center">
               <div className="space-y-4">
+                <span className="font-jp text-xs font-bold tracking-wider text-[var(--torii)]">
+                  はじめまして · MINNAUZ
+                </span>
                 <h2 className="headline text-2xl sm:text-3xl md:text-[32px] font-extrabold text-foreground leading-tight">
                   {oDict.welcome?.title || 'Salom! Men Minna. Rejangizni birga tuzamiz.'}
                 </h2>
@@ -283,14 +438,14 @@ export function OnboardingWizard({
                     value={userName}
                     onChange={(e) => setUserName(e.target.value)}
                     placeholder={oDict.welcome?.namePlaceholder || 'Masalan, Aziza'}
-                    className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm text-foreground focus:border-[var(--torii)] focus:outline-hidden transition-all shadow-xs"
+                    className="w-full rounded-2xl border border-border border-b-[3px] bg-background px-4 py-3 text-sm text-foreground focus:border-[var(--torii)] focus:outline-hidden transition-all"
                   />
                 </div>
 
-                <div className="pt-3 flex flex-wrap gap-2 text-xs font-bold text-muted-foreground">
-                  <span className="rounded-full bg-secondary px-3 py-1">✨ {oDict.welcome?.perk1 || 'Shaxsiy daraja'}</span>
-                  <span className="rounded-full bg-secondary px-3 py-1">📚 {oDict.welcome?.perk2 || 'Mos kurs'}</span>
-                  <span className="rounded-full bg-secondary px-3 py-1">⚡ {oDict.welcome?.perk3 || 'Kunlik reja'}</span>
+                <div className="pt-2 flex flex-wrap gap-2 text-xs font-bold text-foreground">
+                  <span className="rounded-full border border-border bg-secondary/70 px-3 py-1.5">✨ {oDict.welcome?.perk1 || 'Shaxsiy daraja'}</span>
+                  <span className="rounded-full border border-border bg-secondary/70 px-3 py-1.5">📚 {oDict.welcome?.perk2 || 'Mos kurs'}</span>
+                  <span className="rounded-full border border-border bg-secondary/70 px-3 py-1.5">⚡ {oDict.welcome?.perk3 || 'Kunlik reja'}</span>
                 </div>
               </div>
 
@@ -317,15 +472,15 @@ export function OnboardingWizard({
                 {JAPAN_REASONS.map((r) => {
                   const Icon = r.icon;
                   const isSelected = japanReason === r.id;
-                  const label = (oDict.japan?.options as any)?.[r.id] || r.id;
+                  const label = (oDict.japan?.options as Record<string, string> | undefined)?.[r.id] || r.id;
                   return (
                     <button
                       key={r.id}
                       type="button"
                       onClick={() => setJapanReason(r.id)}
-                      className={`flex items-center gap-3.5 p-4 rounded-2xl border transition-all cursor-pointer text-left ${
+                      className={`flex items-center gap-3.5 p-4 rounded-2xl border border-b-[3px] transition-all cursor-pointer text-left ${
                         isSelected
-                          ? 'border-[var(--torii)] bg-[var(--torii-soft)] shadow-xs ring-2 ring-[var(--torii)]/30 font-bold'
+                          ? 'border-[var(--torii)] bg-[var(--torii-soft)] shadow-sm ring-2 ring-[var(--torii)]/25 font-bold -translate-y-0.5'
                           : 'border-border bg-card hover:bg-secondary/40'
                       }`}
                     >
@@ -359,15 +514,15 @@ export function OnboardingWizard({
                 {JAPANESE_GOALS.map((g) => {
                   const Icon = g.icon;
                   const isSelected = learningGoal === g.id;
-                  const label = (oDict.goal?.options as any)?.[g.id] || g.id;
+                  const label = (oDict.goal?.options as Record<string, string> | undefined)?.[g.id] || g.id;
                   return (
                     <button
                       key={g.id}
                       type="button"
                       onClick={() => setLearningGoal(g.id)}
-                      className={`p-4 rounded-2xl border transition-all cursor-pointer text-left space-y-3 ${
+                      className={`p-4 rounded-2xl border border-b-[3px] transition-all cursor-pointer text-left space-y-3 ${
                         isSelected
-                          ? 'border-[var(--torii)] bg-[var(--torii-soft)] shadow-xs ring-2 ring-[var(--torii)]/30 font-bold'
+                          ? 'border-[var(--torii)] bg-[var(--torii-soft)] shadow-sm ring-2 ring-[var(--torii)]/25 font-bold -translate-y-0.5'
                           : 'border-border bg-card hover:bg-secondary/40'
                       }`}
                     >
@@ -398,35 +553,40 @@ export function OnboardingWizard({
                   {oDict.level?.title || 'Hozir qayerdasiz?'}
                 </h2>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-                  {oDict.level?.sub || 'Halol javob bering — biz eng mos boshlangʻich nuqtani tanlaymiz.'}
+                  {oDict.level?.sub || 'Halol javob bering — biz eng mos boshlangʻich nuqtani va bosh sahifa darajasini ochamiz.'}
                 </p>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="grid gap-2.5 sm:grid-cols-2">
                 {LEVEL_OPTIONS.map((lvl) => {
                   const isSelected = currentLevel === lvl.id;
-                  const title = (oDict.level?.options as any)?.[lvl.id] || lvl.id;
+                  const title = (oDict.level?.options as Record<string, string> | undefined)?.[lvl.id] || lvl.fallbackTitle;
                   const descKey = `${lvl.id}Desc`;
-                  const desc = (oDict.level as any)?.[descKey] || '';
+                  const desc = (oDict.level as Record<string, string> | undefined)?.[descKey] || lvl.fallbackDesc;
 
                   return (
                     <button
                       key={lvl.id}
                       type="button"
-                      onClick={() => setCurrentLevel(lvl.id)}
-                      className={`w-full p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-4 text-left ${
+                      onClick={() => handleSelectCurrentLevel(lvl.id)}
+                      className={`w-full p-4 rounded-2xl border border-b-[3px] transition-all cursor-pointer flex items-center justify-between gap-3 text-left ${
                         isSelected
-                          ? 'border-[var(--torii)] bg-[var(--torii-soft)] shadow-xs ring-2 ring-[var(--torii)]/30'
+                          ? 'border-[var(--torii)] bg-[var(--torii-soft)] shadow-sm ring-2 ring-[var(--torii)]/25'
                           : 'border-border bg-card hover:bg-secondary/40'
                       }`}
                     >
-                      <div className="flex items-center gap-3.5">
-                        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-secondary font-extrabold text-xs text-foreground border border-border">
-                          {lvl.levelTag}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="relative h-12 w-12 shrink-0 rounded-xl bg-secondary/70 border border-border overflow-hidden">
+                          <Image src={lvl.kitsune} alt={lvl.recommendedLevel} fill className="object-contain p-0.5" />
                         </div>
-                        <div>
-                          <p className="text-sm font-bold text-foreground">{title}</p>
-                          {desc && <p className="text-xs text-muted-foreground mt-0.5">{desc}</p>}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-sm font-bold text-foreground">{title}</p>
+                            <span className="rounded-md bg-[var(--torii)]/15 px-1.5 py-0.5 text-[10px] font-extrabold text-[var(--torii)]">
+                              {lvl.levelTag}
+                            </span>
+                          </div>
+                          {desc && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{desc}</p>}
                         </div>
                       </div>
 
@@ -463,15 +623,15 @@ export function OnboardingWizard({
                 {PACES.map((p) => {
                   const Icon = p.icon;
                   const isSelected = weeklyHours === p.hours;
-                  const title = (oDict.pace as any)?.[p.id] || p.id;
+                  const title = (oDict.pace as Record<string, string> | undefined)?.[p.id] || p.id;
                   return (
                     <button
                       key={p.id}
                       type="button"
                       onClick={() => setWeeklyHours(p.hours)}
-                      className={`p-4 rounded-2xl border transition-all cursor-pointer text-left space-y-3 ${
+                      className={`p-4 rounded-2xl border border-b-[3px] transition-all cursor-pointer text-left space-y-3 ${
                         isSelected
-                          ? 'border-[var(--torii)] bg-[var(--torii-soft)] shadow-xs ring-2 ring-[var(--torii)]/30'
+                          ? 'border-[var(--torii)] bg-[var(--torii-soft)] shadow-sm ring-2 ring-[var(--torii)]/25'
                           : 'border-border bg-card hover:bg-secondary/40'
                       }`}
                     >
@@ -506,7 +666,7 @@ export function OnboardingWizard({
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {RHYTHMS.map((r) => {
-                    const label = (oDict.pace?.rhythms as any)?.[r] || r;
+                    const label = (oDict.pace?.rhythms as Record<string, string> | undefined)?.[r] || r;
                     const isSelected = studyRhythm === r;
                     return (
                       <button
@@ -528,11 +688,11 @@ export function OnboardingWizard({
             </div>
           )}
 
-          {/* STEP 5: Personalized Plan Result Reveal */}
+          {/* STEP 5: Personalized Plan Result Reveal + Direct Level Confirmation */}
           {step === 5 && (
-            <div className="space-y-6">
+            <div className="space-y-5">
               <div className="text-center space-y-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-extrabold text-emerald-500">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 text-xs font-extrabold text-emerald-500">
                   <CheckCircle2 className="h-4 w-4" />
                   <span>{oDict.result?.eyebrow || 'Tayyor!'}</span>
                 </span>
@@ -545,8 +705,8 @@ export function OnboardingWizard({
               </div>
 
               {/* Summary Cards */}
-              <div className="grid gap-3 sm:grid-cols-4">
-                <div className="rounded-2xl border border-border bg-secondary/30 p-4 text-center">
+              <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+                <div className="rounded-2xl border border-border border-b-[3px] bg-secondary/35 p-4 text-center">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
                     {oDict.result?.levelLabel || 'Maqsad daraja'}
                   </span>
@@ -554,7 +714,7 @@ export function OnboardingWizard({
                     {getTargetLevel()}
                   </span>
                 </div>
-                <div className="rounded-2xl border border-border bg-secondary/30 p-4 text-center">
+                <div className="rounded-2xl border border-border border-b-[3px] bg-secondary/35 p-4 text-center">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
                     {oDict.result?.weeklyLabel || 'Haftalik'}
                   </span>
@@ -562,7 +722,7 @@ export function OnboardingWizard({
                     {weeklyHours} soat
                   </span>
                 </div>
-                <div className="rounded-2xl border border-border bg-secondary/30 p-4 text-center">
+                <div className="rounded-2xl border border-border border-b-[3px] bg-secondary/35 p-4 text-center">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
                     {oDict.result?.dailyLabel || 'Kunlik'}
                   </span>
@@ -570,7 +730,7 @@ export function OnboardingWizard({
                     ~{Math.round((weeklyHours * 60) / 6)} min
                   </span>
                 </div>
-                <div className="rounded-2xl border border-border bg-secondary/30 p-4 text-center">
+                <div className="rounded-2xl border border-border border-b-[3px] bg-secondary/35 p-4 text-center">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
                     {oDict.result?.monthsLabel || 'Muddat'}
                   </span>
@@ -580,21 +740,52 @@ export function OnboardingWizard({
                 </div>
               </div>
 
+              {/* Direct Target Level Selector so user confirms exact opening Home level */}
+              <div className="rounded-2xl border border-border bg-secondary/20 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-foreground">
+                    {oDict.result?.changeLevel || 'Bosh sahifada ochiladigan darajani tanlang:'}
+                  </span>
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    Tavsiya: <strong className="text-[var(--torii)]">JLPT {getRecommendedLevel()}</strong>
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-2">
+                  {TARGET_LEVELS.map((lvl) => {
+                    const active = getTargetLevel() === lvl;
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => setCustomTargetLevel(lvl)}
+                        className={`py-2 rounded-xl text-xs font-extrabold border border-b-[3px] transition-all cursor-pointer ${
+                          active
+                            ? 'border-[var(--torii-shadow)] bg-[var(--torii)] text-white shadow-sm'
+                            : 'border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary'
+                        }`}
+                      >
+                        {lvl}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Course recommendation banner */}
               <div className="rounded-2xl border border-[var(--torii)]/30 bg-gradient-to-r from-[var(--torii-soft)] via-card to-card p-5 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                  <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[var(--torii)] text-white font-black text-lg shadow-sm">
+                  <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[var(--torii)] text-white font-black text-lg shadow-[0_4px_0_var(--torii-shadow)]">
                     {getTargetLevel()}
                   </div>
                   <div>
                     <span className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--torii)]">
-                      {oDict.result?.courseLabel || 'Tavsiya etilgan asosiy kurs'}
+                      {oDict.result?.courseLabel || 'Asosiy kurs'}
                     </span>
                     <h3 className="text-base font-bold text-foreground mt-0.5">
                       Minna no Nihongo ({getTargetLevel()})
                     </h3>
                     <p className="text-xs text-muted-foreground">
-                      {oDict.result?.summary || 'Sizning maqsadingiz va vaqtingiz asosida tanlandi.'}
+                      {oDict.result?.summary || 'Sizning maqsadingiz va vaqtingiz asosida tanlandi. Keyinchalik kurslar boʻlimidan almashtirishingiz mumkin.'}
                     </p>
                   </div>
                 </div>
@@ -609,13 +800,13 @@ export function OnboardingWizard({
         </div>
 
         {/* Footer Navigation bar */}
-        <div className="border-t border-border bg-secondary/20 px-6 py-4 flex items-center justify-between">
+        <div className="relative z-10 border-t border-border bg-secondary/25 px-6 py-4 flex items-center justify-between">
           {step > 0 ? (
             <button
               type="button"
               onClick={handleBack}
               disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs font-bold text-foreground hover:bg-secondary cursor-pointer transition-colors"
+              className="btn-3d inline-flex items-center gap-1.5 rounded-2xl border border-border border-b-[3px] bg-card px-4 py-2.5 text-xs font-bold text-foreground hover:bg-secondary cursor-pointer transition-colors"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>{oDict.back || 'Orqaga'}</span>
@@ -627,7 +818,7 @@ export function OnboardingWizard({
           {step < 5 ? (
             <button
               type="button"
-              onClick={step === 0 ? handleNext : handleNext}
+              onClick={handleNext}
               className="btn-3d btn-3d-torii inline-flex items-center gap-2 rounded-2xl px-6 py-2.5 text-xs font-extrabold cursor-pointer"
             >
               <span>{step === 0 ? (oDict.welcome?.start || 'Boshlaymiz') : (oDict.next || 'Keyingisi')}</span>

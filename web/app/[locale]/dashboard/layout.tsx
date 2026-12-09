@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { DashboardSidebar } from '@/components/dashboard/sidebar';
 import { DashboardHeader } from '@/components/dashboard/header';
 import { GlobalSearchModal } from '@/components/dashboard/global-search-modal';
@@ -18,6 +18,8 @@ export default function DashboardLayout({
   const { isAuthenticated, isLoading } = useAuth();
   const { lang } = useLang();
   const router = useRouter();
+  const pathname = usePathname();
+  const isFullBleedProfile = pathname?.includes('/dashboard/profile');
   const [mobileSidebarOpen, setMobileSidebarOpen] = React.useState(false);
   const [isSearchModalOpen, setIsSearchModalOpen] = React.useState(false);
 
@@ -70,8 +72,14 @@ export default function DashboardLayout({
           />
 
           {/* Page Content */}
-          <main className="flex-1 p-3.5 sm:p-6 lg:p-8">
-            <div className="mx-auto max-w-[1240px]">
+          <main
+            className={
+              isFullBleedProfile
+                ? 'flex-1 pb-24 md:pb-10'
+                : 'flex-1 p-4 pb-24 sm:p-6 md:pb-10 lg:p-8'
+            }
+          >
+            <div className={isFullBleedProfile ? 'w-full' : 'mx-auto max-w-[1180px]'}>
               {children}
             </div>
           </main>
