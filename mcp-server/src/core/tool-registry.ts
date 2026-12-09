@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ZodRawShape } from 'zod';
-import { SecurityContext } from './security-context.js';
+import { SecurityContext, McpSecurityError } from './security-context.js';
 import { PermissionEngine, ToolPermissionPolicy } from './permission-engine.js';
 import { AuditLogger } from './audit-logger.js';
 
@@ -80,7 +80,12 @@ export function registerProtectedTool<T extends ZodRawShape>(
   const cb = async (args: any) => {
     const context: SecurityContext = await getContext();
     try {
+      // Single point of enforcement: auth + scopes + roles + confirmation.
+      // If this returns without throwing, the caller is fully authorized.
       PermissionEngine.enforce(name, policy, context, args);
+
+      // At this point confirmation is already validated by enforce().
+      // Proceed to the actual tool handler.
       const result = await handler(args, context);
 
       if (policy.tier >= 2) {
@@ -99,7 +104,9 @@ export function registerProtectedTool<T extends ZodRawShape>(
         typeof result === 'object' &&
         'content' in (result as Record<string, unknown>)
       ) {
-        return result as { content: Array<{ type: 'text'; text: string }> };
+        return result as {
+          content: Array<{ type: 'text'; text: string }>;
+        };
       }
 
       return {
