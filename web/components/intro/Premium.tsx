@@ -1,184 +1,308 @@
 'use client'
 
-import * as React from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Crown, CheckCircle2, ShieldCheck, ArrowRight } from 'lucide-react'
+import { ArrowRight, BookOpen, CheckCircle2, Crown, Gift, ShieldCheck } from 'lucide-react'
 import { Reveal } from './primitives'
+import { useLang } from '../../lib/i18n'
+import { useAuth } from '../../lib/auth-context'
+import { api, type SubscriptionPlanItem } from '../../lib/api'
 
-interface Plan {
-  id: string
-  name: string
-  price: string
-  period: string
-  description: string
-  features: string[]
-  popular?: boolean
-  tag?: string
-  isFree?: boolean
-}
-
-const PLANS: Plan[] = [
-  {
-    id: 'free',
-    name: 'Bepul',
-    price: "0 so'm",
-    period: '/ doimiy',
-    description: "Yapon tilini mustaqil boshlash va platforma bilan tanishish uchun.",
-    features: [
-      'Hiragana va Katakana toʻliq alifbosi',
-      'JLPT N5 kirish darslari (cheklangan)',
-      'Asosiy lugʻat va soʻz boyligi mashqlari',
-      'Kunlik AI Sensei sinov savollari',
-    ],
-    isFree: true,
-  },
-  {
-    id: 'monthly',
-    name: 'Oylik Pro',
-    price: "79 000 so'm",
-    period: '/ oyiga',
-    description: 'Yapon tilini intensiv va cheklovlarsiz boshlamoqchi boʻlganlar uchun.',
-    features: [
-      'Barcha JLPT N5, N4, N3 darslari',
-      'Cheksiz AI Speaking (Kaiwa) mashgʻulotlari',
-      'Barcha audio va video darslar',
-      'Mock testlar va reyting tizimi',
-      'Reklamalarsiz interfeys',
-    ],
-  },
-  {
-    id: 'annual',
-    name: 'Yillik Premium',
-    price: "499 000 so'm",
-    period: '/ yiliga',
-    description: 'N5 dan N2 gacha barcha bosqichlarni kafolat bilan zabt eting.',
-    features: [
-      'Barcha kurslar va yangi chiqadigan darslar',
-      '40% gacha katta tejash',
-      'Cheksiz AI Sensei tahlil va mashqlari',
-      'VIP Yapon tili jamoasi aʼzoligi',
-      'Yuklab olinadigan PDF qoʻllanmalar',
-      'Yaponiyada oʻqish va ishlash konsultatsiyasi',
-    ],
-    popular: true,
-    tag: 'Eng tejamkor',
-  },
-]
+// Oylik tarifning roʻyxat narxi. Sahifada 199 000 soʻm ustidan chizilib,
+// 50% chegirma bilan 99 000 soʻm koʻrsatiladi.
+const MONTHLY_LIST_PRICE = 199000
 
 export default function Premium() {
+  const { t, lang } = useLang()
+  const { isAuthenticated } = useAuth()
+  const [livePlans, setLivePlans] = useState<SubscriptionPlanItem[]>([])
+
+  useEffect(() => {
+    let active = true
+    api
+      .getSubscriptionPlans()
+      .then((data) => {
+        if (active && Array.isArray(data) && data.length > 0) {
+          setLivePlans(data)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const p = t.landing.pricing
+  const freeTarget = isAuthenticated ? `/${lang}/dashboard` : `/${lang}/auth/login`
+  const proTarget = isAuthenticated ? `/${lang}/dashboard/premium` : `/${lang}/auth/login`
+
+  const monthlyLive = livePlans.find((item) => item.tier === 'MONTHLY')
+  const annualLive = livePlans.find((item) => item.tier === 'ANNUAL')
+
+  const formatPrice = (uzs: number) => {
+    const suffix = lang === 'ru' ? ' сум' : lang === 'en' ? ' UZS' : lang === 'ja' ? ' スム' : ' soʻm'
+    return `${uzs.toLocaleString('ru-RU').replace(/,/g, ' ')}${suffix}`
+  }
+
+  const monthlyName =
+    lang === 'ru'
+      ? monthlyLive?.nameRu || p.plans.monthly.title
+      : lang === 'uz'
+        ? monthlyLive?.name || p.plans.monthly.title
+        : p.plans.monthly.title
+  const monthlyPrice = monthlyLive ? formatPrice(monthlyLive.priceUzs) : p.plans.monthly.price
+  const monthlyFeatures =
+    lang === 'uz' && Array.isArray(monthlyLive?.features) && monthlyLive.features.length > 0
+      ? (monthlyLive.features as string[])
+      : p.plans.monthly.features
+
+  const annualName =
+    lang === 'ru'
+      ? annualLive?.nameRu || p.plans.annual.title
+      : lang === 'uz'
+        ? annualLive?.name || p.plans.annual.title
+        : p.plans.annual.title
+  const annualPrice = annualLive ? formatPrice(annualLive.priceUzs) : p.plans.annual.price
+  const annualFeatures =
+    lang === 'uz' && Array.isArray(annualLive?.features) && annualLive.features.length > 0
+      ? (annualLive.features as string[])
+      : p.plans.annual.features
+  const annualTag = annualLive?.tag && lang === 'uz' ? annualLive.tag : p.popularTag
+
   return (
-    <section id="premium" className="border-t border-border py-24 sm:py-28">
-      <div className="mx-auto max-w-[1120px] px-5 space-y-12">
-        {/* Sarlavha qismi */}
+    <section id="pricing" className="border-t border-border py-20 sm:py-28 scroll-mt-20">
+      <div className="mx-auto max-w-[1140px] px-5">
         <Reveal>
-          <div className="text-center max-w-2xl mx-auto space-y-3">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-yellow-500/10 px-3.5 py-1 text-xs font-bold text-yellow-600 dark:text-yellow-400">
-              <Crown className="h-4 w-4" />
-              <span>MinnaUz Tariflari</span>
+          <div className="text-center max-w-2xl mx-auto">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 border border-amber-500/25 px-3.5 py-1 text-xs font-bold text-amber-600 dark:text-amber-400">
+              <Crown className="h-3.5 w-3.5" />
+              <span>MinnaUz Pro</span>
             </div>
-            <h2 className="headline text-[clamp(2rem,4vw,3.2rem)] font-extrabold tracking-tight text-foreground">
-              Oʻzingizga mos tarifni tanlang
+            <h2 className="headline mt-3 text-[clamp(2rem,4.2vw,3rem)] font-extrabold text-foreground">
+              {p.heading}
             </h2>
-            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-              AI Speaking, toʻliq video darsliklar, interaktiv mashqlar va JLPT imtihonlariga tayyorgarlik.
+            <p className="mt-2.5 text-[15px] sm:text-[16.5px] text-muted-foreground">
+              {p.sub}
             </p>
           </div>
         </Reveal>
 
-        {/* Tarif Kartalari */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {PLANS.map((plan, i) => (
-            <Reveal key={plan.id} delay={i * 90}>
-              <div
-                className={`relative flex h-full flex-col justify-between rounded-3xl border p-6 sm:p-8 transition-all duration-300 hover:-translate-y-1 ${
-                  plan.popular
-                    ? 'border-yellow-500/50 bg-gradient-to-b from-card via-card to-yellow-500/5 shadow-xl ring-2 ring-yellow-500/20'
-                    : 'border-border bg-card shadow-xs hover:border-primary/40'
-                }`}
-              >
-                {plan.tag && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3.5 py-0.5 rounded-full bg-yellow-500 text-black text-[11px] font-bold uppercase tracking-wider shadow-sm">
-                    {plan.tag}
+        {/* 3 Pricing Cards — exact sync with Dashboard PremiumTab */}
+        <div className="mt-12 grid gap-6 md:grid-cols-3 items-stretch">
+          {/* 1. Bepul (Free) */}
+          <Reveal delay={40}>
+            <div className="flex h-full flex-col justify-between rounded-[28px] border border-border border-b-[5px] bg-card p-6 sm:p-8 shadow-xs">
+              <div>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[19px] font-bold text-foreground">{p.plans.free.title}</h3>
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-secondary text-muted-foreground">
+                    <BookOpen className="h-4 w-4" />
+                  </span>
+                </div>
+
+                <div className="mt-5 flex items-baseline gap-1.5">
+                  <span className="headline text-[32px] sm:text-[36px] font-black text-foreground">
+                    {p.plans.free.price}
+                  </span>
+                  <span className="text-[13px] font-medium text-muted-foreground">
+                    {p.plans.free.period}
+                  </span>
+                </div>
+
+                <p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">
+                  {p.plans.free.desc}
+                </p>
+
+                <ul className="mt-6 space-y-2.5 border-t border-border/60 pt-5">
+                  {p.plans.free.features.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5 text-[13px] text-muted-foreground">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-muted-foreground/70 mt-0.5" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="mt-8 pt-5 border-t border-border/60">
+                <Link
+                  href={freeTarget}
+                  className="btn-3d flex w-full items-center justify-center gap-2 rounded-2xl border border-border border-b-[4px] bg-secondary px-5 py-3.5 text-[14px] font-bold text-foreground hover:bg-secondary/80"
+                >
+                  <span>{p.plans.free.cta}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            </div>
+          </Reveal>
+
+          {/* 2. Oylik Pro */}
+          <Reveal delay={90}>
+            <div className="flex h-full flex-col justify-between rounded-[28px] border border-[var(--torii)]/35 border-b-[5px] bg-card p-6 sm:p-8 shadow-sm">
+              <div>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[19px] font-bold text-foreground">{monthlyName}</h3>
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-[var(--torii-soft)] text-[var(--torii)]">
+                    <Crown className="h-4 w-4" />
+                  </span>
+                </div>
+
+                {(!monthlyLive || monthlyLive.priceUzs < MONTHLY_LIST_PRICE) && (
+                  <div className="mt-5 flex items-center gap-2">
+                    <span className="text-[14px] font-semibold text-muted-foreground line-through">
+                      {formatPrice(MONTHLY_LIST_PRICE)}
+                    </span>
+                    <span className="rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400">
+                      -50%
+                    </span>
                   </div>
                 )}
 
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-xl font-bold text-foreground">{plan.name}</h3>
-                    <div
-                      className={`p-2 rounded-xl ${
-                        plan.popular
-                          ? 'bg-yellow-500/10 text-yellow-600 dark:text-yellow-400'
-                          : 'bg-secondary text-muted-foreground'
-                      }`}
-                    >
-                      <Crown className="h-5 w-5" />
-                    </div>
-                  </div>
-
-                  <div className="flex items-baseline gap-1 my-4">
-                    <span className="text-3xl sm:text-4xl font-extrabold text-foreground">
-                      {plan.price}
-                    </span>
-                    <span className="text-xs text-muted-foreground font-medium">{plan.period}</span>
-                  </div>
-
-                  <p className="text-xs text-muted-foreground leading-relaxed mb-6">
-                    {plan.description}
-                  </p>
-
-                  <div className="space-y-3 border-t border-border/60 pt-6">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Tarif imkoniyatlari
-                    </div>
-                    {plan.features.map((feat, idx) => (
-                      <div key={idx} className="flex items-start gap-2.5 text-xs text-foreground">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                        <span>{feat}</span>
-                      </div>
-                    ))}
-                  </div>
+                <div className={`${!monthlyLive || monthlyLive.priceUzs < MONTHLY_LIST_PRICE ? 'mt-1' : 'mt-5'} flex items-baseline gap-1.5`}>
+                  <span className="headline text-[32px] sm:text-[36px] font-black text-foreground">
+                    {monthlyPrice}
+                  </span>
+                  <span className="text-[13px] font-medium text-muted-foreground">
+                    {p.plans.monthly.period}
+                  </span>
                 </div>
 
-                <div className="mt-8 pt-6 border-t border-border/60">
-                  <Link
-                    href={plan.isFree ? '/login' : `/dashboard/premium?plan=${plan.id}`}
-                    className={`flex items-center justify-center gap-2 w-full py-3.5 rounded-2xl font-bold text-xs sm:text-sm transition-all shadow-sm ${
-                      plan.popular
-                        ? 'bg-yellow-500 text-black hover:bg-yellow-400 active:scale-95'
-                        : plan.isFree
-                        ? 'bg-secondary text-foreground hover:bg-secondary/80 active:scale-95'
-                        : 'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-95'
-                    }`}
-                  >
-                    <span>{plan.isFree ? 'Bepul boshlash' : 'Obunani boshlash'}</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
+                <p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">
+                  {p.plans.monthly.desc}
+                </p>
+
+                <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 p-2.5 text-[12px] font-semibold text-amber-700 dark:text-amber-400">
+                  <Gift className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{p.giftLabel}</span>
                 </div>
+
+                <ul className="mt-5 space-y-2.5 border-t border-border/60 pt-5">
+                  {monthlyFeatures.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5 text-[13px] text-foreground">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--duo-green)] mt-0.5" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-            </Reveal>
-          ))}
+
+              <div className="mt-8 pt-5 border-t border-border/60">
+                <Link
+                  href={proTarget}
+                  className="btn-3d btn-3d-torii flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[14px] font-bold"
+                >
+                  <span>{p.plans.monthly.cta}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            </div>
+          </Reveal>
+
+          {/* 3. Ustoz bilan oʻrganish (Popular — matches Dashboard Gold/VIP styling) */}
+          <Reveal delay={140}>
+            <div className="relative flex h-full flex-col justify-between rounded-[28px] border-2 border-[var(--duo-gold)] border-b-[6px] bg-gradient-to-b from-card via-card to-amber-500/5 p-6 sm:p-8 shadow-lg">
+              <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-[var(--duo-gold)] px-3.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#141926] shadow-xs">
+                {annualTag}
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[19px] font-bold text-foreground">{annualName}</h3>
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-[var(--duo-gold)]">
+                    <Crown className="h-4 w-4" />
+                  </span>
+                </div>
+
+                <div className="mt-5 flex items-baseline gap-1.5">
+                  <span className="headline text-[32px] sm:text-[36px] font-black text-foreground">
+                    {annualPrice}
+                  </span>
+                  <span className="text-[13px] font-medium text-muted-foreground">
+                    {p.plans.annual.period}
+                  </span>
+                </div>
+
+                <p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">
+                  {p.plans.annual.desc}
+                </p>
+
+                <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-500/12 p-2.5 text-[12px] font-semibold text-amber-700 dark:text-amber-400">
+                  <Gift className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{p.giftLabel}</span>
+                </div>
+
+                <ul className="mt-5 space-y-2.5 border-t border-border/60 pt-5">
+                  {annualFeatures.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5 text-[13px] text-foreground">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--duo-green)] mt-0.5" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="mt-8 pt-5 border-t border-border/60">
+                <Link
+                  href={proTarget}
+                  className="btn-3d btn-3d-gold flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[14px] font-extrabold"
+                >
+                  <span>{p.plans.annual.cta}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            </div>
+          </Reveal>
         </div>
 
-        {/* Ishonch bloki */}
-        <Reveal delay={200}>
-          <div className="rounded-3xl border border-border bg-card p-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
-            <div className="space-y-1">
-              <div className="text-sm font-bold text-foreground flex items-center justify-center sm:justify-start gap-2">
-                <ShieldCheck className="h-4 w-4 text-emerald-500" />
-                <span>Xavfsiz va tezkor toʻlov usullari</span>
-              </div>
-              <div className="text-xs text-muted-foreground">
-                Payme, Click, Uzum Bank va xalqaro Visa/Mastercard kartalari orqali lahzada faollashtiring.
-              </div>
+        {/* Comparison Table */}
+        <Reveal delay={160}>
+          <div className="mt-12 overflow-hidden rounded-[24px] border border-border bg-card shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left">
+                <thead>
+                  <tr className="border-b border-border bg-secondary/40 text-[13px] font-bold">
+                    {p.tableHeaders.map((head, idx) => (
+                      <th
+                        key={head}
+                        className={`px-6 py-4 ${
+                          idx === 0
+                            ? 'text-foreground'
+                            : idx === 2
+                              ? 'text-center text-[var(--torii)]'
+                              : idx === 3
+                                ? 'text-center text-amber-600 dark:text-[var(--duo-gold)]'
+                                : 'text-center text-muted-foreground'
+                        }`}
+                      >
+                        {head}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {p.rows.map((row) => (
+                    <tr key={row[0]} className="border-t border-border/70 text-[14px]">
+                      <td className="px-6 py-3.5 font-medium text-foreground">{row[0]}</td>
+                      {row.slice(1).map((cell, cIdx) => (
+                        <td key={cIdx} className="px-6 py-3.5 text-center font-semibold">
+                          {cell === '✓' ? (
+                            <span className="text-[var(--duo-green)] font-black">✓</span>
+                          ) : cell === '—' ? (
+                            <span className="text-muted-foreground/50">—</span>
+                          ) : (
+                            <span className="text-foreground">{cell}</span>
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
+          </div>
 
-            <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-              <span className="px-3 py-1.5 rounded-xl bg-secondary border border-border">Payme</span>
-              <span className="px-3 py-1.5 rounded-xl bg-secondary border border-border">Click</span>
-              <span className="px-3 py-1.5 rounded-xl bg-secondary border border-border">Uzum</span>
-              <span className="px-3 py-1.5 rounded-xl bg-secondary border border-border">Visa</span>
-            </div>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-[12.5px] font-medium text-muted-foreground">
+            <ShieldCheck className="h-4 w-4 text-[var(--duo-green)]" />
+            <span>{p.payments}</span>
           </div>
         </Reveal>
       </div>

@@ -21,6 +21,29 @@ import {
   GrantSubscriptionDto,
 } from './dto/subscription.dto';
 
+const MONTHLY_PLAN_FEATURES = [
+  'Barcha JLPT N5, N4, N3 darslari',
+  'Barcha audio va video darslar',
+  'Cheksiz AI Speaking (Kaiwa) mashgʻulotlari',
+  'Barcha mini-oʻyinlar va mashqlar',
+  'Mock testlar va reyting tizimi',
+  'Yuklab olinadigan PDF qoʻllanmalar',
+  'Kunlik yangilanadigan lugʻat bazasi',
+  'Reklamalarsiz interfeys',
+];
+
+const TEACHER_PLAN_FEATURES = [
+  'Shaxsiy ustoz bilan jonli onlayn darslar',
+  'Ustoz bilan individual oʻquv rejasi',
+  'Har hafta ustoz nazorati va tahlili',
+  'Barcha oylik Pro imkoniyatlari',
+  'Cheksiz AI Speaking (Kaiwa) mashqlari',
+  'Barcha audio va video darslar',
+  'Yuklab olinadigan PDF qoʻllanmalar',
+  'Yaponiyada oʻqish va ishlash konsultatsiyasi',
+  'Ustuvor 24/7 qoʻllab-quvvatlash',
+];
+
 @Injectable()
 export class SubscriptionsService implements OnModuleInit {
   private readonly logger = new Logger(SubscriptionsService.name);
@@ -29,6 +52,7 @@ export class SubscriptionsService implements OnModuleInit {
 
   async onModuleInit() {
     await this.seedDefaultPlans();
+    await this.syncLegacyPlanPricing();
   }
 
   // Boshlang'ich tariflarni ma'lumotlar bazasiga kiritish (agar mavjud bo'lmasa)
@@ -45,35 +69,23 @@ export class SubscriptionsService implements OnModuleInit {
             tier: SubscriptionTier.MONTHLY,
             name: 'Oylik Pro',
             nameRu: 'Месячный Pro',
-            priceUzs: 49000,
+            // 199 000 soʻm roʻyxat narxidan 50% chegirma bilan
+            priceUzs: 99000,
             durationDays: 30,
-            features: [
-              'Barcha JLPT N5, N4, N3 darslari',
-              'Cheksiz AI Speaking (Kaiwa) mashgʻulotlari',
-              'Barcha audio va video darslar',
-              'Mock testlar va reyting tizimi',
-              'Reklamalarsiz interfeys',
-            ],
+            features: MONTHLY_PLAN_FEATURES,
             popular: false,
             order: 1,
             isActive: true,
           },
           {
             tier: SubscriptionTier.ANNUAL,
-            name: 'Yillik VIP',
-            nameRu: 'Годовой VIP',
-            priceUzs: 299000,
-            durationDays: 365,
-            features: [
-              'Barcha kurslar va yangi chiqadigan darslar',
-              '40% gacha katta tejash',
-              'Cheksiz AI Sensei tahlil va mashqlari',
-              'VIP Yapon tili jamoasi aʼzoligi',
-              'Yuklab olinadigan PDF qoʻllanmalar',
-              'Yaponiyada oʻqish va ishlash konsultatsiyasi',
-            ],
+            name: 'Ustoz bilan oʻrganish',
+            nameRu: 'Обучение с учителем',
+            priceUzs: 1000000,
+            durationDays: 30,
+            features: TEACHER_PLAN_FEATURES,
             popular: true,
-            tag: 'Eng tejamkor',
+            tag: 'Ustoz bilan',
             order: 2,
             isActive: true,
           },
@@ -83,6 +95,54 @@ export class SubscriptionsService implements OnModuleInit {
       this.logger.log('Default subscription plans successfully seeded!');
     } catch (err) {
       this.logger.warn(`Failed to seed plans: ${err}`);
+    }
+  }
+
+  // Eski seed qiymatlari bazada qolib ketgan bo'lsa (49000 / 299000),
+  // ularni yangi narx va imkoniyatlarga oʻtkazamiz. Faqat aniq eski
+  // qiymatlarga tegadi — admin qoʻlda oʻzgartirgan narxlarni bosmaydi.
+  private async syncLegacyPlanPricing() {
+    try {
+      const [monthly, annual] = await Promise.all([
+        this.prisma.subscriptionPlan.updateMany({
+          where: { tier: SubscriptionTier.MONTHLY, priceUzs: 49000 },
+          data: {
+            name: 'Oylik Pro',
+            nameRu: 'Месячный Pro',
+            priceUzs: 99000,
+            durationDays: 30,
+            features: MONTHLY_PLAN_FEATURES,
+            popular: false,
+            tag: null,
+            isActive: true,
+          },
+        }),
+        this.prisma.subscriptionPlan.updateMany({
+          where: {
+            tier: SubscriptionTier.ANNUAL,
+            // Eski yillik tarif qiymatlari (299 000 / 365 kun) bo'lsa yangilaymiz
+            OR: [{ priceUzs: 299000 }, { durationDays: 365 }],
+          },
+          data: {
+            name: 'Ustoz bilan oʻrganish',
+            nameRu: 'Обучение с учителем',
+            priceUzs: 1000000,
+            durationDays: 30,
+            features: TEACHER_PLAN_FEATURES,
+            popular: true,
+            tag: 'Ustoz bilan',
+            isActive: true,
+          },
+        }),
+      ]);
+
+      if (monthly.count > 0 || annual.count > 0) {
+        this.logger.log(
+          `Legacy plan pricing updated (monthly: ${monthly.count}, annual: ${annual.count})`,
+        );
+      }
+    } catch (err) {
+      this.logger.warn(`Failed to sync legacy plan pricing: ${err}`);
     }
   }
 

@@ -150,12 +150,24 @@
       { "title": "Legal", "links": ["Terms", "Public offer", "Privacy", "Payments"] }
     ],
     "rights": "© 2026 Minna.Uz. All rights reserved.",
-    "address": "Tashkent, Uzbekistan · support@minna.uz"
+    "address": "Tashkent, Uzbekistan · ogabekqodirov2005@gmail.com"
   },
   "auth": {
-    "back": "Back",
-    "title": "Sign in to Minna",
-    "sub": "Your streak, your levels, your tests — on every device.",
+    "back": "Home",
+    "title": "Welcome!",
+    "sub": "Sign in or create your account in a minute — no password needed.",
+    "brandLine1": "Your path to Japan",
+    "brandLine2": "starts here.",
+    "brandSub": "Sign in or register — your streak, levels, tests and AI teacher in one place.",
+    "badge": "Japanese & JLPT platform",
+    "perks": [
+      "Structured N5 → N1 program",
+      "Unlimited AI Sensei conversation",
+      "Synced across all your devices"
+    ],
+    "foxLine": "Let's learn together!",
+    "freeNote": "Sign-up is free — no card required.",
+    "devCode": "Dev code:",
     "google": "Continue with Google",
     "or": "or",
     "emailLabel": "Email",
@@ -1231,6 +1243,280 @@
       "studentsSub": "Student progress tracking and feedback",
       "announcements": "Announcements",
       "announcementsSub": "Broadcast news and notices to enrolled students"
+    }
+  },
+  "landing": {
+    "nav": {
+      "demo": "Trial lesson",
+      "katakana": "Name in Japanese",
+      "levels": "Levels",
+      "pricing": "Pricing",
+      "faq": "FAQ",
+      "login": "Sign in"
+    },
+    "hero": {
+      "eyebrow": "日本語を、みんなで",
+      "badge": "Japanese & JLPT Learning Platform",
+      "titleStart": "Your road to Japan starts with ",
+      "titleHighlight": "language",
+      "titleEnd": "",
+      "sub": "Structured JLPT N5–N1 preparation. 10 minutes a day: lessons, Kitsune AI speaking, and realistic mock exams.",
+      "ctaPrimary": "Start for free",
+      "ctaSecondary": "Try for 1 minute",
+      "goalLabel": "Today's goal",
+      "goalValue": "10 minutes",
+      "levelRange": "JLPT N5 → N1",
+      "wordMeaning": "arigatou · thank you",
+      "streakBadge": "Daily streak",
+      "trustItems": [
+        "N5 → N1 curriculum",
+        "Kitsune AI speaking",
+        "JLPT mock exams",
+        "Uzbek & Russian support"
+      ]
+    },
+    "levels": {
+      "heading": "Every level — a new summit",
+      "sub": "From your very first kana to fluent business Japanese. Click any step to explore its roadmap.",
+      "activeNote": "Courses and mock tests are live on the platform. Select any level to inspect details.",
+      "kanjiLabel": "Kanji",
+      "wordsLabel": "Vocabulary",
+      "hoursLabel": "Study hours",
+      "startBtn": "Start at this level",
+      "readyLabel": "Ready",
+      "soonLabel": "Coming soon",
+      "grammarLabel": "Grammar & Tests"
+    },
+    "promo": {
+      "cardTop": "2 mo Premium",
+      "cardJp": "合格おめでとう",
+      "heading": "Passed the JLPT? Get 2 months of Premium free!",
+      "body": "Studied with Minna.uz and earned your JLPT certificate? Send it to us and unlock 2 full months of Premium at no cost.",
+      "cta": "Submit certificate",
+      "modalTitle": "Submit your JLPT certificate",
+      "modalBody": "Congratulations! Send a photo or PDF of your official JLPT certificate to our support team and receive 2 months of Premium within 24 hours.",
+      "modalSteps": [
+        "Prepare your certificate photo and your Minna.uz account email",
+        "Send via Telegram (@Mira1_08) or email ogabekqodirov2005@gmail.com",
+        "Once verified, 60 days of Premium are added free of charge"
+      ],
+      "modalClose": "Close",
+      "telegramBtn": "Send on Telegram"
+    },
+    "bento": {
+      "heading": "Learn without boredom",
+      "sub": "Game mechanics, spaced repetition, and AI coaching turn Japanese study into a daily habit you enjoy.",
+      "cards": {
+        "games": {
+          "title": "Learn through games",
+          "body": "Master words and kanji by playing. It feels like a game, never a chore."
+        },
+        "mock": {
+          "title": "JLPT mock exams",
+          "body": "True exam format: vocabulary, grammar, reading, and listening under real timers."
+        },
+        "video": {
+          "title": "Video + 3-language subtitles",
+          "body": "Watch Japanese lessons with instant Uzbek, Russian, or English subtitles."
+        },
+        "kitsune": {
+          "title": "Speak with Kitsune Sensei",
+          "body": "24/7 AI speaking practice (kaiwa) — build confidence with zero pressure.",
+          "q1": "お名前は？",
+          "a1": "マディナです。",
+          "q2": "いいですね！"
+        },
+        "coins": {
+          "title": "Earn coins, unlock rewards",
+          "body": "Collect coins as you study and spend them in the Minna store.",
+          "shopBtn": "Store",
+          "buyBtn": "Redeem"
+        },
+        "vocab": {
+          "title": "Memorize vocabulary faster",
+          "body": "Smart flashcards focus extra review time on the words you find tricky.",
+          "meaning": "manabu · to learn"
+        }
+      }
+    },
+    "why": {
+      "eyebrow": "Why Minna.uz?",
+      "heading": "Playful like a game. Thorough like an academy.",
+      "sub": "Daily habit loops inspired by Duolingo paired with structured JLPT mentorship.",
+      "items": [
+        {
+          "badge": "Daily habit",
+          "title": "10-minute micro-lessons",
+          "body": "Short, memorable exercises replace long lectures. Keep your streak alive and earn XP every day."
+        },
+        {
+          "badge": "Smart feedback",
+          "title": "AI that fixes mistakes live",
+          "body": "Kitsune Sensei analyzes your pronunciation, pitch, and grammar in real time."
+        },
+        {
+          "badge": "Clear goal",
+          "title": "From zero to JLPT certified",
+          "body": "Every lesson brings you closer to studying, scholarships, or working in Japan."
+        }
+      ]
+    },
+    "countdown": {
+      "headingSuffix": " JLPT is coming up",
+      "daysLabel": "days left",
+      "datePrefix": "Next official exam date:",
+      "cta": "Start preparing today"
+    },
+    "flashcard": {
+      "heading": "Flip the card",
+      "sub": "Test yourself on your first Japanese words right now",
+      "wordCounter": "word",
+      "guessHint": "Guess the meaning",
+      "showMeaning": "Show meaning",
+      "showWord": "Show Japanese",
+      "listen": "Listen",
+      "cards": [
+        { "jp": "こんにちは", "reading": "konnichiwa", "meaning": "Hello", "example": "こんにちは、お元気ですか？" },
+        { "jp": "ありがとう", "reading": "arigatou", "meaning": "Thank you", "example": "手伝ってくれてありがとう！" },
+        { "jp": "頑張って", "reading": "ganbatte", "meaning": "Good luck / Do your best", "example": "試験、頑張ってね！" },
+        { "jp": "日本語", "reading": "nihongo", "meaning": "Japanese language", "example": "日本語を勉強しています。" },
+        { "jp": "夢", "reading": "yume", "meaning": "Dream", "example": "私の夢は日本へ行くことです。" }
+      ]
+    },
+    "katakana": {
+      "heading": "Your name in Japanese",
+      "sub": "Type in Latin letters",
+      "placeholder": "e.g. Madina",
+      "copy": "Copy",
+      "copied": "Copied!",
+      "listen": "Pronounce",
+      "footnote": "Phonetic Katakana approximation. Screenshot and share it with friends."
+    },
+    "pricing": {
+      "heading": "Choose your plan",
+      "sub": "Start free and upgrade to Monthly Pro or Learn with a Teacher whenever you're ready.",
+      "popularTag": "With a teacher",
+      "giftLabel": "Gift: \"Shogun Imperator Toji\" golden profile frame",
+      "plans": {
+        "free": {
+          "title": "Free",
+          "price": "0 UZS",
+          "period": "/ forever",
+          "desc": "Starter plan to begin Japanese independently and explore the platform.",
+          "features": [
+            "Complete Hiragana & Katakana scripts",
+            "Minna no Nihongo N5 (lessons 1–5)",
+            "Core vocabulary & grammar drills",
+            "Daily AI Sensei trial questions"
+          ],
+          "cta": "Start for free"
+        },
+        "monthly": {
+          "title": "Monthly Pro",
+          "price": "99,000 UZS",
+          "period": "/ month",
+          "desc": "50% off — 99,000 UZS instead of 199,000 UZS. Full access to everything on the site.",
+          "features": [
+            "All JLPT N5, N4, N3 lessons",
+            "All audio & video lessons",
+            "Unlimited AI Speaking (Kaiwa) practice",
+            "All mini-games & exercises",
+            "Mock exams & leaderboard",
+            "Downloadable PDF study guides",
+            "Daily-updated vocabulary database",
+            "Ad-free experience"
+          ],
+          "cta": "Choose Monthly Pro"
+        },
+        "annual": {
+          "title": "Learn with a Teacher",
+          "price": "1,000,000 UZS",
+          "period": "/ month",
+          "desc": "Everything included plus a personal teacher — intensive preparation every month.",
+          "features": [
+            "Live online lessons with a personal teacher",
+            "Individual study plan with your teacher",
+            "Weekly progress review with your teacher",
+            "Everything in Monthly Pro",
+            "Unlimited AI Speaking (Kaiwa) practice",
+            "All audio & video lessons",
+            "Downloadable PDF study guides",
+            "Study & work in Japan consultation",
+            "Priority 24/7 support"
+          ],
+          "cta": "Start with a Teacher"
+        }
+      },
+      "tableHeaders": ["Feature", "Free", "Monthly Pro", "With a Teacher"],
+      "rows": [
+        ["Hiragana & Katakana", "✓", "✓", "✓"],
+        ["N5 starter lessons (1–5)", "✓", "✓", "✓"],
+        ["All lessons & videos", "—", "✓", "✓"],
+        ["JLPT mock exams", "—", "✓", "✓"],
+        ["Kitsune AI Sensei", "Trial", "Unlimited", "Unlimited"],
+        ["PDF guides", "—", "✓", "✓"],
+        ["Lessons with a personal teacher", "—", "—", "✓"]
+      ],
+      "payments": "Payme · Click · Uzum Bank · Visa · Mastercard"
+    },
+    "faq": {
+      "heading": "Frequently asked questions",
+      "items": [
+        {
+          "q": "Can I start from complete zero?",
+          "a": "Yes. Courses begin from step one — Hiragana and Katakana writing and reading."
+        },
+        {
+          "q": "How long does it take to reach JLPT N5?",
+          "a": "About 300–350 hours of study. Practicing 30–60 minutes daily prepares most learners within 4–6 months."
+        },
+        {
+          "q": "How do I pay?",
+          "a": "You can pay securely in seconds with Payme, Click, Uzum Bank, Visa, or Mastercard."
+        },
+        {
+          "q": "Can I use the platform without paying?",
+          "a": "Yes. The Free plan gives ongoing access to Kana lessons, N5 starter lessons, and daily practice."
+        },
+        {
+          "q": "How do store coins and promo vouchers work?",
+          "a": "Coins earned from lessons and tests can be redeemed in the store for discount vouchers toward any Pro or VIP plan."
+        }
+      ]
+    },
+    "bottomCta": {
+      "heading": "Dreams can wait. Your first word is today.",
+      "sub": "Join thousands of learners and speak your first Japanese phrase in 1 minute.",
+      "cta": "Start for free"
+    },
+    "footer": {
+      "tagline": "Japanese learning platform for Uzbekistan. Built in Tashkent.",
+      "platformTitle": "Platform",
+      "contactTitle": "Contact",
+      "legalTitle": "Legal",
+      "platformLinks": [
+        { "label": "Games", "href": "#features" },
+        { "label": "Mock tests", "href": "#levels" },
+        { "label": "Video lessons", "href": "#features" },
+        { "label": "Kitsune Sensei", "href": "#features" },
+        { "label": "Pricing", "href": "#pricing" }
+      ],
+      "contactItems": {
+        "email": "ogabekqodirov2005@gmail.com",
+        "telegramLabel": "Contact: @Mira1_08",
+        "telegramHref": "https://t.me/Mira1_08",
+        "channelLabel": "Channel: @yapontilini_organamiz",
+        "channelHref": "https://t.me/yapontilini_organamiz",
+        "city": "Tashkent, Uzbekistan"
+      },
+      "legalLinks": [
+        { "label": "Terms of service", "href": "#faq" },
+        { "label": "Public offer", "href": "#pricing" },
+        { "label": "Privacy policy", "href": "#faq" },
+        { "label": "Payment terms", "href": "#pricing" }
+      ],
+      "rights": "© 2026 Minna.uz. All rights reserved.",
+      "telegramFloating": "Telegram"
     }
   }
 }

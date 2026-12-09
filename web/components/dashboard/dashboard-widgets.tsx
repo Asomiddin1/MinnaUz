@@ -22,7 +22,7 @@ export function DashboardStats({ stats }: { stats: any[] }) {
       {stats.map((stat, i) => {
         const Icon = stat.icon;
         return (
-          <div key={i} className="flex items-center gap-4 rounded-[22px] border border-border bg-card p-5 transition-all duration-200 hover:border-foreground/20">
+          <div key={i} className="flex items-center gap-4 rounded-[22px] border border-border border-b-[3px] bg-card p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--torii)]/35 hover:shadow-md">
             <div className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${stat.color}`}>
               <Icon className="h-6 w-6" />
             </div>
@@ -50,22 +50,22 @@ export function ActiveCourseWidget({ activeCourse, nextLesson, courseTargetUrl }
         .replace('{total}', '0');
 
   return (
-    <div className="space-y-6 rounded-[28px] border border-border bg-card p-6 sm:p-8 shadow-xs">
+    <div className="space-y-6 rounded-[28px] border border-border border-b-[4px] bg-card p-6 sm:p-8 shadow-xs">
       <div className="flex items-center justify-between border-b border-border pb-4">
         <div>
-          <p className="text-[12px] uppercase tracking-wider text-[#0071e3] font-semibold">
+          <p className="text-[12px] uppercase tracking-wider text-[var(--torii)] font-bold">
             {cDict?.badge || 'Joriy Kurs'}
           </p>
           <h2 className="headline text-[22px] font-semibold text-foreground mt-1">
             {activeCourse?.title || cDict?.defaultTitle || 'Minna no Nihongo I (N5)'}
           </h2>
         </div>
-        <span className="rounded-full bg-secondary px-3 py-1 text-[13px] font-medium text-foreground">
+        <span className="rounded-full bg-[var(--torii-soft)] px-3 py-1 text-[13px] font-bold text-[var(--torii)]">
           {lessonsCountStr}
         </span>
       </div>
 
-      <div className="rounded-2xl bg-secondary/40 p-5 border border-border/50 space-y-4">
+      <div className="rounded-2xl bg-secondary/45 p-5 border border-border/60 space-y-4">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-[13px] font-medium text-muted-foreground">
@@ -79,7 +79,7 @@ export function ActiveCourseWidget({ activeCourse, nextLesson, courseTargetUrl }
                 : (cDict?.defaultNextLesson || '1-dars: Tanishtiruv va asoslar')}
             </h3>
           </div>
-          <span className="shrink-0 rounded-lg bg-[#0071e3]/10 px-2.5 py-1 text-[12px] font-semibold text-[#0071e3]">
+          <span className="shrink-0 rounded-lg bg-[#1cb0f6]/15 px-2.5 py-1 text-[12px] font-bold text-[#0284c7] dark:text-[#38bdf8]">
             {nextLesson?.category || cDict?.defaultCategory || 'Grammatika'}
           </span>
         </div>
@@ -89,14 +89,20 @@ export function ActiveCourseWidget({ activeCourse, nextLesson, courseTargetUrl }
             <span>{cDict?.progress || 'Kurs oʻzlashtirilishi'}</span>
             <span className="font-semibold text-foreground">{activeCourse?.progressPercent || 0}%</span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
-            <div className="h-full rounded-full bg-[#0071e3] transition-all duration-500" style={{ width: `${Math.max(3, activeCourse?.progressPercent || 0)}%` }} />
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-secondary">
+            <div
+              className="h-full rounded-full transition-all duration-500"
+              style={{
+                width: `${Math.max(4, activeCourse?.progressPercent || 0)}%`,
+                background: 'linear-gradient(90deg, var(--torii), var(--duo-gold))',
+              }}
+            />
           </div>
         </div>
 
         <div className="pt-2">
           <Link href={courseTargetUrl} className="block">
-            <button type="button" className="w-full flex items-center justify-center gap-2 rounded-xl bg-foreground py-2.5 text-[14px] font-medium text-background transition-opacity duration-200 hover:opacity-90 cursor-pointer">
+            <button type="button" className="btn-3d btn-3d-torii w-full flex items-center justify-center gap-2 rounded-2xl py-3 text-[14px] font-bold cursor-pointer">
               <span>{cDict?.goToLesson || 'Darsga oʻtish'}</span>
               <ArrowRight className="h-4 w-4" />
             </button>
@@ -373,7 +379,13 @@ export function ProgressWidget({ studyTime, weeklyActivity, weeklyGoalHours, wee
           {weeklyActivity.map((item: any, idx: number) => (
             <div key={idx} className="flex flex-1 flex-col items-center gap-2">
               <div className="flex h-20 items-end justify-center w-full">
-                <div className={`w-full max-w-[28px] rounded-full transition-all duration-300 ${item.active ? 'bg-[#0071e3] shadow-xs' : 'bg-[#0071e3]/60'} ${item.height}`} />
+                <div
+                  className={`w-full max-w-[28px] rounded-full transition-all duration-300 ${
+                    item.active
+                      ? 'bg-gradient-to-t from-[var(--torii)] to-[var(--duo-gold)] shadow-xs'
+                      : 'bg-gradient-to-t from-[#0071e3]/70 to-[#1cb0f6]/75'
+                  } ${item.height}`}
+                />
               </div>
               <span className={`text-[12px] font-medium ${item.active ? 'text-foreground font-bold' : 'text-muted-foreground'}`}>{item.day}</span>
             </div>
@@ -387,8 +399,8 @@ export function ProgressWidget({ studyTime, weeklyActivity, weeklyGoalHours, wee
           </span>
           <span className="font-bold text-foreground">{weeklyProgress}%</span>
         </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
-          <div className="h-full rounded-full bg-foreground transition-all duration-500" style={{ width: `${Math.min(100, Math.max(3, weeklyProgress))}%` }} />
+        <div className="h-2.5 w-full overflow-hidden rounded-full bg-secondary">
+          <div className="h-full rounded-full bg-[var(--duo-green)] transition-all duration-500" style={{ width: `${Math.min(100, Math.max(4, weeklyProgress))}%` }} />
         </div>
       </div>
     </div>

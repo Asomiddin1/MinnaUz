@@ -4,9 +4,11 @@ import { useScrollbarAutohide } from '@/lib/hooks'
 import Nav from '@/components/intro/Nav'
 import Hero from '@/components/intro/Hero'
 import Levels from '@/components/intro/Levels'
-import Practice from '@/components/intro/Practice'
+import PromoBanner from '@/components/intro/PromoBanner'
+import FeaturesBento from '@/components/intro/FeaturesBento'
+import InteractiveLab from '@/components/intro/InteractiveLab'
 import Premium from '@/components/intro/Premium'
-import Schools from '@/components/intro/Schools'
+import FaqSection from '@/components/intro/FaqSection'
 import Footer from '@/components/intro/Footer'
 
 function Content() {
@@ -18,9 +20,11 @@ function Content() {
       <main>
         <Hero />
         <Levels />
-        <Practice />
+        <PromoBanner />
+        <FeaturesBento />
+        <InteractiveLab />
         <Premium />
-        <Schools />
+        <FaqSection />
       </main>
       <Footer />
     </div>

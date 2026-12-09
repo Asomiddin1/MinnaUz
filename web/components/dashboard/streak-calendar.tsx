@@ -43,13 +43,13 @@ export function StreakCalendar({ streakDays, activeDates }: StreakCalendarProps)
   const weekdays = calDict?.weekdays || ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
 
   return (
-    <div className="rounded-[28px] border border-border bg-card p-6 shadow-xs space-y-5">
+    <div className="rounded-[28px] border border-border border-b-[4px] bg-card p-6 shadow-xs space-y-5">
       <div className="flex items-center justify-between">
         <h3 className="text-[18px] font-bold text-foreground">
           {calDict?.title || 'Kalendar'}
         </h3>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/80 px-2.5 py-0.5 text-[12px] font-semibold text-foreground">
-          <span className="h-2 w-2 rounded-full bg-[#1a9e4b]" />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--duo-green)]/30 bg-[#58cc02]/15 px-3 py-1 text-[12px] font-bold text-[#16a34a] dark:text-[#4ade80]">
+          <span className="h-2 w-2 rounded-full bg-[var(--duo-green)]" />
           <span>
             {(calDict?.streakDays || '{streakDays} kunlik streak').replace('{streakDays}', String(streakDays))}
           </span>
@@ -90,7 +90,7 @@ export function StreakCalendar({ streakDays, activeDates }: StreakCalendarProps)
             const isStreak = isCurrentMonthView && activeDates.includes(day);
             return (
               <div key={idx} className="flex items-center justify-center">
-                <span className={`grid h-8 w-8 place-items-center rounded-full font-medium transition-all ${isStreak ? 'bg-[#1a9e4b] text-white font-bold shadow-xs' : 'text-foreground hover:bg-secondary'}`}>
+                <span className={`grid h-8 w-8 place-items-center rounded-full font-medium transition-all ${isStreak ? 'bg-[var(--duo-green)] text-white font-bold shadow-xs' : 'text-foreground hover:bg-secondary'}`}>
                   {day}
                 </span>
               </div>
@@ -101,7 +101,7 @@ export function StreakCalendar({ streakDays, activeDates }: StreakCalendarProps)
 
       <div className="flex items-center justify-center gap-6 pt-2 text-[12px] text-muted-foreground border-t border-border">
         <div className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#1a9e4b]" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[var(--duo-green)]" />
           <span>{calDict?.done || 'Bajarilgan'}</span>
         </div>
         <div className="flex items-center gap-1.5">

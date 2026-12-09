@@ -768,4 +768,218 @@ export class MinnaUzApiClient {
       this.handleError(error, `granting subscription to ${dto.userId}`);
     }
   }
+
+  // === TIER 4: ADMIN COURSE AUTHORING ===
+  async adminListCourses(token: string) {
+    try {
+      const response = await this.client.get(resolveApiPath('/admin/courses'), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'listing admin courses');
+    }
+  }
+
+  async adminGetCourse(courseId: string, token: string) {
+    try {
+      const response = await this.client.get(resolveApiPath(`/admin/courses/${courseId}`), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `fetching admin course ${courseId}`);
+    }
+  }
+
+  async adminCreateCourse(dto: Record<string, unknown>, token: string) {
+    try {
+      const response = await this.client.post(resolveApiPath('/admin/courses'), dto, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'creating course');
+    }
+  }
+
+  async adminUpdateCourse(courseId: string, dto: Record<string, unknown>, token: string) {
+    try {
+      const response = await this.client.patch(resolveApiPath(`/admin/courses/${courseId}`), dto, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `updating course ${courseId}`);
+    }
+  }
+
+  async adminDeleteCourse(courseId: string, token: string) {
+    try {
+      const response = await this.client.delete(resolveApiPath(`/admin/courses/${courseId}`), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `deleting course ${courseId}`);
+    }
+  }
+
+  async adminCreateModule(courseId: string, dto: Record<string, unknown>, token: string) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath(`/admin/courses/${courseId}/modules`),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `creating module in course ${courseId}`);
+    }
+  }
+
+  async adminUpdateModule(
+    courseId: string,
+    moduleId: string,
+    dto: Record<string, unknown>,
+    token: string
+  ) {
+    try {
+      const response = await this.client.patch(
+        resolveApiPath(`/admin/courses/${courseId}/modules/${moduleId}`),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `updating module ${moduleId}`);
+    }
+  }
+
+  async adminDeleteModule(courseId: string, moduleId: string, token: string) {
+    try {
+      const response = await this.client.delete(
+        resolveApiPath(`/admin/courses/${courseId}/modules/${moduleId}`),
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `deleting module ${moduleId}`);
+    }
+  }
+
+  async adminCreateLesson(
+    courseId: string,
+    moduleId: string,
+    dto: Record<string, unknown>,
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath(`/admin/courses/${courseId}/modules/${moduleId}/lessons`),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `creating lesson in module ${moduleId}`);
+    }
+  }
+
+  async adminUpdateLesson(
+    courseId: string,
+    lessonId: string,
+    dto: Record<string, unknown>,
+    token: string
+  ) {
+    try {
+      const response = await this.client.patch(
+        resolveApiPath(`/admin/courses/${courseId}/lessons/${lessonId}`),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `updating lesson ${lessonId}`);
+    }
+  }
+
+  async adminDeleteLesson(courseId: string, lessonId: string, token: string) {
+    try {
+      const response = await this.client.delete(
+        resolveApiPath(`/admin/courses/${courseId}/lessons/${lessonId}`),
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `deleting lesson ${lessonId}`);
+    }
+  }
+
+  async adminGetLessonContent(courseId: string, lessonId: string, token: string) {
+    try {
+      const response = await this.client.get(
+        resolveApiPath(`/admin/courses/${courseId}/lessons/${lessonId}/content`),
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `fetching content for lesson ${lessonId}`);
+    }
+  }
+
+  async adminBulkSaveLessonContent(
+    courseId: string,
+    lessonId: string,
+    dto: Record<string, unknown>,
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath(`/admin/courses/${courseId}/lessons/${lessonId}/content/bulk`),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `saving bulk content for lesson ${lessonId}`);
+    }
+  }
+
+  async adminSaveContentItem(
+    courseId: string,
+    lessonId: string,
+    type: 'kotoba' | 'bunpou' | 'kanji' | 'renshuu',
+    data: Record<string, unknown>,
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath(`/admin/courses/${courseId}/lessons/${lessonId}/${type}`),
+        data,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `saving ${type} item for lesson ${lessonId}`);
+    }
+  }
+
+  async adminDeleteContentItem(
+    courseId: string,
+    lessonId: string,
+    type: 'kotoba' | 'bunpou' | 'kanji' | 'renshuu',
+    id: string,
+    token: string
+  ) {
+    try {
+      const response = await this.client.delete(
+        resolveApiPath(`/admin/courses/${courseId}/lessons/${lessonId}/${type}/${id}`),
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `deleting ${type} item ${id}`);
+    }
+  }
 }

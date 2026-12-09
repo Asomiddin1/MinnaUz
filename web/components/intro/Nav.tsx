@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useLang } from '../../lib/i18n'
 import { useThemeCtx } from '../../lib/theme'
@@ -8,20 +8,24 @@ import { useAuth } from '../../lib/auth-context'
 import { LanguageSwitcher } from '../shared/language-switcher'
 import Logo from './Logo'
 
+const emptySubscribe = () => () => {}
+
 export default function Nav() {
   const { t, lang } = useLang()
   const { theme, toggle } = useThemeCtx()
   const { isAuthenticated, user } = useAuth()
   const [open, setOpen] = useState(false)
   const [lifted, setLifted] = useState(false)
-  const [mounted, setMounted] = useState(false)
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
+
+  const navCopy = t.landing.nav
 
   const links = [
-    { label: t.nav.levels, href: '#levels' },
-    { label: t.nav.practice, href: '#practice' },
-    { label: t.nav.kids, href: '#kids' },
-    { label: t.nav.premium, href: '#premium' },
-    { label: t.nav.schools, href: '#schools' },
+    { label: navCopy.demo, href: '#demo' },
+    { label: navCopy.katakana, href: '#katakana' },
+    { label: navCopy.levels, href: '#levels' },
+    { label: navCopy.pricing, href: '#pricing' },
+    { label: navCopy.faq, href: '#faq' },
   ]
 
   const authTarget = isAuthenticated
@@ -32,10 +36,9 @@ export default function Nav() {
 
   const buttonLabel = isAuthenticated
     ? t?.dash?.nav?.[0] || 'Dashboard'
-    : t.nav.getStarted
+    : navCopy.login
 
   useEffect(() => {
-    setMounted(true)
     const onScroll = () => setLifted(window.scrollY > 20)
     onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
@@ -43,34 +46,32 @@ export default function Nav() {
   }, [])
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50 flex justify-center pointer-events-none transition-all duration-300 pt-0">
+    <header className="fixed inset-x-0 top-0 z-50 flex justify-center pointer-events-none transition-all duration-300">
       <div
         className={`pointer-events-auto transition-all duration-300 ease-out ${
           lifted
-            ? 'mt-2.5 w-[96%] max-w-[1020px] rounded-full border border-border shadow-md backdrop-blur-2xl'
+            ? 'mt-2.5 w-[96%] max-w-[1080px] rounded-full border border-border shadow-lg backdrop-blur-2xl'
             : 'w-full max-w-full border-b border-transparent backdrop-blur-none'
         }`}
         style={{
           backgroundColor: lifted ? 'var(--glass)' : 'transparent',
-          borderBottomColor: !lifted ? 'transparent' : undefined,
         }}
       >
         <nav
-          className={`mx-auto flex h-14 items-center justify-between transition-all duration-300 ${
-            lifted ? 'px-6' : 'max-w-[1120px] px-5'
+          className={`mx-auto flex h-16 items-center justify-between transition-all duration-300 ${
+            lifted ? 'px-6' : 'max-w-[1160px] px-5'
           }`}
         >
-          {/* flex items-center qo'shildi */}
-          <a href="#top" aria-label="Minna" className="shrink-0 flex items-center">
+          <a href="#top" aria-label="Minna.uz" className="shrink-0 flex items-center">
             <Logo />
           </a>
 
-          <ul className="hidden items-center gap-7 md:flex">
+          <ul className="hidden items-center gap-6 lg:gap-8 md:flex">
             {links.map((l) => (
               <li key={l.href}>
                 <a
                   href={l.href}
-                  className="text-[13px] font-medium text-muted-foreground transition-colors duration-200 hover:text-foreground"
+                  className="text-[13.5px] font-medium text-muted-foreground transition-colors duration-200 hover:text-foreground"
                 >
                   {l.label}
                 </a>
@@ -85,12 +86,11 @@ export default function Nav() {
               type="button"
               onClick={toggle}
               aria-label={!mounted ? 'Toggle theme' : theme === 'dark' ? 'Light mode' : 'Dark mode'}
-              className="grid h-9 w-9 place-items-center rounded-full border border-border text-foreground transition-colors duration-200 hover:bg-secondary"
+              className="grid h-9 w-9 place-items-center rounded-full border border-border bg-card/70 text-foreground transition-colors duration-200 hover:bg-secondary cursor-pointer"
             >
               {!mounted ? (
                 <span className="h-4 w-4" />
               ) : theme === 'dark' ? (
-                /* Quyosh ikonkasi */
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   width="17"
@@ -113,7 +113,6 @@ export default function Nav() {
                   <path d="m19.07 4.93-1.41 1.41" />
                 </svg>
               ) : (
-                /* Oy ikonkasi */
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   width="17"
@@ -132,7 +131,7 @@ export default function Nav() {
 
             <Link
               href={authTarget}
-              className="hidden rounded-full bg-foreground px-4 py-1.5 text-[13px] font-medium text-background transition-opacity duration-200 hover:opacity-85 sm:inline-block"
+              className="hidden sm:inline-flex items-center justify-center rounded-xl border border-border bg-card px-4 py-2 text-[13.5px] font-semibold text-foreground shadow-xs transition-all duration-200 hover:border-[var(--torii)]/50 hover:bg-secondary active:translate-y-px"
             >
               {buttonLabel}
             </Link>
@@ -142,14 +141,13 @@ export default function Nav() {
               onClick={() => setOpen((v) => !v)}
               aria-label="Menu"
               aria-expanded={open}
-              className="grid h-9 w-9 place-items-center rounded-full border border-border md:hidden"
+              className="grid h-9 w-9 place-items-center rounded-full border border-border bg-card/80 md:hidden cursor-pointer"
             >
               <span className="text-[14px] leading-none">{open ? '✕' : '☰'}</span>
             </button>
           </div>
         </nav>
 
-        {/* Mobil menyu */}
         {open && (
           <ul
             className={`grid gap-1 border-t border-border bg-glass px-5 pb-5 pt-3 backdrop-blur-2xl md:hidden ${
@@ -161,7 +159,7 @@ export default function Nav() {
                 <a
                   href={l.href}
                   onClick={() => setOpen(false)}
-                  className="block py-2 text-[17px] font-medium text-foreground"
+                  className="block py-2 text-[16px] font-medium text-foreground"
                 >
                   {l.label}
                 </a>
@@ -171,7 +169,7 @@ export default function Nav() {
               <Link
                 href={authTarget}
                 onClick={() => setOpen(false)}
-                className="block rounded-full bg-foreground px-4 py-2.5 text-center text-[15px] font-medium text-background"
+                className="btn-3d btn-3d-torii block rounded-2xl px-4 py-2.5 text-center text-[15px] font-bold"
               >
                 {buttonLabel}
               </Link>

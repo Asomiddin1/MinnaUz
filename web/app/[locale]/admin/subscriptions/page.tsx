@@ -66,7 +66,7 @@ export default function AdminSubscriptionsPage() {
     tier: 'MONTHLY' as SubscriptionTier,
     name: '',
     nameRu: '',
-    priceUzs: 49000,
+    priceUzs: 99000,
     durationDays: 30,
     featuresText: '',
     popular: false,
@@ -223,7 +223,7 @@ export default function AdminSubscriptionsPage() {
       tier: 'MONTHLY',
       name: '',
       nameRu: '',
-      priceUzs: 49000,
+      priceUzs: 99000,
       durationDays: 30,
       featuresText: 'Barcha darslar va audio\nCheksiz AI Sensei\nMock testlar',
       popular: false,
@@ -824,7 +824,7 @@ export default function AdminSubscriptionsPage() {
                   >
                     <option value="MONTHLY">Oylik Pro</option>
                     <option value="QUARTERLY">3 Oylik Pro</option>
-                    <option value="ANNUAL">Yillik VIP</option>
+                    <option value="ANNUAL">Ustoz bilan (oylik)</option>
                   </select>
                 </div>
 
@@ -921,7 +921,7 @@ export default function AdminSubscriptionsPage() {
                   >
                     <option value="MONTHLY">MONTHLY (Oylik)</option>
                     <option value="QUARTERLY">QUARTERLY (3 oylik)</option>
-                    <option value="ANNUAL">ANNUAL (Yillik)</option>
+                    <option value="ANNUAL">ANNUAL (Ustoz bilan)</option>
                   </select>
                 </div>
               </div>
@@ -937,7 +937,7 @@ export default function AdminSubscriptionsPage() {
                     onChange={(e) =>
                       setPlanForm({ ...planForm, priceUzs: Number(e.target.value) })
                     }
-                    placeholder="Masalan: 49000"
+                    placeholder="Masalan: 99000"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                   />
                 </div>

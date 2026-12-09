@@ -16,6 +16,13 @@ import {
   CreateModuleDto,
   CreateLessonDto,
 } from '../courses/dto/course.dto';
+import {
+  BulkLessonContentDto,
+  BunpouItemDto,
+  KanjiItemDto,
+  KotobaItemDto,
+  RenshuuItemDto,
+} from './dto/lesson-content.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -60,7 +67,8 @@ export class AdminCoursesController {
   }
 
   @Post()
-  @ApiOperation({ summary: 'Yangi kurs yaratish' })
+  @Roles(Role.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Yangi kurs yaratish (faqat Super Admin)' })
   async createCourse(@Body() dto: CreateCourseDto, @CurrentUser() user: any) {
     return this.adminCoursesService.createCourse(dto, user.id, user.role);
   }
@@ -83,7 +91,8 @@ export class AdminCoursesController {
 
   // === MODULES ===
   @Post(':courseId/modules')
-  @ApiOperation({ summary: 'Kursga yangi modul qoʻshish' })
+  @Roles(Role.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Kursga yangi modul qoʻshish (faqat Super Admin)' })
   async createModule(
     @Param('courseId') courseId: string,
     @Body() dto: CreateModuleDto,
@@ -108,7 +117,8 @@ export class AdminCoursesController {
 
   // === LESSONS ===
   @Post(':courseId/modules/:moduleId/lessons')
-  @ApiOperation({ summary: 'Modulga yangi dars qoʻshish' })
+  @Roles(Role.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Modulga yangi dars qoʻshish (faqat Super Admin)' })
   async createLesson(
     @Param('moduleId') moduleId: string,
     @Body() dto: CreateLessonDto,
@@ -141,9 +151,24 @@ export class AdminCoursesController {
     return this.adminCoursesService.getLessonContent(lessonId);
   }
 
+  @Post(':courseId/lessons/:lessonId/content/bulk')
+  @ApiOperation({
+    summary:
+      'Dars kontentini ommaviy yozish (AI/MCP uchun; dryRun va tranzaksiya bilan)',
+  })
+  async bulkSaveLessonContent(
+    @Param('lessonId') lessonId: string,
+    @Body() dto: BulkLessonContentDto,
+  ) {
+    return this.adminCoursesService.saveBulkLessonContent(lessonId, dto);
+  }
+
   @Post(':courseId/lessons/:lessonId/kotoba')
   @ApiOperation({ summary: 'Kotoba soʻz qoʻshish / tahrirlash' })
-  async saveKotoba(@Param('lessonId') lessonId: string, @Body() data: any) {
+  async saveKotoba(
+    @Param('lessonId') lessonId: string,
+    @Body() data: KotobaItemDto,
+  ) {
     return this.adminCoursesService.saveKotobaItem(lessonId, data);
   }
 
@@ -155,7 +180,10 @@ export class AdminCoursesController {
 
   @Post(':courseId/lessons/:lessonId/bunpou')
   @ApiOperation({ summary: 'Bunpou qoidasini qoʻshish / tahrirlash' })
-  async saveBunpou(@Param('lessonId') lessonId: string, @Body() data: any) {
+  async saveBunpou(
+    @Param('lessonId') lessonId: string,
+    @Body() data: BunpouItemDto,
+  ) {
     return this.adminCoursesService.saveBunpouItem(lessonId, data);
   }
 
@@ -167,7 +195,10 @@ export class AdminCoursesController {
 
   @Post(':courseId/lessons/:lessonId/kanji')
   @ApiOperation({ summary: 'Kanji iyeroglifini qoʻshish / tahrirlash' })
-  async saveKanji(@Param('lessonId') lessonId: string, @Body() data: any) {
+  async saveKanji(
+    @Param('lessonId') lessonId: string,
+    @Body() data: KanjiItemDto,
+  ) {
     return this.adminCoursesService.saveKanjiItem(lessonId, data);
   }
 
@@ -179,7 +210,10 @@ export class AdminCoursesController {
 
   @Post(':courseId/lessons/:lessonId/renshuu')
   @ApiOperation({ summary: 'Renshuu mashqini qoʻshish / tahrirlash' })
-  async saveRenshuu(@Param('lessonId') lessonId: string, @Body() data: any) {
+  async saveRenshuu(
+    @Param('lessonId') lessonId: string,
+    @Body() data: RenshuuItemDto,
+  ) {
     return this.adminCoursesService.saveRenshuuItem(lessonId, data);
   }
 
