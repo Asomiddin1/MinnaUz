@@ -171,17 +171,27 @@ model UserNotification {
 }
 
 model UserStudyPlan {
-  id              String      @id @default(uuid())
-  userId          String      @unique
-  targetLevel     CourseLevel @default(N5)
-  weeklyGoalHours Int         @default(4)
-  dailyMinutes    Int         @default(35)
-  targetMonths    Int         @default(6)
-  isConfigured    Boolean     @default(true)
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  id              String       @id @default(uuid())
+  userId          String       @unique
+  targetLevel     CourseLevel  @default(N5)
+  weeklyGoalHours Int          @default(4)
+  dailyMinutes    Int          @default(35)
+  targetMonths    Int          @default(6)
+  isConfigured    Boolean      @default(true)
 
-  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Onboarding profile
+  japanReason     String?
+  learningGoal    String?
+  currentLevel    CourseLevel?
+  studyRhythm     String?
+  mainCourseId    String?
+  completedAt     DateTime?
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mainCourse      Course?      @relation("PlanMainCourse", fields: [mainCourseId], references: [id], onDelete: SetNull)
 
   @@map("user_study_plans")
 }
@@ -244,11 +254,12 @@ model Course {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
-  author      User?        @relation("CourseAuthor", fields: [authorId], references: [id], onDelete: SetNull)
-  modules     CourseModule[]
-  groups      Group[]
-  feedbacks   TeacherFeedback[]
-  tests       JlptTest[]
+  author        User?          @relation("CourseAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  modules       CourseModule[]
+  groups        Group[]
+  feedbacks     TeacherFeedback[]
+  tests         JlptTest[]
+  planUsers     UserStudyPlan[] @relation("PlanMainCourse")
 
   @@map("courses")
 }

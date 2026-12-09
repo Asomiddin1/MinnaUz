@@ -393,7 +393,7 @@ export default function AdminNotificationsPage() {
                     type="text"
                     value={formData.actionUrl || ''}
                     onChange={(e) => setFormData({ ...formData, actionUrl: e.target.value })}
-                    placeholder="/dashboard/courses yoki tashqi URL"
+                    placeholder="/dashboard yoki tashqi URL"
                     className="w-full rounded-2xl border border-border bg-secondary/30 px-4 py-2.5 text-[14px] text-foreground outline-none focus:border-[#0071e3] focus:bg-card"
                   />
                 </div>

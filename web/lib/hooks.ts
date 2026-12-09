@@ -7,21 +7,35 @@ export type Theme = 'light' | 'dark'
 const STORAGE_KEY = 'minna-theme'
 const THEME_EVENT = 'minna-theme-change'
 
+let cachedTheme: Theme | null = null
+
 function subscribeTheme(callback: () => void) {
-  window.addEventListener('storage', callback)
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY) {
+      cachedTheme = e.newValue === 'light' ? 'light' : 'dark'
+      callback()
+    }
+  }
+  window.addEventListener('storage', onStorage)
   window.addEventListener(THEME_EVENT, callback)
   return () => {
-    window.removeEventListener('storage', callback)
+    window.removeEventListener('storage', onStorage)
     window.removeEventListener(THEME_EVENT, callback)
   }
 }
 
 function getThemeSnapshot(): Theme {
-  return window.localStorage.getItem(STORAGE_KEY) === 'dark' ? 'dark' : 'light'
+  if (cachedTheme !== null) return cachedTheme
+  try {
+    cachedTheme = window.localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark'
+  } catch {
+    cachedTheme = 'dark'
+  }
+  return cachedTheme
 }
 
 export function useTheme() {
-  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, () => 'light' as Theme)
+  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, () => 'dark' as Theme)
 
   useEffect(() => {
     const root = document.documentElement
@@ -29,13 +43,25 @@ export function useTheme() {
     root.style.colorScheme = theme
   }, [theme])
 
-  const toggle = useCallback(() => {
-    const next: Theme = getThemeSnapshot() === 'dark' ? 'light' : 'dark'
-    window.localStorage.setItem(STORAGE_KEY, next)
+  const setTheme = useCallback((next: Theme) => {
+    const root = document.documentElement
+    cachedTheme = next
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next)
+    } catch {
+      // ignore storage errors
+    }
+    root.classList.toggle('dark', next === 'dark')
+    root.style.colorScheme = next
     window.dispatchEvent(new Event(THEME_EVENT))
   }, [])
 
-  return { theme, toggle }
+  const toggle = useCallback(() => {
+    const next: Theme = getThemeSnapshot() === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+  }, [setTheme])
+
+  return { theme, setTheme, toggle }
 }
 
 /** Adds `.scrolling` to <html> only while the page is moving, so scrollbars stay hidden at rest. */

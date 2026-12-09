@@ -2,6 +2,23 @@ import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateProgressDto } from './dto/course.dto';
 
+const STUDY_LEVEL_HOURS: Record<string, number> = {
+  N5: 100,
+  N4: 200,
+  N3: 350,
+  N2: 550,
+  N1: 750,
+};
+
+const SELF_LEVEL_TO_TARGET: Record<string, string> = {
+  beginner: 'N5',
+  kana: 'N5',
+  n5: 'N4',
+  n4: 'N3',
+  n3: 'N2',
+  n2plus: 'N1',
+};
+
 @Injectable()
 export class CoursesService {
   private readonly logger = new Logger(CoursesService.name);
@@ -129,7 +146,9 @@ export class CoursesService {
       }),
     ]);
 
-    const completedProgress = allUserProgress.filter((p) => p.isCompleted);
+    const completedProgress = allUserProgress.filter(
+      (p) => p.isCompleted && p.lesson?.isPublished,
+    );
     const progressMap = new Map(allUserProgress.map((p) => [p.lessonId, p]));
 
     // 1. Calculate words learned
@@ -185,10 +204,19 @@ export class CoursesService {
         ? Math.round((completedTargetLessons / totalTargetLessons) * 100)
         : 0;
 
-    // 4. Find Active Course & Next Lesson (prioritize targetLevel course if available)
+    // 4. Find Active Course & Next Lesson
+    // A user can pin their main course from the courses catalog. That choice
+    // wins over the level default and recent progress, so home always reflects
+    // the level the learner explicitly selected.
+    const mainCourseId = (studyPlan as any)?.mainCourseId as string | undefined;
     let activeCourseData =
-      allCourses.find((c) => c.level === targetLevel) || allCourses[0];
+      (mainCourseId
+        ? allCourses.find((c) => c.id === mainCourseId)
+        : undefined) ||
+      allCourses.find((c) => c.level === targetLevel) ||
+      allCourses[0];
     if (
+      !mainCourseId &&
       allUserProgress.length > 0 &&
       allUserProgress[0].lesson?.module?.course
     ) {
@@ -357,6 +385,12 @@ export class CoursesService {
             dailyMinutes: studyPlan.dailyMinutes,
             targetMonths: studyPlan.targetMonths,
             isConfigured: studyPlan.isConfigured,
+            japanReason: (studyPlan as any).japanReason || null,
+            learningGoal: (studyPlan as any).learningGoal || null,
+            currentLevel: (studyPlan as any).currentLevel || null,
+            studyRhythm: (studyPlan as any).studyRhythm || null,
+            mainCourseId: (studyPlan as any).mainCourseId || null,
+            completedAt: (studyPlan as any).completedAt || null,
           }
         : {
             targetLevel: 'N5',
@@ -364,6 +398,12 @@ export class CoursesService {
             dailyMinutes: 35,
             targetMonths: 6,
             isConfigured: false,
+            japanReason: null,
+            learningGoal: null,
+            currentLevel: null,
+            studyRhythm: null,
+            mainCourseId: null,
+            completedAt: null,
           },
       studyTime: {
         totalMinutes,
@@ -393,7 +433,136 @@ export class CoursesService {
       dailyMinutes: 35,
       targetMonths: 6,
       isConfigured: false,
+      japanReason: null,
+      learningGoal: null,
+      currentLevel: null,
+      studyRhythm: null,
+      mainCourseId: null,
+      completedAt: null,
     };
+  }
+
+  private recommendedTargetLevel(currentLevel?: string): string {
+    return SELF_LEVEL_TO_TARGET[currentLevel || ''] || 'N5';
+  }
+
+  private estimateMonths(targetLevel: string, weeklyHours: number): number {
+    const totalHours = STUDY_LEVEL_HOURS[targetLevel] || STUDY_LEVEL_HOURS.N5;
+    const weekly = Math.max(1, weeklyHours);
+    return Math.max(2, Math.min(24, Math.round(totalHours / (weekly * 4.33))));
+  }
+
+  private normalizeCurrentLevel(currentLevel?: string): string | null {
+    if (!currentLevel) return null;
+    const upper = currentLevel.toUpperCase();
+    if (['N5', 'N4', 'N3', 'N2', 'N1', 'OTHER'].includes(upper)) {
+      return upper;
+    }
+    if (currentLevel === 'beginner' || currentLevel === 'kana') {
+      return 'OTHER';
+    }
+    if (currentLevel === 'n2plus') {
+      return 'N2';
+    }
+    return null;
+  }
+
+  async saveOnboarding(
+    userId: string,
+    dto: {
+      japanReason?: string;
+      learningGoal?: string;
+      currentLevel?: string;
+      studyRhythm?: string;
+      targetLevel?: string;
+      weeklyGoalHours?: number;
+      targetMonths?: number;
+    },
+  ) {
+    const validLevels = ['N5', 'N4', 'N3', 'N2', 'N1'];
+    const normalizedTarget = dto.targetLevel?.toUpperCase() || '';
+    const targetLevel = validLevels.includes(normalizedTarget)
+      ? normalizedTarget
+      : this.recommendedTargetLevel(dto.currentLevel);
+
+    const weeklyGoalHours = Math.max(
+      1,
+      Math.min(20, Number(dto.weeklyGoalHours) || 4),
+    );
+    const dailyMinutes = Math.max(
+      10,
+      Math.min(180, Math.round((weeklyGoalHours * 60) / 6)),
+    );
+    const targetMonths = Math.max(
+      1,
+      Math.min(
+        36,
+        Number(dto.targetMonths) ||
+          this.estimateMonths(targetLevel, weeklyGoalHours),
+      ),
+    );
+
+    // Pick the first published course for the chosen level as the default
+    // main course. The learner can change this later from the courses page.
+    const course = await this.prisma.course.findFirst({
+      where: { isPublished: true, level: targetLevel as any },
+      orderBy: { order: 'asc' },
+      select: { id: true, title: true, slug: true, level: true },
+    });
+
+    const data = {
+      targetLevel: targetLevel as any,
+      weeklyGoalHours,
+      dailyMinutes,
+      targetMonths,
+      isConfigured: true,
+      japanReason: dto.japanReason || null,
+      learningGoal: dto.learningGoal || null,
+      currentLevel: this.normalizeCurrentLevel(dto.currentLevel) as any,
+      studyRhythm: dto.studyRhythm || null,
+      mainCourseId: course?.id || null,
+      completedAt: new Date(),
+    };
+
+    const plan = await (this.prisma as any).userStudyPlan.upsert({
+      where: { userId },
+      update: data,
+      create: { userId, ...data },
+    });
+
+    return { studyPlan: plan, mainCourse: course };
+  }
+
+  async selectMainCourse(userId: string, courseId: string) {
+    const course = await this.prisma.course.findFirst({
+      where: {
+        isPublished: true,
+        OR: [{ id: courseId }, { slug: courseId }],
+      },
+      select: { id: true, title: true, slug: true, level: true },
+    });
+
+    if (!course) {
+      throw new NotFoundException('Kurs topilmadi');
+    }
+
+    const plan = await (this.prisma as any).userStudyPlan.upsert({
+      where: { userId },
+      update: {
+        mainCourseId: course.id,
+        targetLevel: course.level,
+        isConfigured: true,
+      },
+      create: {
+        userId,
+        mainCourseId: course.id,
+        targetLevel: course.level,
+        isConfigured: true,
+        completedAt: new Date(),
+      },
+    });
+
+    return { studyPlan: plan, mainCourse: course };
   }
 
   async saveUserStudyPlan(
@@ -425,6 +594,12 @@ export class CoursesService {
       Math.min(36, Number(dto.targetMonths) || 6),
     );
 
+    const course = await this.prisma.course.findFirst({
+      where: { isPublished: true, level: targetLevel as any },
+      orderBy: { order: 'asc' },
+      select: { id: true },
+    });
+
     return (this.prisma as any).userStudyPlan.upsert({
       where: { userId },
       update: {
@@ -433,6 +608,7 @@ export class CoursesService {
         dailyMinutes,
         targetMonths,
         isConfigured: true,
+        ...(course ? { mainCourseId: course.id } : {}),
       },
       create: {
         userId,
@@ -441,6 +617,7 @@ export class CoursesService {
         dailyMinutes,
         targetMonths,
         isConfigured: true,
+        mainCourseId: course?.id || null,
       },
     });
   }
@@ -497,14 +674,22 @@ export class CoursesService {
 
     // If user is authenticated, compute progress for each course
     const userProgressMap: Record<string, number> = {};
+    let mainCourseId: string | null = null;
     if (userId) {
-      const completedProgress = await this.prisma.userLessonProgress.findMany({
-        where: {
-          userId,
-          isCompleted: true,
-        },
-        select: { lessonId: true },
-      });
+      const [completedProgress, plan] = await Promise.all([
+        this.prisma.userLessonProgress.findMany({
+          where: {
+            userId,
+            isCompleted: true,
+          },
+          select: { lessonId: true },
+        }),
+        (this.prisma as any).userStudyPlan.findUnique({
+          where: { userId },
+          select: { mainCourseId: true },
+        }),
+      ]);
+      mainCourseId = plan?.mainCourseId || null;
       const completedLessonIds = new Set(
         completedProgress.map((p) => p.lessonId),
       );
@@ -544,6 +729,7 @@ export class CoursesService {
         totalLessons,
         totalModules,
         progress: userProgressMap[course.id] || 0,
+        isMain: mainCourseId === course.id,
       };
     });
   }

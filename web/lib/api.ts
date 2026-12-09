@@ -87,6 +87,7 @@ export interface User {
   role: 'USER' | 'TEACHER' | 'ADMIN' | 'SUPER_ADMIN';
   isVerified?: boolean;
   isPro?: boolean;
+  currentLevel?: 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | null;
 }
 
 export interface AdminUserItem extends User {
@@ -133,6 +134,7 @@ export interface AuthResponse {
   refreshToken: string;
   user: User;
   device: DeviceSession;
+  needsOnboarding?: boolean;
 }
 
 export interface ActiveCourseStats {
@@ -181,6 +183,32 @@ export interface UserStudyPlan {
   dailyMinutes: number;
   targetMonths: number;
   isConfigured: boolean;
+  japanReason?: string | null;
+  learningGoal?: string | null;
+  currentLevel?: 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | null;
+  studyRhythm?: string | null;
+  mainCourseId?: string | null;
+  completedAt?: string | null;
+}
+
+export interface OnboardingPayload {
+  japanReason?: string;
+  learningGoal?: string;
+  currentLevel?: string;
+  studyRhythm?: string;
+  targetLevel?: string;
+  weeklyGoalHours?: number;
+  targetMonths?: number;
+}
+
+export interface OnboardingResult {
+  studyPlan: UserStudyPlan;
+  mainCourse?: {
+    id: string;
+    title: string;
+    slug: string;
+    level: string;
+  } | null;
 }
 
 export interface BannerItem {
@@ -295,6 +323,7 @@ export interface CourseListItem {
   totalLessons: number;
   totalModules: number;
   progress: number; // 0 - 100%
+  isMain?: boolean;
 }
 
 export interface CourseLessonSummary {
@@ -626,6 +655,15 @@ export interface UserCoinsState {
   streakDays: number;
   streakFrozen: boolean;
   avatarFrame?: string | null;
+  claimedSocials?: string[];
+}
+
+export interface SocialRewardResponse {
+  alreadyClaimed: boolean;
+  channel: string;
+  earnedCoins: number;
+  coins: number;
+  message: string;
 }
 
 export interface CoinTransaction {
@@ -1058,6 +1096,20 @@ class ApiClient {
     return this.request<UserStudyPlan>('/courses/user/study-plan', {
       method: 'POST',
       body: JSON.stringify(data),
+    });
+  }
+
+  async completeOnboarding(data: OnboardingPayload) {
+    return this.request<OnboardingResult>('/courses/user/onboarding', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async selectMainCourse(courseId: string) {
+    return this.request<OnboardingResult>('/courses/user/main-course', {
+      method: 'POST',
+      body: JSON.stringify({ courseId }),
     });
   }
 
@@ -1714,6 +1766,13 @@ class ApiClient {
   async dailyCheckin() {
     return this.request<DailyCheckinResponse>('/coins/daily-checkin', {
       method: 'POST',
+    });
+  }
+
+  async claimSocialReward(channel: 'telegram' | 'youtube' | 'instagram') {
+    return this.request<SocialRewardResponse>('/coins/social-reward', {
+      method: 'POST',
+      body: JSON.stringify({ channel }),
     });
   }
 

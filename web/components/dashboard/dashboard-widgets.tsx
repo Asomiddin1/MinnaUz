@@ -26,9 +26,12 @@ export function DashboardStats({ stats }: { stats: any[] }) {
             <div className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${stat.color}`}>
               <Icon className="h-6 w-6" />
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-[12px] uppercase tracking-wider text-muted-foreground font-medium">{stat.label}</p>
-              <p className="headline text-[22px] font-bold text-foreground mt-0.5">{stat.value}</p>
+              <p className="headline text-[20px] sm:text-[22px] font-bold text-foreground mt-0.5 truncate">{stat.value}</p>
+              {stat.hint && (
+                <p className="text-[11px] leading-snug text-muted-foreground mt-0.5 line-clamp-2">{stat.hint}</p>
+              )}
             </div>
           </div>
         );

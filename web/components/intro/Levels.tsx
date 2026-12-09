@@ -23,7 +23,7 @@ export default function Levels() {
   const copy = t.levels.items[active]
   const lCopy = t.landing.levels
 
-  const targetHref = isAuthenticated ? `/${lang}/dashboard/courses` : `/${lang}/auth/login`
+  const targetHref = isAuthenticated ? `/${lang}/dashboard` : `/${lang}/auth/login`
 
   const getStatusLabel = (status: 'ready' | 'grammar' | 'soon') => {
     if (status === 'ready') return lCopy.readyLabel

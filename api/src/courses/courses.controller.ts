@@ -18,6 +18,8 @@ import {
   UpdateProgressDto,
   LogStudyTimeDto,
   SaveStudyPlanDto,
+  SaveOnboardingDto,
+  SelectMainCourseDto,
   ToggleFlashcardDto,
   BatchFlashcardDto,
   ToggleKanjiFlashcardDto,
@@ -82,6 +84,35 @@ export class CoursesController {
     @Body() body: SaveStudyPlanDto,
   ) {
     return this.coursesService.saveUserStudyPlan(userId, body);
+  }
+
+  @Post('user/onboarding')
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Onboarding javoblarini saqlash va shaxsiy oʻquv rejasini shakllantirish',
+  })
+  async saveOnboarding(
+    @CurrentUser('id') userId: string,
+    @Body() body: SaveOnboardingDto,
+  ) {
+    return this.coursesService.saveOnboarding(userId, body);
+  }
+
+  @Post('user/main-course')
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Asosiy kursni tanlash (bosh sahifa shu kurs darajasiga moslashadi)',
+  })
+  async selectMainCourse(
+    @CurrentUser('id') userId: string,
+    @Body() body: SelectMainCourseDto,
+  ) {
+    return this.coursesService.selectMainCourse(userId, body.courseId);
   }
 
   // === VOCABULARY & FLASHCARDS ===

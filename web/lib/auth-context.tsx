@@ -96,6 +96,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('minna_access_token', authData.accessToken);
     localStorage.setItem('minna_refresh_token', authData.refreshToken);
     localStorage.setItem('minna_user', JSON.stringify(authData.user));
+    if (typeof window !== 'undefined') {
+      if (authData.needsOnboarding) {
+        sessionStorage.setItem('minna_needs_onboarding', 'true');
+      } else {
+        sessionStorage.removeItem('minna_needs_onboarding');
+      }
+    }
   }, []);
 
   const sendOtp = React.useCallback(async (email: string) => {

@@ -45,8 +45,8 @@ export default function LessonPlayerPage() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
-  // Active view tab state (default: 'video' or 'kotoba')
-  const [activeTab, setActiveTab] = React.useState<TabKey>('video');
+  // Active task tab state below the video ('kotoba' first)
+  const [activeTab, setActiveTab] = React.useState<TabKey>('kotoba');
 
   // Video Player state (Sidebar mini rejimini ham boshqaradi)
   const [theaterMode, setTheaterMode] = React.useState(false);
@@ -105,9 +105,6 @@ export default function LessonPlayerPage() {
           if (data.userProgress.quizScore !== null && data.userProgress.quizScore !== undefined) {
             setQuizScore(data.userProgress.quizScore);
           }
-        }
-        if (!data.videoUrl) {
-          setActiveTab('kotoba');
         }
       } catch (err: any) {
         setError(err.message || 'Darsni yuklashda xatolik yuz berdi');
@@ -341,11 +338,11 @@ export default function LessonPlayerPage() {
       <div className="max-w-md mx-auto my-12 text-center space-y-4">
         <div className="text-destructive font-semibold">{error || 'Dars topilmadi'}</div>
         <Link
-          href={`/${lang}/dashboard/courses/${courseId}`}
+          href={`/${lang}/dashboard`}
           className="inline-flex items-center gap-2 rounded-xl bg-secondary px-4 py-2 text-[14px] font-medium"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Kurs xaritasiga qaytish</span>
+          <span>Bosh sahifaga qaytish</span>
         </Link>
       </div>
     );
@@ -451,11 +448,11 @@ export default function LessonPlayerPage() {
             )
           )}
           <Link
-            href={`/${lang}/dashboard/courses/${courseId}`}
+            href={`/${lang}/dashboard`}
             className="inline-flex items-center justify-center gap-2 rounded-2xl bg-secondary hover:bg-secondary/80 text-foreground px-5 py-3 text-xs sm:text-sm font-semibold border border-border/60 transition-all cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Kurs xaritasiga qaytish</span>
+            <span>Bosh sahifaga qaytish</span>
           </Link>
         </div>
       </div>
@@ -466,14 +463,26 @@ export default function LessonPlayerPage() {
   const ytEmbed = getYouTubeEmbedUrl(lesson.videoUrl);
   const resolvedVideoSrc = getResolvedVideoUrl(lesson.videoUrl);
 
+  // Sequential step order:
+  // 1. Video dars ('video') -> 2. Yangi soʻzlar ('kotoba') -> 3. Grammatika ('bunpou')
+  // -> 4. Kanji ('kanji') -> 5. Mashqlar ('kaiwa') -> 6. Dars testi ('renshuu')
   const sidebarTabs: { key: TabKey; label: string; icon: any; count?: number }[] = [
-    ...(hasVideo ? [{ key: 'video' as TabKey, label: 'Videodarslik', icon: Video }] : []),
-    { key: 'kotoba', label: '1. Kotoba (Lugʻat)', icon: BookOpen, count: lesson.content.kotoba.length },
-    { key: 'bunpou', label: '2. Bunpou (Grammatika)', icon: FileText, count: lesson.content.bunpou.length },
-    { key: 'kanji', label: '3. Kanji (Iyerogliflar)', icon: PenTool, count: lesson.content.kanji.length },
-    { key: 'renshuu', label: '4. Renshuu (Mashqlar)', icon: HelpCircle, count: lesson.content.renshuu.length },
-    { key: 'kaiwa', label: '5. Kaiwa (AI Dialog)', icon: Bot },
+    { key: 'kotoba', label: '2. Yangi soʻzlar', icon: BookOpen, count: lesson.content.kotoba.length },
+    { key: 'bunpou', label: '3. Grammatika', icon: FileText, count: lesson.content.bunpou.length },
+    { key: 'kanji', label: '4. Kanji', icon: PenTool, count: lesson.content.kanji.length },
+    { key: 'kaiwa', label: '5. Mashqlar', icon: Bot },
+    { key: 'renshuu', label: '6. Dars testi', icon: HelpCircle, count: lesson.content.renshuu.length },
   ];
+
+  const isStepUnlocked = (key: TabKey): boolean => {
+    if (isCompleted || completedSections.includes(key)) return true;
+    if (key === 'kotoba') return !hasVideo || completedSections.includes('video');
+    if (key === 'bunpou') return completedSections.includes('kotoba');
+    if (key === 'kanji') return completedSections.includes('bunpou');
+    if (key === 'kaiwa') return completedSections.includes('kanji');
+    if (key === 'renshuu') return completedSections.includes('kaiwa');
+    return true;
+  };
 
   const getNextTabKey = (): TabKey | null => {
     const keys: TabKey[] = sidebarTabs.map((t) => t.key);
@@ -492,7 +501,7 @@ export default function LessonPlayerPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
         <div className="space-y-1">
           <Link
-            href={`/${lang}/dashboard/courses/${courseId}`}
+            href={`/${lang}/dashboard`}
             className="inline-flex items-center gap-2 text-[12px] font-semibold text-muted-foreground hover:text-primary transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -554,20 +563,34 @@ export default function LessonPlayerPage() {
         {/* LEFT / CENTER CONTENT AREA */}
         <div className="flex-1 w-full min-w-0 space-y-6">
 
-          {/* 1. VIDEODARSLIK CONTAINER */}
-          {activeTab === 'video' && hasVideo && (
-            <div className="rounded-3xl border border-border/80 bg-card overflow-hidden shadow-md">
+          {/* 1. ENG AVVAL VIDEO DARS (ALWAYS ON TOP) */}
+          {hasVideo && (
+            <div className="rounded-3xl border border-border border-b-[4px] bg-card overflow-hidden shadow-md">
               <div className="flex items-center justify-between p-3.5 bg-secondary/50 border-b border-border/70">
                 <div className="flex items-center gap-2">
-                  <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary/15 text-primary">
+                  <div className="grid h-7 w-7 place-items-center rounded-lg bg-[var(--torii-soft)] text-[var(--torii)]">
                     <Video className="h-4 w-4" />
                   </div>
                   <span className="text-[13px] font-bold text-foreground">
-                    Videodarslik (Video Maʼruza)
+                    1. Video dars
                   </span>
                 </div>
 
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => markSectionCompleted('video', 'kotoba')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      completedSections.includes('video')
+                        ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
+                        : 'bg-[#FF5A1F] text-white hover:bg-[#FF7A45]'
+                    }`}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>
+                      {completedSections.includes('video') ? 'Koʻrildi' : 'Videoni tugatish →'}
+                    </span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setTheaterMode(!theaterMode)}
@@ -575,7 +598,7 @@ export default function LessonPlayerPage() {
                     title={theaterMode ? 'Kichik ekran' : 'Katta ekran'}
                   >
                     {theaterMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-                    <span>{theaterMode ? 'Normal rejim' : 'Katta rejim'}</span>
+                    <span>{theaterMode ? 'Normal' : 'Katta ekran'}</span>
                   </button>
                 </div>
               </div>
@@ -603,6 +626,41 @@ export default function LessonPlayerPage() {
               </div>
             </div>
           )}
+
+          {/* VIDEO DARS BO'YICHA VAZIFALAR TABS */}
+          <div className="rounded-2xl border border-border bg-card p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--torii)] px-1">
+              Video dars boʻyicha vazifalar
+            </span>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {sidebarTabs.map((st) => {
+                const Icon = st.icon;
+                const active = activeTab === st.key;
+                const done = completedSections.includes(st.key);
+                const unlocked = isStepUnlocked(st.key);
+                return (
+                  <button
+                    key={st.key}
+                    type="button"
+                    disabled={!unlocked}
+                    onClick={() => unlocked && setActiveTab(st.key)}
+                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
+                      !unlocked
+                        ? 'bg-secondary/30 text-muted-foreground/50 cursor-not-allowed'
+                        : active
+                        ? 'bg-[var(--torii)] text-white shadow-[0_2px_0_var(--torii-shadow)] cursor-pointer'
+                        : done
+                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 cursor-pointer'
+                        : 'bg-secondary/60 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer'
+                    }`}
+                  >
+                    {unlocked ? <Icon className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                    <span>{st.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {/* 2. TAB 1: KOTOBA (LUG'AT) */}
           {activeTab === 'kotoba' && (
@@ -1419,7 +1477,7 @@ export default function LessonPlayerPage() {
                 </Link>
               ) : (
                 <Link
-                  href={`/${lang}/dashboard/courses/${courseId}`}
+                  href={`/${lang}/dashboard`}
                   className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-primary text-white font-bold text-[14px] shadow-lg hover:bg-primary/90 transition-all cursor-pointer"
                 >
                   <CheckCircle2 className="h-4 w-4" />
@@ -1451,23 +1509,28 @@ export default function LessonPlayerPage() {
                 const Icon = t.icon;
                 const isActive = activeTab === t.key;
                 const isTabDone = completedSections.includes(t.key);
+                const unlocked = isStepUnlocked(t.key);
 
                 return (
                   <button
                     key={t.key}
                     type="button"
+                    disabled={!unlocked}
                     title={theaterMode ? t.label : undefined}
                     onClick={() => {
+                      if (!unlocked) return;
                       setActiveTab(t.key);
-                      setTheaterMode(false); // Boshqa bo'limga o'tganda video rejimidan avtomatik chiqish
+                      setTheaterMode(false);
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className={`relative flex items-center transition-all duration-200 cursor-pointer ${
-                      isActive
-                        ? 'bg-primary text-white shadow-md'
+                    className={`relative flex items-center transition-all duration-200 ${
+                      !unlocked
+                        ? 'bg-secondary/30 text-muted-foreground/50 cursor-not-allowed'
+                        : isActive
+                        ? 'bg-primary text-white shadow-md cursor-pointer'
                         : isTabDone
-                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20'
-                        : 'bg-secondary/60 text-muted-foreground hover:bg-secondary hover:text-foreground'
+                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer'
+                        : 'bg-secondary/60 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer'
                     } ${
                       theaterMode
                         ? 'w-full justify-between px-3.5 py-2.5 rounded-xl text-[13px] font-semibold lg:justify-center lg:w-12 lg:h-12 lg:mx-auto lg:rounded-2xl lg:px-0 lg:py-0'
@@ -1475,7 +1538,11 @@ export default function LessonPlayerPage() {
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
-                      <Icon className={`h-4 w-4 shrink-0 ${theaterMode ? 'lg:scale-110' : ''}`} />
+                      {unlocked ? (
+                        <Icon className={`h-4 w-4 shrink-0 ${theaterMode ? 'lg:scale-110' : ''}`} />
+                      ) : (
+                        <Lock className={`h-4 w-4 shrink-0 ${theaterMode ? 'lg:scale-110' : ''}`} />
+                      )}
                       <span className={theaterMode ? 'lg:hidden' : ''}>{t.label}</span>
                     </div>
                     {isTabDone && !isActive && (

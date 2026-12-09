@@ -43,7 +43,7 @@ export function StreakCalendar({ streakDays, activeDates }: StreakCalendarProps)
   const weekdays = calDict?.weekdays || ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
 
   return (
-    <div className="rounded-[28px] border border-border border-b-[4px] bg-card p-6 shadow-xs space-y-5">
+    <div className="h-full rounded-[28px] border border-border border-b-[4px] bg-card p-6 shadow-xs flex flex-col justify-between space-y-4">
       <div className="flex items-center justify-between">
         <h3 className="text-[18px] font-bold text-foreground">
           {calDict?.title || 'Kalendar'}

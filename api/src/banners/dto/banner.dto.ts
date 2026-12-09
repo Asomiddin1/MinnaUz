@@ -51,7 +51,7 @@ export class CreateBannerDto {
 
   @ApiPropertyOptional({
     description: 'Tugma havolasi (URL)',
-    example: '/dashboard/courses',
+    example: '/dashboard',
   })
   @IsOptional()
   @IsString()

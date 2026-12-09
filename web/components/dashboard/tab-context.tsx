@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
+import { api } from '@/lib/api';
 
 export type DashboardTabId =
   | 'home'
@@ -12,6 +13,14 @@ export type DashboardTabId =
   | 'store'
   | 'translate'
   | 'ai';
+
+export type JlptLevel = 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
+
+export const JLPT_LEVELS: readonly JlptLevel[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
+
+export function isJlptLevel(val: unknown): val is JlptLevel {
+  return typeof val === 'string' && JLPT_LEVELS.includes(val as JlptLevel);
+}
 
 const VALID_TABS: DashboardTabId[] = [
   'home',
@@ -27,6 +36,10 @@ const VALID_TABS: DashboardTabId[] = [
 interface DashboardTabContextType {
   activeTab: DashboardTabId;
   setActiveTab: (tab: DashboardTabId) => void;
+  activeLevel: JlptLevel;
+  setActiveLevel: (level: JlptLevel) => void;
+  changeLevel: (level: JlptLevel) => Promise<void>;
+  levelVersion: number;
 }
 
 const DashboardTabContext = React.createContext<DashboardTabContextType | undefined>(undefined);
@@ -50,6 +63,8 @@ function DashboardTabSync({
     }
     if (tabParam && VALID_TABS.includes(tabParam as DashboardTabId)) {
       setActiveTab(tabParam as DashboardTabId);
+    } else if (!tabParam && pathname && /^\/([a-z]{2}\/)?dashboard\/?$/.test(pathname)) {
+      setActiveTab('home');
     }
   }, [searchParams, setActiveTab, router, pathname]);
 
@@ -58,9 +73,45 @@ function DashboardTabSync({
 
 export function DashboardTabProvider({ children }: { children: React.ReactNode }) {
   const [activeTab, setActiveTab] = React.useState<DashboardTabId>('home');
+  const [activeLevel, setActiveLevel] = React.useState<JlptLevel>('N5');
+  const [levelVersion, setLevelVersion] = React.useState(0);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    api
+      .getStudyPlan()
+      .then((plan) => {
+        if (!cancelled && isJlptLevel(plan?.targetLevel)) {
+          setActiveLevel(plan.targetLevel);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const changeLevel = React.useCallback(async (level: JlptLevel) => {
+    setActiveLevel(level);
+    try {
+      await api.saveStudyPlan({ targetLevel: level });
+    } catch {
+      // ignore network error, UI still reflects selection
+    }
+    setLevelVersion((v) => v + 1);
+  }, []);
 
   return (
-    <DashboardTabContext.Provider value={{ activeTab, setActiveTab }}>
+    <DashboardTabContext.Provider
+      value={{
+        activeTab,
+        setActiveTab,
+        activeLevel,
+        setActiveLevel,
+        changeLevel,
+        levelVersion,
+      }}
+    >
       <React.Suspense fallback={null}>
         <DashboardTabSync setActiveTab={setActiveTab} />
       </React.Suspense>
