@@ -249,7 +249,7 @@ export async function createHttpApp(
         const meta = baseToolMetadata.get(toolName);
         if (!meta) continue;
         try {
-          PermissionEngine.enforceAuthAndPermissions(toolName, meta.policy, context);
+          PermissionEngine.enforce(toolName, meta.policy, context);
         } catch (err: unknown) {
           if (err instanceof McpSecurityError) {
             const enrichedErr =

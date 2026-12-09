@@ -6,6 +6,7 @@ import {
   createSign,
   createVerify,
   generateKeyPairSync,
+  randomBytes,
   timingSafeEqual,
 } from 'crypto';
 import * as fs from 'fs';
@@ -53,6 +54,8 @@ export class OAuthKeysService implements OnModuleInit {
   private privateKeyPem!: string;
   private publicKeyPem!: string;
   private confirmationSecret!: string;
+  /** One-time confirmation tokens already consumed (jti -> expiry epoch seconds). */
+  private readonly usedConfirmationJtis = new Map<string, number>();
 
   onModuleInit() {
     this.initializeKeys();
@@ -246,15 +249,19 @@ export class OAuthKeysService implements OnModuleInit {
     userId: string;
     action: string;
     targetId: string;
+    argsHash?: string;
     ttlSeconds?: number;
   }): { confirmationToken: string; expiresAt: string } {
     this.initializeKeys();
-    const exp = Math.floor(Date.now() / 1000) + (data.ttlSeconds ?? 120);
+    const exp = Math.floor(Date.now() / 1000) + (data.ttlSeconds ?? 300);
+    const jti = randomBytes(16).toString('base64url');
     const payload = toBase64Url(
       JSON.stringify({
         u: data.userId,
         a: data.action,
         t: data.targetId,
+        h: data.argsHash,
+        jti,
         exp,
       }),
     );
@@ -267,33 +274,86 @@ export class OAuthKeysService implements OnModuleInit {
     };
   }
 
-  verifyConfirmationToken(
+  private readConfirmationToken(
     token: string,
-    expected: { userId: string; action: string; targetId: string },
-  ): boolean {
+    expected: {
+      userId: string;
+      action: string;
+      targetId: string;
+      argsHash?: string;
+    },
+  ): { jti: string; exp: number } | null {
     this.initializeKeys();
     const parts = token.split('.');
-    if (parts.length !== 2) return false;
+    if (parts.length !== 2) return null;
     const [payload, sig] = parts;
     const expectedSig = toBase64Url(
       createHmac('sha256', this.confirmationSecret).update(payload).digest(),
     );
     const a = Buffer.from(sig);
     const b = Buffer.from(expectedSig);
-    if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
+    if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
 
     try {
       const parsed = JSON.parse(fromBase64Url(payload).toString('utf8'));
       const now = Math.floor(Date.now() / 1000);
-      return (
+      const matches =
         typeof parsed.exp === 'number' &&
         now < parsed.exp &&
         parsed.u === expected.userId &&
         parsed.a === expected.action &&
-        parsed.t === expected.targetId
-      );
+        parsed.t === expected.targetId &&
+        (expected.argsHash === undefined || parsed.h === expected.argsHash);
+
+      if (!matches) return null;
+      return {
+        jti: typeof parsed.jti === 'string' ? parsed.jti : '',
+        exp: parsed.exp,
+      };
     } catch {
+      return null;
+    }
+  }
+
+  verifyConfirmationToken(
+    token: string,
+    expected: {
+      userId: string;
+      action: string;
+      targetId: string;
+      argsHash?: string;
+    },
+  ): boolean {
+    return this.readConfirmationToken(token, expected) !== null;
+  }
+
+  /**
+   * Verifies and atomically consumes a confirmation token so it can be used
+   * only once. Expired/consumed tokens are rejected.
+   */
+  verifyAndConsumeConfirmationToken(
+    token: string,
+    expected: {
+      userId: string;
+      action: string;
+      targetId: string;
+      argsHash?: string;
+    },
+  ): boolean {
+    const parsed = this.readConfirmationToken(token, expected);
+    if (!parsed) return false;
+
+    const now = Math.floor(Date.now() / 1000);
+    for (const [jti, exp] of this.usedConfirmationJtis) {
+      if (exp <= now) this.usedConfirmationJtis.delete(jti);
+    }
+
+    if (parsed.jti && this.usedConfirmationJtis.has(parsed.jti)) {
       return false;
     }
+    if (parsed.jti) {
+      this.usedConfirmationJtis.set(parsed.jti, parsed.exp);
+    }
+    return true;
   }
 }

@@ -34,6 +34,8 @@ export class SecurityContext {
   public readonly grantId?: string;
   public readonly authHint?: string;
   public readonly authError?: 'invalid_token';
+  /** JWT ID of the one-time confirmation token, if this tool requires confirmation. */
+  public readonly _requiresConfirmation?: string | null;
 
   constructor(options: {
     requestId: string;
@@ -45,6 +47,7 @@ export class SecurityContext {
     grantId?: string;
     authHint?: string;
     authError?: 'invalid_token';
+    _requiresConfirmation?: string | null;
   }) {
     this.requestId = options.requestId;
     this.transport = options.transport ?? 'internal';
@@ -56,12 +59,13 @@ export class SecurityContext {
     this.grantId = options.grantId;
     this.authHint = options.authHint;
     this.authError = options.authError;
+    // The tool registration middleware sets this when it knows the tool requires confirmation.
+    // It is the jti that must be included in the confirmationToken payload.
+    this._requiresConfirmation = options._requiresConfirmation ?? null;
+      options._requiresConfirmation ?? null;
   }
 
-  public assertAuthenticated(toolName: string): asserts this is {
-    user: AuthenticatedUserClaims;
-    rawBearerToken: string;
-  } {
+  public assertAuthenticated(toolName: string): asserts this is { user: AuthenticatedUserClaims; rawBearerToken: string } {
     if (!this.isAuthenticated || !this.user || !this.rawBearerToken) {
       const extraHint = this.authHint ? ` ${this.authHint}` : '';
       throw new McpSecurityError(
@@ -85,12 +89,28 @@ export class SecurityContext {
 
   public assertRole(allowedRoles: string[], toolName: string): void {
     this.assertAuthenticated(toolName);
-    if (!allowedRoles.includes(this.user.role)) {
+    if (!allowedRoles.includes(this.user!.role)) {
       throw new McpSecurityError(
-        `Tool '${toolName}' requires role [${allowedRoles.join(', ')}]. Current role '${this.user.role}' is not permitted.`,
+        `Tool '${toolName}' requires role [${allowedRoles.join(', ')}]. Current role '${this.user!.role}' is not permitted.`,
         -32003,
         { tool: toolName, error: 'forbidden_role', requiredRoles: allowedRoles }
       );
     }
+  }
+
+  /**
+   * Returns true if the current tool requires a one-time confirmation token
+   * (e.g. tier-4 destructive/financial mutations).
+   */
+  public requiresConfirmation(): boolean {
+    return !!this._requiresConfirmation;
+  }
+
+  /**
+   * Gets the confirmation jti that must be included in the args
+   * (e.g. `confirmationToken` parsed and verified against this jti).
+   */
+  public confirmationJti(): string | undefined {
+    return this._requiresConfirmation ?? undefined;
   }
 }

@@ -221,4 +221,28 @@ export class ConfirmActionDto {
   @IsString()
   @MaxLength(200)
   targetId!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  argsHash?: string;
+}
+
+export class VerifyConfirmActionDto {
+  @IsString()
+  @MaxLength(4096)
+  token!: string;
+
+  @IsString()
+  @MaxLength(100)
+  action!: string;
+
+  @IsString()
+  @MaxLength(200)
+  targetId!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  argsHash?: string;
 }

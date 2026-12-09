@@ -17,12 +17,29 @@ export const USER_WRITE_SCOPES = ['write:progress', 'write:tests'] as const;
 
 export const TEACHER_SCOPES = ['teacher:read', 'teacher:write'] as const;
 
-export const ADMIN_SCOPES = [
+/**
+ * Admin scopes available to the regular ADMIN role (content, tests, teachers, shop).
+ */
+export const ADMIN_BASE_SCOPES = [
   'admin:read',
-  'admin:users',
   'admin:courses',
+  'admin:tests',
+  'admin:teachers',
+  'admin:shop',
+] as const;
+
+/**
+ * Additional scopes reserved for SUPER_ADMIN (user roles, finance, system).
+ */
+export const SUPER_ADMIN_ONLY_SCOPES = [
+  'admin:users',
   'admin:finance',
   'admin:system',
+] as const;
+
+export const ADMIN_SCOPES = [
+  ...ADMIN_BASE_SCOPES,
+  ...SUPER_ADMIN_ONLY_SCOPES,
 ] as const;
 
 export const ALL_OAUTH_SCOPES = [
@@ -43,7 +60,8 @@ export function filterScopesForRole(
   const allowedByClient = new Set(clientAllowedScopes);
   const userSet = new Set<string>([...USER_READ_SCOPES, ...USER_WRITE_SCOPES]);
   const teacherSet = new Set<string>(TEACHER_SCOPES);
-  const adminSet = new Set<string>(ADMIN_SCOPES);
+  const adminBaseSet = new Set<string>(ADMIN_BASE_SCOPES);
+  const superAdminOnlySet = new Set<string>(SUPER_ADMIN_ONLY_SCOPES);
 
   const uniqueRequested = Array.from(
     new Set(requestedScopes.map((s) => s.trim()).filter(Boolean)),
@@ -60,9 +78,13 @@ export function filterScopesForRole(
         role === Role.SUPER_ADMIN
       );
     }
-    if (adminSet.has(scope)) {
+    if (superAdminOnlySet.has(scope)) {
       return role === Role.SUPER_ADMIN;
     }
+    if (adminBaseSet.has(scope)) {
+      return role === Role.ADMIN || role === Role.SUPER_ADMIN;
+    }
+    // Unknown admin scope: never grant implicitly.
     return false;
   });
 }

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -27,6 +28,7 @@ import {
   RegisterClientDto,
   RevokeTokenDto,
   TokenRequestDto,
+  VerifyConfirmActionDto,
 } from './dto/oauth.dto';
 import { UnifiedJwtAuthGuard } from './guards/unified-jwt-auth.guard';
 
@@ -155,6 +157,35 @@ export class OAuthController {
       userId,
       action: dto.action,
       targetId: dto.targetId,
+      argsHash: dto.argsHash,
     });
+  }
+
+  @Post('confirm-action/verify')
+  @UseGuards(UnifiedJwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Verify and consume a one-time MCP confirmation token',
+  })
+  verifyConfirmation(
+    @CurrentUser('id') userId: string,
+    @Body() dto: VerifyConfirmActionDto,
+  ) {
+    const valid = this.keysService.verifyAndConsumeConfirmationToken(
+      dto.token,
+      {
+        userId,
+        action: dto.action,
+        targetId: dto.targetId,
+        argsHash: dto.argsHash,
+      },
+    );
+    if (!valid) {
+      throw new BadRequestException(
+        'Invalid, expired or already used confirmation token',
+      );
+    }
+    return { valid: true };
   }
 }
