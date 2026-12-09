@@ -189,6 +189,67 @@ export class SaveStudyPlanDto {
   isConfigured?: boolean;
 }
 
+export class SaveOnboardingDto {
+  @ApiPropertyOptional({
+    description: 'Yaponiya bilan qiziqish sababi',
+    example: 'career',
+  })
+  @IsOptional()
+  @IsString()
+  japanReason?: string;
+
+  @ApiPropertyOptional({
+    description: 'Yapon tilini oʻrganish maqsadi',
+    example: 'jlpt',
+  })
+  @IsOptional()
+  @IsString()
+  learningGoal?: string;
+
+  @ApiPropertyOptional({
+    description: 'Hozirgi daraja (self-assessment)',
+    example: 'beginner',
+  })
+  @IsOptional()
+  @IsString()
+  currentLevel?: string;
+
+  @ApiPropertyOptional({
+    description: 'Haftalik oʻqish rejasi',
+    example: 'evening',
+  })
+  @IsOptional()
+  @IsString()
+  studyRhythm?: string;
+
+  @ApiPropertyOptional({
+    description: 'Maqsad JLPT darajasi (tanlanmasa tavsiya etiladi)',
+    example: 'N5',
+  })
+  @IsOptional()
+  @IsString()
+  targetLevel?: string;
+
+  @ApiPropertyOptional({ description: 'Haftalik maqsad soatlarda', example: 4 })
+  @IsOptional()
+  @IsNumber()
+  weeklyGoalHours?: number;
+
+  @ApiPropertyOptional({
+    description: 'Maqsad muddati (oylarda). Berilmasa avtomatik hisoblanadi.',
+    example: 6,
+  })
+  @IsOptional()
+  @IsNumber()
+  targetMonths?: number;
+}
+
+export class SelectMainCourseDto {
+  @ApiProperty({ description: 'Tanlangan asosiy kurs ID yoki slug' })
+  @IsString()
+  courseId: string;
+}
+
 export class ToggleFlashcardDto {
   @ApiProperty({ description: 'Kotoba (Lugʻat) ID', example: 'uuid' })
   @IsString()

@@ -348,9 +348,16 @@ export class AuthService {
       });
     });
 
+    const studyPlan = await this.prisma.userStudyPlan.findUnique({
+      where: { userId: user.id },
+      select: { isConfigured: true, completedAt: true },
+    });
+    const needsOnboarding = !studyPlan || !studyPlan.isConfigured;
+
     return {
       accessToken,
       refreshToken,
+      needsOnboarding,
       user: {
         id: user.id,
         email: user.email,

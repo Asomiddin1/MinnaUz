@@ -13,6 +13,9 @@ export default function CoursesPage() {
   const [courses, setCourses] = React.useState<CourseListItem[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [selectedLevel, setSelectedLevel] = React.useState<string>('ALL');
+  
+  // Get user's target level from localStorage (set during onboarding)
+  const userLevel = typeof window !== 'undefined' ? localStorage.getItem('minna_user_level') || 'ALL' : 'ALL';
 
   React.useEffect(() => {
     async function loadCourses() {
@@ -30,9 +33,12 @@ export default function CoursesPage() {
 
   const levels = ['ALL', 'N5', 'N4', 'N3', 'N2', 'N1'];
 
+  // Use user's stored level as default, but allow manual filtering
+  const effectiveLevel = userLevel === 'ALL' ? selectedLevel : userLevel;
+
   const filteredCourses = courses.filter((c) => {
-    if (selectedLevel === 'ALL') return true;
-    return c.level === selectedLevel;
+    if (effectiveLevel === 'ALL') return true;
+    return c.level === effectiveLevel;
   });
 
   const totalLessons = courses.reduce((acc, c) => acc + c.totalLessons, 0);
@@ -91,20 +97,28 @@ export default function CoursesPage() {
       {/* Level Filters */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {levels.map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => setSelectedLevel(lvl)}
-              className={`px-4 py-2 rounded-xl text-[13px] font-semibold transition-all duration-200 cursor-pointer ${
-                selectedLevel === lvl
-                  ? 'bg-foreground text-background shadow-xs'
-                  : 'bg-secondary/60 text-muted-foreground hover:bg-secondary hover:text-foreground'
-              }`}
-            >
-              {lvl === 'ALL' ? (cpDict?.allLevels || t?.video?.all || 'Barcha darajalar') : `JLPT ${lvl}`}
-            </button>
-          ))}
+          {levels.map((lvl) => {
+            // Determine if this level should be active: user's stored level OR selected filter
+            const isUserLevel = userLevel === lvl;
+            const isSelected = selectedLevel === lvl;
+            const isActive = isUserLevel || isSelected;
+            
+            return (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => {
+                  setSelectedLevel(lvl);
+                  // Save user level preference to localStorage
+                  if (typeof window !== 'undefined') {
+                    localStorage.setItem('minna_user_level', lvl);
+                  }
+                }}
+                className={`px-4 py-2 rounded-xl text-[13px] font-semibold transition-all duration-200 cursor-pointer ${isActive ? 'bg-foreground text-background shadow-xs' : 'bg-secondary/60 text-muted-foreground hover:bg-secondary hover:text-foreground'}`}>
+                {lvl === 'ALL' ? (cpDict?.allLevels || t?.video?.all || 'Barcha darajalar') : `JLPT ${lvl}`}
+              </button>
+            );
+          })}
         </div>
 
         <div className="text-[13px] text-muted-foreground font-medium">
