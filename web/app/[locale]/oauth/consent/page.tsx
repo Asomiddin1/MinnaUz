@@ -46,7 +46,7 @@ const SCOPE_LABELS: Record<string, { title: string; desc: string }> = {
   },
   'admin:users': {
     title: 'Foydalanuvchilarni boshqarish',
-    desc: 'Super Admin darajasida foydalanuvchi maʼlumotlarini boshqarish',
+    desc: 'Admin darajasida foydalanuvchilarni boshqarish (yangi admin yaratish faqat Super Admin)',
   },
   'admin:courses': {
     title: 'Kurslarni boshqarish',
@@ -66,11 +66,11 @@ const SCOPE_LABELS: Record<string, { title: string; desc: string }> = {
   },
   'admin:finance': {
     title: 'Vaucher, coin va obunalar',
-    desc: 'Super Admin darajasida coin, vaucher va obunalarni boshqarish',
+    desc: 'Admin va Super Admin darajasida coin, vaucher va obunalarni boshqarish',
   },
   'admin:system': {
     title: 'Tizim boshqaruvi',
-    desc: 'Super Admin tizim sozlamalari va audit amallari',
+    desc: 'Admin va Super Admin tizim sozlamalari va audit amallari',
   },
 };
 

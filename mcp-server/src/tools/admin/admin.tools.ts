@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { MinnaUzApiClient } from '../../services/api-client.js';
+import { McpSecurityError } from '../../core/security-context.js';
 import { ContextAccessor, registerProtectedTool } from '../../core/tool-registry.js';
 
-const SUPER_ADMIN_ONLY = ['SUPER_ADMIN'];
+const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
 
 export function registerAdminTools(
   server: McpServer,
@@ -14,8 +15,8 @@ export function registerAdminTools(
     server,
     getContext,
     'admin_get_platform_analytics',
-    'Get platform-wide analytics (users, active Pro subscribers, courses, tests, coins, active OAuth grants). Super Admin only.',
-    { tier: 4, requiredScopes: ['admin:read'], allowedRoles: SUPER_ADMIN_ONLY, readOnly: true },
+    'Get platform-wide analytics (users, active Pro subscribers, courses, tests, coins, active OAuth grants). Admin/Super Admin.',
+    { tier: 4, requiredScopes: ['admin:read'], allowedRoles: ADMIN_ROLES, readOnly: true },
     {},
     async (_args, context) =>
       apiClient.adminGetPlatformAnalytics(context.rawBearerToken!)
@@ -25,8 +26,8 @@ export function registerAdminTools(
     server,
     getContext,
     'admin_list_audit_logs',
-    'Inspect MCP and Admin security audit logs. Super Admin only.',
-    { tier: 4, requiredScopes: ['admin:read'], allowedRoles: SUPER_ADMIN_ONLY, readOnly: true },
+    'Inspect MCP and Admin security audit logs. Admin/Super Admin.',
+    { tier: 4, requiredScopes: ['admin:read'], allowedRoles: ADMIN_ROLES, readOnly: true },
     {
       limit: z.number().int().min(1).max(200).default(50),
       action: z.string().optional(),
@@ -39,8 +40,8 @@ export function registerAdminTools(
     server,
     getContext,
     'admin_list_users',
-    'Search and list platform users. Super Admin only.',
-    { tier: 4, requiredScopes: ['admin:users'], allowedRoles: SUPER_ADMIN_ONLY, readOnly: true },
+    'Search and list platform users. Admin/Super Admin.',
+    { tier: 4, requiredScopes: ['admin:users'], allowedRoles: ADMIN_ROLES, readOnly: true },
     {
       search: z.string().optional(),
       role: z.enum(['USER', 'TEACHER', 'ADMIN', 'SUPER_ADMIN']).optional(),
@@ -55,11 +56,11 @@ export function registerAdminTools(
     server,
     getContext,
     'admin_update_user',
-    'Update user profile, verification status, or role. Super Admin only; requires explicit confirmation (confirm=true).',
+    'Update user profile, verification status, or role (promoting/creating ADMIN or SUPER_ADMIN requires SUPER_ADMIN). Requires confirmation (confirm=true).',
     {
       tier: 4,
       requiredScopes: ['admin:users'],
-      allowedRoles: SUPER_ADMIN_ONLY,
+      allowedRoles: ADMIN_ROLES,
       requiresConfirmation: true,
     },
     {
@@ -70,20 +71,32 @@ export function registerAdminTools(
       confirm: z.boolean().optional(),
       confirmationToken: z.string().optional(),
     },
-    async ({ userId, fullName, role, isVerified }, context) =>
-      apiClient.adminUpdateUser(
+    async ({ userId, fullName, role, isVerified }, context) => {
+      if (
+        (role === 'ADMIN' || role === 'SUPER_ADMIN') &&
+        context.user?.role !== 'SUPER_ADMIN'
+      ) {
+        throw new McpSecurityError(
+          'Only SUPER_ADMIN can assign ADMIN or SUPER_ADMIN roles.',
+          -32003,
+          { error: 'insufficient_role', tool: 'admin_update_user' }
+        );
+      }
+
+      return apiClient.adminUpdateUser(
         userId,
         { fullName, role, isVerified },
         context.rawBearerToken!
-      )
+      );
+    }
   );
 
   registerProtectedTool(
     server,
     getContext,
     'admin_list_vouchers',
-    'List all promo/discount vouchers. Super Admin only.',
-    { tier: 4, requiredScopes: ['admin:finance'], allowedRoles: SUPER_ADMIN_ONLY, readOnly: true },
+    'List all promo/discount vouchers. Admin/Super Admin.',
+    { tier: 4, requiredScopes: ['admin:finance'], allowedRoles: ADMIN_ROLES, readOnly: true },
     {},
     async (_args, context) => apiClient.adminListVouchers(context.rawBearerToken!)
   );
@@ -92,11 +105,11 @@ export function registerAdminTools(
     server,
     getContext,
     'admin_create_voucher',
-    'Create a new platform voucher/promo code. Super Admin only; requires explicit confirmation (confirm=true).',
+    'Create a new platform voucher/promo code. Admin/Super Admin; requires explicit confirmation (confirm=true).',
     {
       tier: 4,
       requiredScopes: ['admin:finance'],
-      allowedRoles: SUPER_ADMIN_ONLY,
+      allowedRoles: ADMIN_ROLES,
       requiresConfirmation: true,
     },
     {
@@ -119,11 +132,11 @@ export function registerAdminTools(
     server,
     getContext,
     'admin_update_voucher',
-    'Update an existing voucher: maxUses, discountPercent, bonusCoins or expiresAt. Super Admin only; requires explicit confirmation (confirm=true).',
+    'Update an existing voucher: maxUses, discountPercent, bonusCoins or expiresAt. Admin/Super Admin; requires explicit confirmation (confirm=true).',
     {
       tier: 4,
       requiredScopes: ['admin:finance'],
-      allowedRoles: SUPER_ADMIN_ONLY,
+      allowedRoles: ADMIN_ROLES,
       requiresConfirmation: true,
     },
     {
@@ -147,8 +160,8 @@ export function registerAdminTools(
     server,
     getContext,
     'admin_list_user_coin_transactions',
-    'List recent coin transactions and current balance for a user. Super Admin only.',
-    { tier: 4, requiredScopes: ['admin:read'], allowedRoles: SUPER_ADMIN_ONLY, readOnly: true },
+    'List recent coin transactions and current balance for a user. Admin/Super Admin.',
+    { tier: 4, requiredScopes: ['admin:read'], allowedRoles: ADMIN_ROLES, readOnly: true },
     {
       userId: z.string(),
       limit: z.number().int().min(1).max(200).default(50),
@@ -161,11 +174,11 @@ export function registerAdminTools(
     server,
     getContext,
     'admin_adjust_user_coins',
-    'Adjust a user coin balance with a mandatory audit reason. Super Admin only; requires explicit confirmation (confirm=true).',
+    'Adjust a user coin balance with a mandatory audit reason. Admin/Super Admin; requires explicit confirmation (confirm=true).',
     {
       tier: 4,
       requiredScopes: ['admin:finance'],
-      allowedRoles: SUPER_ADMIN_ONLY,
+      allowedRoles: ADMIN_ROLES,
       requiresConfirmation: true,
     },
     {
@@ -183,11 +196,11 @@ export function registerAdminTools(
     server,
     getContext,
     'admin_grant_subscription',
-    'Manually grant a Pro subscription to a user. Super Admin only; requires explicit confirmation (confirm=true).',
+    'Manually grant a Pro subscription to a user. Admin/Super Admin; requires explicit confirmation (confirm=true).',
     {
       tier: 4,
       requiredScopes: ['admin:finance'],
-      allowedRoles: SUPER_ADMIN_ONLY,
+      allowedRoles: ADMIN_ROLES,
       requiresConfirmation: true,
     },
     {

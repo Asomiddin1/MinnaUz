@@ -18,7 +18,8 @@ export const USER_WRITE_SCOPES = ['write:progress', 'write:tests'] as const;
 export const TEACHER_SCOPES = ['teacher:read', 'teacher:write'] as const;
 
 /**
- * Admin scopes available to the regular ADMIN role (content, tests, teachers, shop).
+ * Admin scopes available to ADMIN and SUPER_ADMIN roles.
+ * (Creating/modifying ADMIN or SUPER_ADMIN user accounts remains restricted to SUPER_ADMIN in AdminService.)
  */
 export const ADMIN_BASE_SCOPES = [
   'admin:read',
@@ -29,7 +30,9 @@ export const ADMIN_BASE_SCOPES = [
 ] as const;
 
 /**
- * Additional scopes reserved for SUPER_ADMIN (user roles, finance, system).
+ * Additional admin scopes (user management, finance, system).
+ * Both ADMIN and SUPER_ADMIN receive these; user role elevation to ADMIN/SUPER_ADMIN
+ * is enforced separately in AdminService.
  */
 export const SUPER_ADMIN_ONLY_SCOPES = [
   'admin:users',
@@ -60,8 +63,7 @@ export function filterScopesForRole(
   const allowedByClient = new Set(clientAllowedScopes);
   const userSet = new Set<string>([...USER_READ_SCOPES, ...USER_WRITE_SCOPES]);
   const teacherSet = new Set<string>(TEACHER_SCOPES);
-  const adminBaseSet = new Set<string>(ADMIN_BASE_SCOPES);
-  const superAdminOnlySet = new Set<string>(SUPER_ADMIN_ONLY_SCOPES);
+  const adminSet = new Set<string>(ADMIN_SCOPES);
 
   const uniqueRequested = Array.from(
     new Set(requestedScopes.map((s) => s.trim()).filter(Boolean)),
@@ -78,10 +80,7 @@ export function filterScopesForRole(
         role === Role.SUPER_ADMIN
       );
     }
-    if (superAdminOnlySet.has(scope)) {
-      return role === Role.SUPER_ADMIN;
-    }
-    if (adminBaseSet.has(scope)) {
+    if (adminSet.has(scope)) {
       return role === Role.ADMIN || role === Role.SUPER_ADMIN;
     }
     // Unknown admin scope: never grant implicitly.
