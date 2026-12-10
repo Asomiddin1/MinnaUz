@@ -127,6 +127,20 @@ export default function TestRunnerPage() {
       const data = await api.getJlptTestBySlug(slug);
       setTest(data);
       setTimeLeft(data.durationMinutes * 60);
+      const hasM1 = data.questions.some(
+        (q) => q.section === 'MODULE_1_VOCAB' || q.section === 'KOTOBA'
+      );
+      const hasM2 = data.questions.some(
+        (q) =>
+          q.section === 'MODULE_2_GRAMMAR_READING' ||
+          q.section === 'BUNPOU' ||
+          q.section === 'DOKKAI'
+      );
+      const hasM3 = data.questions.some(
+        (q) => q.section === 'MODULE_3_LISTENING' || q.section === 'CHOUKAI'
+      );
+      if (!hasM1 && hasM2) setActiveModule('MODULE_2_GRAMMAR_READING');
+      else if (!hasM1 && !hasM2 && hasM3) setActiveModule('MODULE_3_LISTENING');
     } catch (err: any) {
       setError(err?.message || 'Testni yuklashda xatolik yuz berdi');
     } finally {
@@ -629,6 +643,17 @@ export default function TestRunnerPage() {
                 {q.contextText && (
                   <div className="p-4 rounded-2xl bg-secondary/20 border border-border/50 text-xs sm:text-sm font-medium text-foreground whitespace-pre-line leading-relaxed">
                     {q.contextText}
+                  </div>
+                )}
+
+                {/* Question Image */}
+                {q.imageUrl && (
+                  <div className="rounded-2xl border border-border/60 bg-secondary/10 p-2 inline-block max-w-lg">
+                    <img
+                      src={getMediaUrl(q.imageUrl)}
+                      alt={`Savol ${q.questionNumber} rasmi`}
+                      className="max-h-64 rounded-xl object-contain"
+                    />
                   </div>
                 )}
 

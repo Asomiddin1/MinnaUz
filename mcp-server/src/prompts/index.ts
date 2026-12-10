@@ -201,5 +201,68 @@ Requirements:
       ],
     })
   );
+
+  // 5. jlpt_test_author
+  server.prompt(
+    'jlpt_test_author',
+    'Generate JLPT test questions as strict JSON compatible with admin_validate_test_questions and admin_import_test_questions.',
+    {
+      level: z
+        .enum(['N5', 'N4', 'N3', 'N2', 'N1'])
+        .default('N5')
+        .describe('Target JLPT level'),
+      title: z
+        .string()
+        .describe('Test title, e.g. "JLPT N5 Mock Imtihon #3"'),
+      questionCount: z
+        .string()
+        .optional()
+        .describe('Approximate number of questions (default 15)'),
+    },
+    ({ level, title, questionCount }) => ({
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `You are a JLPT Exam Author for MinnaUz writing for Uzbek learners at JLPT ${level} level.
+
+Test title: "${title}"
+Target question count: ${questionCount || '15'}
+
+Produce a JSON array under "questions" (valid JSON only, no markdown fences) using sections:
+- "MODULE_1_VOCAB" (文字・語彙)
+- "MODULE_2_GRAMMAR_READING" (文法・読解)
+- "MODULE_3_LISTENING" (聴解 — include dialogue script in contextText)
+
+Example shape:
+{
+  "questions": [
+    {
+      "section": "MODULE_1_VOCAB",
+      "mondaiTitle": "問題1: 漢字の 読み方",
+      "questionNumber": 1,
+      "questionText": "毎朝、しんぶんを 読みます。",
+      "contextText": null,
+      "options": ["まいあさ", "まいばん", "まいあざ", "まいしゅう"],
+      "correctAnswer": "まいあさ",
+      "explanation": "Oʻzbek tilidagi aniq izoh.",
+      "points": 3,
+      "order": 1
+    }
+  ]
+}
+
+Rules:
+1. Every question must have 4 distinct options and correctAnswer must exactly match one of the options.
+2. Explanations must be clear and natural in Uzbek.
+3. Keep questionNumber unique per section in the batch.
+4. Validate first with admin_validate_test_questions, then save with admin_import_test_questions (confirm=true).
+`,
+          },
+        },
+      ],
+    })
+  );
 }
 

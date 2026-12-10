@@ -19,6 +19,9 @@ const DEFAULT_SCOPES = [
   'admin:read',
   'admin:users',
   'admin:courses',
+  'admin:tests',
+  'admin:teachers',
+  'admin:shop',
   'admin:finance',
   'admin:system',
 ].join(' ');
