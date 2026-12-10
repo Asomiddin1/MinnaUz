@@ -123,6 +123,17 @@ export class OAuthController {
     return this.oauthService.registerDynamicClient(dto);
   }
 
+  @Get('userinfo')
+  @UseGuards(UnifiedJwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Authenticated MCP/user profile claims for token hydration (any valid token)',
+  })
+  async getUserInfo(@CurrentUser() user: any) {
+    return user;
+  }
+
   @Get('grants')
   @UseGuards(UnifiedJwtAuthGuard)
   @ApiBearerAuth()

@@ -68,12 +68,13 @@ export class MinnaUzApiClient {
     throw new Error(`Unexpected error during ${action}: ${String(error)}`);
   }
 
-  /**
-   * Validates a Bearer token by querying /api/auth/me
-   */
-  async validateToken(token: string): Promise<AuthenticatedUserClaims> {
+  private async fetchUserClaims(
+    path: string,
+    token: string,
+    action: string
+  ): Promise<AuthenticatedUserClaims> {
     try {
-      const response = await this.client.get(resolveApiPath('/auth/me'), {
+      const response = await this.client.get(resolveApiPath(path), {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = response.data;
@@ -87,13 +88,30 @@ export class MinnaUzApiClient {
         streakDays: data.streakDays,
       };
     } catch (error) {
-      this.handleError(error, 'token validation');
+      this.handleError(error, action);
+    }
+  }
+
+  /**
+   * Validates a Bearer token by querying /api/oauth/userinfo (falls back to /api/auth/me on 404).
+   */
+  async validateToken(token: string): Promise<AuthenticatedUserClaims> {
+    try {
+      return await this.fetchUserClaims('/oauth/userinfo', token, 'token validation');
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.includes('Resource not found for token validation')
+      ) {
+        return this.fetchUserClaims('/auth/me', token, 'token validation');
+      }
+      throw error;
     }
   }
 
   // === USER ENDPOINTS ===
   async getMyProfile(token: string) {
-    return this.validateToken(token);
+    return this.fetchUserClaims('/auth/me', token, 'profile lookup');
   }
 
   async getMySubscription(token: string): Promise<UserSubscriptionDto> {

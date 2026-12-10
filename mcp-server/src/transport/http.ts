@@ -17,6 +17,7 @@ interface JsonRpcLikeMessage {
   method?: string;
   params?: {
     name?: string;
+    arguments?: Record<string, unknown>;
   };
 }
 
@@ -52,6 +53,18 @@ function sendSecurityHttpError(
   resourceMetadataUrl: string,
   rpcId: string | number | null = null
 ): void {
+  if (err.code === -32004) {
+    res.status(200).json({
+      jsonrpc: '2.0',
+      result: {
+        content: [{ type: 'text', text: err.message }],
+        isError: true,
+      },
+      id: rpcId,
+    });
+    return;
+  }
+
   const isForbidden = err.code === -32003;
   const errorKind = typeof err.data?.error === 'string' ? err.data.error : '';
 
@@ -259,9 +272,19 @@ export async function createHttpApp(
         const meta = baseToolMetadata.get(toolName);
         if (!meta) continue;
         try {
-          PermissionEngine.enforce(toolName, meta.policy, context);
+          PermissionEngine.enforce(
+            toolName,
+            meta.policy,
+            context,
+            msg.params?.arguments
+          );
         } catch (err: unknown) {
           if (err instanceof McpSecurityError) {
+            if (err.code === -32004) {
+              // Confirmation errors are argument-level prompts, not HTTP 401/403 auth failures.
+              // Let the MCP SDK tool handler return a standard 200 isError prompt.
+              continue;
+            }
             const enrichedErr =
               err.code === -32001 && meta.policy.requiredScopes?.length
                 ? new McpSecurityError(err.message, err.code, {
