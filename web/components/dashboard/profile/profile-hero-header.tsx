@@ -15,7 +15,8 @@ import {
   Sun,
   Target,
 } from 'lucide-react';
-import { ThemeAnimationType, useModeAnimation } from 'react-theme-switch-animation';
+import { useModeAnimation } from 'react-theme-switch-animation';
+import { TELEGRAM_THEME_ANIMATION } from '@/lib/theme';
 import { UserAvatar } from '@/components/shared/user-avatar';
 import type {
   JlptTestStats,
@@ -105,9 +106,7 @@ export function ProfileHeroHeader({
   testStats,
 }: ProfileHeroHeaderProps) {
   const { ref: themeBtnRef, toggleSwitchTheme } = useModeAnimation({
-    animationType: ThemeAnimationType.CIRCLE,
-    duration: 400,
-    easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+    ...TELEGRAM_THEME_ANIMATION,
     isDarkMode: theme === 'dark',
     onDarkModeChange: (isDark) => {
       onSetTheme(isDark ? 'dark' : 'light');

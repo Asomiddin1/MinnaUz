@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Moon, Sun, ShieldCheck, ArrowUpRight, Menu } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
-import { useThemeCtx } from '@/lib/theme';
+import { useAnimatedTheme } from '@/lib/theme';
 import { LanguageSwitcher } from '@/components/shared/language-switcher';
 import { LogoMark } from '@/components/intro/Logo';
 
@@ -15,7 +15,7 @@ export function AdminHeader({
   onMenuClick?: () => void;
 }) {
   const { lang, t } = useLang();
-  const { theme, toggle } = useThemeCtx();
+  const { theme, ref: themeBtnRef, toggleSwitchTheme } = useAnimatedTheme();
   const pathname = usePathname();
 
   const getBreadcrumb = () => {
@@ -109,8 +109,9 @@ export function AdminHeader({
         <LanguageSwitcher />
 
         <button
+          ref={themeBtnRef}
           type="button"
-          onClick={toggle}
+          onClick={() => void toggleSwitchTheme()}
           aria-label="Toggle theme"
           className="grid h-8.5 w-8.5 sm:h-9 sm:w-9 place-items-center rounded-lg border border-border text-foreground transition-colors hover:bg-secondary cursor-pointer"
         >

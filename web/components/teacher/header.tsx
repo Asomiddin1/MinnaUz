@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Moon, Sun, GraduationCap, Menu, PanelLeft, PanelLeftClose } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
-import { useThemeCtx } from '@/lib/theme';
+import { useAnimatedTheme } from '@/lib/theme';
 import { LanguageSwitcher } from '@/components/shared/language-switcher';
 import { LogoMark } from '@/components/intro/Logo';
 
@@ -19,7 +19,7 @@ export function TeacherHeader({
   onToggleCollapse?: () => void;
 }) {
   const { lang, t } = useLang();
-  const { theme, toggle } = useThemeCtx();
+  const { theme, ref: themeBtnRef, toggleSwitchTheme } = useAnimatedTheme();
   const pathname = usePathname();
 
   const getBreadcrumb = () => {
@@ -110,8 +110,9 @@ export function TeacherHeader({
 
         {/* Theme Toggle */}
         <button
+          ref={themeBtnRef}
           type="button"
-          onClick={toggle}
+          onClick={() => void toggleSwitchTheme()}
           title={theme === 'dark' ? 'Yorugʻ rejim' : 'Qorongʻu rejim'}
           className="flex h-9 w-9 items-center justify-center rounded-xl border border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-secondary/70 transition-[background-color,color,box-shadow] cursor-pointer shadow-2xs"
         >
