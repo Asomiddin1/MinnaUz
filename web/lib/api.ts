@@ -512,7 +512,7 @@ export interface GlobalSearchResult {
   };
 }
 
-export type JlptLevel = 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
+export type JlptLevel = 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'OTHER';
 export type JlptCategory = 'MOCK_EXAM' | 'VOCABULARY_KANJI' | 'GRAMMAR_READING' | 'LISTENING';
 
 export interface JlptTestItem {
@@ -607,6 +607,9 @@ export interface JlptUserTestHistoryItem {
 }
 
 export interface AdminJlptTestItem extends JlptTestItem {
+  courseId?: string | null;
+  authorId?: string | null;
+  course?: { id: string; title: string; level: JlptLevel } | null;
   attemptsCount: number;
   createdAt: string;
   updatedAt: string;
@@ -618,6 +621,7 @@ export interface AdminJlptQuestionItem extends JlptQuestionItem {
 }
 
 export interface AdminJlptTestDetail extends Omit<AdminJlptTestItem, 'questionCount'> {
+  resolvedAudioUrl?: string | null;
   questions: AdminJlptQuestionItem[];
 }
 
@@ -1671,6 +1675,41 @@ class ApiClient {
     return this.request<{ success: boolean; message: string }>(`/admin/tests/${id}`, {
       method: 'DELETE',
     });
+  }
+
+  async adminDuplicateTest(id: string) {
+    return this.request<AdminJlptTestItem>(`/admin/tests/${id}/duplicate`, {
+      method: 'POST',
+    });
+  }
+
+  async adminBulkImportQuestions(
+    testId: string,
+    data: { dryRun?: boolean; mode?: 'merge' | 'replace'; questions: any[] }
+  ) {
+    return this.request<{
+      dryRun?: boolean;
+      valid?: boolean;
+      testId: string;
+      mode: string;
+      count?: number;
+      created?: number;
+      updated?: number;
+      total?: number;
+    }>(`/admin/tests/${testId}/questions/bulk`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async adminReorderQuestions(testId: string, questionIds: string[]) {
+    return this.request<{ success: boolean; updatedCount: number }>(
+      `/admin/tests/${testId}/questions/reorder`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ questionIds }),
+      }
+    );
   }
 
   async adminAddQuestion(testId: string, data: any) {

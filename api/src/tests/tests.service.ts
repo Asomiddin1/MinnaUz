@@ -3,6 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubmitTestDto } from './dto/submit-test.dto';
@@ -12,13 +13,87 @@ import {
   UpdateTestDto,
   CreateQuestionDto,
   UpdateQuestionDto,
+  BulkTestQuestionsDto,
+  BulkQuestionItemDto,
 } from './dto/admin-test.dto';
+import { CloudflareR2StorageService } from '../upload/cloudflare-r2-storage.service';
 
 @Injectable()
 export class TestsService {
   private readonly logger = new Logger(TestsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly storage?: CloudflareR2StorageService,
+  ) {}
+
+  private async resolveAudioPlaybackUrl(
+    audioUrl?: string | null,
+  ): Promise<string | null> {
+    if (!audioUrl) return null;
+    const trimmed = audioUrl.trim();
+    if (!trimmed) return null;
+
+    if (
+      trimmed.startsWith('http://') ||
+      trimmed.startsWith('https://') ||
+      trimmed.startsWith('/')
+    ) {
+      return trimmed;
+    }
+
+    if (this.storage && trimmed.startsWith('audio/')) {
+      try {
+        return await this.storage.createPresignedDownloadUrl(trimmed, 7200);
+      } catch (err) {
+        this.logger.warn(
+          `Failed to sign test audio URL [${trimmed}]: ${String(err)}`,
+        );
+      }
+    }
+
+    return trimmed;
+  }
+
+  private normalizeOptionalRef(value?: string | null): string | null | undefined {
+    if (value === undefined) return undefined;
+    if (value === null) return null;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+
+  private normalizeOptionsAndAnswer(
+    options: unknown,
+    correctAnswer: string,
+    label = 'Savol',
+  ): { options: string[]; correctAnswer: string } {
+    if (!Array.isArray(options)) {
+      throw new BadRequestException(`${label}: variantlar roʻyxati notoʻgʻri`);
+    }
+
+    const cleanedOptions = options
+      .map((opt) => (typeof opt === 'string' ? opt.trim() : ''))
+      .filter((opt) => opt.length > 0);
+
+    if (cleanedOptions.length < 2 || cleanedOptions.length > 4) {
+      throw new BadRequestException(
+        `${label}: 2 tadan 4 tagacha boʻsh boʻlmagan variant kiritilishi shart`,
+      );
+    }
+
+    const cleanedAnswer = correctAnswer?.trim() || '';
+    if (!cleanedAnswer) {
+      throw new BadRequestException(`${label}: toʻgʻri javob boʻsh boʻlmasligi kerak`);
+    }
+
+    if (!cleanedOptions.includes(cleanedAnswer)) {
+      throw new BadRequestException(
+        `${label}: toʻgʻri javob ("${cleanedAnswer}") variantlar roʻyxatida boʻlishi shart`,
+      );
+    }
+
+    return { options: cleanedOptions, correctAnswer: cleanedAnswer };
+  }
 
   // 1. Get all tests with user's latest status
   async findAll(userId?: string, query?: QueryTestsDto) {
@@ -151,7 +226,7 @@ export class TestsService {
       },
       include: {
         questions: {
-          orderBy: { order: 'asc' },
+          orderBy: [{ order: 'asc' }, { questionNumber: 'asc' }],
           select: {
             id: true,
             section: true,
@@ -200,8 +275,11 @@ export class TestsService {
       }
     }
 
+    const resolvedAudioUrl = await this.resolveAudioPlaybackUrl(test.audioUrl);
+
     return {
       ...test,
+      audioUrl: resolvedAudioUrl,
       latestResult: (test as any).userResults?.[0] || null,
     };
   }
@@ -393,10 +471,32 @@ export class TestsService {
   // =====================================
 
   // Admin: Get all tests (including unpublished)
-  async adminFindAll() {
+  async adminFindAll(filters?: {
+    level?: string;
+    category?: string;
+    search?: string;
+    isPublished?: string;
+  }) {
+    const where: any = {};
+    if (filters?.level) where.level = filters.level;
+    if (filters?.category) where.category = filters.category;
+    if (filters?.isPublished === 'true') where.isPublished = true;
+    if (filters?.isPublished === 'false') where.isPublished = false;
+    if (filters?.search?.trim()) {
+      const q = filters.search.trim();
+      where.OR = [
+        { title: { contains: q, mode: 'insensitive' } },
+        { slug: { contains: q, mode: 'insensitive' } },
+      ];
+    }
+
     const tests = await this.prisma.jlptTest.findMany({
+      where,
       orderBy: [{ level: 'desc' }, { order: 'asc' }],
       include: {
+        course: {
+          select: { id: true, title: true, level: true },
+        },
         _count: {
           select: {
             questions: true,
@@ -418,11 +518,14 @@ export class TestsService {
     const test = await this.prisma.jlptTest.findUnique({
       where: { id },
       include: {
+        course: {
+          select: { id: true, title: true, level: true },
+        },
         questions: {
           orderBy: [
-            { section: 'asc' },
             { order: 'asc' },
             { questionNumber: 'asc' },
+            { section: 'asc' },
           ],
         },
         _count: {
@@ -438,37 +541,60 @@ export class TestsService {
       throw new NotFoundException('Test topilmadi');
     }
 
+    const resolvedAudioUrl = await this.resolveAudioPlaybackUrl(test.audioUrl);
+
     return {
       ...test,
+      resolvedAudioUrl,
       questionCount: test._count.questions,
       attemptsCount: test._count.userResults,
     };
   }
 
   // Admin: Create new test
-  async adminCreateTest(dto: CreateTestDto) {
+  async adminCreateTest(dto: CreateTestDto, currentUserId?: string) {
+    const cleanSlug = dto.slug.trim();
     const existing = await this.prisma.jlptTest.findUnique({
-      where: { slug: dto.slug },
+      where: { slug: cleanSlug },
     });
 
     if (existing) {
       throw new BadRequestException('Bu slug bilan test allaqachon mavjud');
     }
 
+    const courseId = this.normalizeOptionalRef(dto.courseId);
+    if (courseId) {
+      const course = await this.prisma.course.findUnique({
+        where: { id: courseId },
+        select: { id: true },
+      });
+      if (!course) {
+        throw new NotFoundException('Bogʻlanayotgan kurs topilmadi');
+      }
+    }
+
+    const authorId =
+      this.normalizeOptionalRef(dto.authorId) ?? currentUserId ?? null;
+
     return this.prisma.jlptTest.create({
       data: {
-        title: dto.title,
-        slug: dto.slug,
-        description: dto.description,
+        title: dto.title.trim(),
+        slug: cleanSlug,
+        description: this.normalizeOptionalRef(dto.description) ?? null,
         level: dto.level,
         category: dto.category || 'MOCK_EXAM',
         durationMinutes: dto.durationMinutes,
         passingScore: dto.passingScore ?? 60,
         totalScore: dto.totalScore ?? 180,
-        audioUrl: dto.audioUrl,
+        audioUrl: this.normalizeOptionalRef(dto.audioUrl) ?? null,
         order: dto.order ?? 1,
         isPublished: dto.isPublished ?? true,
         isPremium: dto.isPremium ?? false,
+        courseId: courseId ?? null,
+        authorId,
+      },
+      include: {
+        course: { select: { id: true, title: true, level: true } },
       },
     });
   }
@@ -478,33 +604,115 @@ export class TestsService {
     const test = await this.prisma.jlptTest.findUnique({ where: { id } });
     if (!test) throw new NotFoundException('Test topilmadi');
 
-    if (dto.slug && dto.slug !== test.slug) {
+    const nextSlug = dto.slug !== undefined ? dto.slug.trim() : undefined;
+    if (nextSlug && nextSlug !== test.slug) {
       const slugExists = await this.prisma.jlptTest.findUnique({
-        where: { slug: dto.slug },
+        where: { slug: nextSlug },
       });
       if (slugExists) {
         throw new BadRequestException('Bu slug bilan test allaqachon mavjud');
       }
     }
 
+    const courseId = this.normalizeOptionalRef(dto.courseId);
+    if (courseId) {
+      const course = await this.prisma.course.findUnique({
+        where: { id: courseId },
+        select: { id: true },
+      });
+      if (!course) {
+        throw new NotFoundException('Bogʻlanayotgan kurs topilmadi');
+      }
+    }
+
+    const authorId = this.normalizeOptionalRef(dto.authorId);
+
     return this.prisma.jlptTest.update({
       where: { id },
       data: {
-        title: dto.title ?? test.title,
-        slug: dto.slug ?? test.slug,
+        title: dto.title !== undefined ? dto.title.trim() : test.title,
+        slug: nextSlug ?? test.slug,
         description:
-          dto.description !== undefined ? dto.description : test.description,
+          dto.description !== undefined
+            ? (this.normalizeOptionalRef(dto.description) ?? null)
+            : test.description,
         level: dto.level ?? test.level,
         category: dto.category ?? test.category,
         durationMinutes: dto.durationMinutes ?? test.durationMinutes,
         passingScore: dto.passingScore ?? test.passingScore,
         totalScore: dto.totalScore ?? test.totalScore,
-        audioUrl: dto.audioUrl !== undefined ? dto.audioUrl : test.audioUrl,
+        audioUrl:
+          dto.audioUrl !== undefined
+            ? (this.normalizeOptionalRef(dto.audioUrl) ?? null)
+            : test.audioUrl,
         order: dto.order ?? test.order,
         isPublished:
           dto.isPublished !== undefined ? dto.isPublished : test.isPublished,
         isPremium: dto.isPremium !== undefined ? dto.isPremium : test.isPremium,
+        courseId: courseId !== undefined ? courseId : test.courseId,
+        authorId: authorId !== undefined ? authorId : test.authorId,
       },
+      include: {
+        course: { select: { id: true, title: true, level: true } },
+      },
+    });
+  }
+
+  // Admin: Duplicate test with all questions as draft
+  async adminDuplicateTest(id: string, currentUserId?: string) {
+    const source = await this.prisma.jlptTest.findUnique({
+      where: { id },
+      include: {
+        questions: {
+          orderBy: [{ order: 'asc' }, { questionNumber: 'asc' }],
+        },
+      },
+    });
+    if (!source) throw new NotFoundException('Test topilmadi');
+
+    const suffix = Date.now().toString().slice(-5);
+    const copySlug = `${source.slug}-copy-${suffix}`;
+
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.jlptTest.create({
+        data: {
+          title: `${source.title} (Nusxa)`,
+          slug: copySlug,
+          description: source.description,
+          level: source.level,
+          category: source.category,
+          durationMinutes: source.durationMinutes,
+          passingScore: source.passingScore,
+          totalScore: source.totalScore,
+          audioUrl: source.audioUrl,
+          order: source.order + 1,
+          isPublished: false,
+          isPremium: source.isPremium,
+          courseId: source.courseId,
+          authorId: currentUserId ?? source.authorId,
+        },
+      });
+
+      if (source.questions.length > 0) {
+        await tx.jlptQuestion.createMany({
+          data: source.questions.map((q) => ({
+            testId: created.id,
+            section: q.section,
+            mondaiTitle: q.mondaiTitle,
+            questionNumber: q.questionNumber,
+            questionText: q.questionText,
+            contextText: q.contextText,
+            imageUrl: q.imageUrl,
+            options: q.options as any,
+            correctAnswer: q.correctAnswer,
+            explanation: q.explanation,
+            points: q.points,
+            order: q.order,
+          })),
+        });
+      }
+
+      return created;
     });
   }
 
@@ -524,17 +732,23 @@ export class TestsService {
     });
     if (!test) throw new NotFoundException('Test topilmadi');
 
+    const { options, correctAnswer } = this.normalizeOptionsAndAnswer(
+      dto.options,
+      dto.correctAnswer,
+    );
+
     return this.prisma.jlptQuestion.create({
       data: {
         testId,
-        section: dto.section,
-        mondaiTitle: dto.mondaiTitle,
+        section: dto.section.trim(),
+        mondaiTitle: this.normalizeOptionalRef(dto.mondaiTitle) ?? null,
         questionNumber: dto.questionNumber,
-        questionText: dto.questionText,
-        contextText: dto.contextText,
-        options: dto.options,
-        correctAnswer: dto.correctAnswer,
-        explanation: dto.explanation,
+        questionText: dto.questionText.trim(),
+        contextText: this.normalizeOptionalRef(dto.contextText) ?? null,
+        imageUrl: this.normalizeOptionalRef(dto.imageUrl) ?? null,
+        options,
+        correctAnswer,
+        explanation: this.normalizeOptionalRef(dto.explanation) ?? null,
         points: dto.points ?? 3,
         order: dto.order ?? dto.questionNumber,
       },
@@ -548,21 +762,42 @@ export class TestsService {
     });
     if (!q) throw new NotFoundException('Savol topilmadi');
 
+    const candidateOptions = dto.options !== undefined ? dto.options : q.options;
+    const candidateAnswer =
+      dto.correctAnswer !== undefined ? dto.correctAnswer : q.correctAnswer;
+
+    const { options, correctAnswer } = this.normalizeOptionsAndAnswer(
+      candidateOptions,
+      candidateAnswer,
+    );
+
     return this.prisma.jlptQuestion.update({
       where: { id: questionId },
       data: {
-        section: dto.section ?? q.section,
+        section: dto.section !== undefined ? dto.section.trim() : q.section,
         mondaiTitle:
-          dto.mondaiTitle !== undefined ? dto.mondaiTitle : q.mondaiTitle,
+          dto.mondaiTitle !== undefined
+            ? (this.normalizeOptionalRef(dto.mondaiTitle) ?? null)
+            : q.mondaiTitle,
         questionNumber: dto.questionNumber ?? q.questionNumber,
-        questionText: dto.questionText ?? q.questionText,
+        questionText:
+          dto.questionText !== undefined
+            ? dto.questionText.trim()
+            : q.questionText,
         contextText:
-          dto.contextText !== undefined ? dto.contextText : q.contextText,
-        options:
-          dto.options !== undefined ? (dto.options as any) : (q.options as any),
-        correctAnswer: dto.correctAnswer ?? q.correctAnswer,
+          dto.contextText !== undefined
+            ? (this.normalizeOptionalRef(dto.contextText) ?? null)
+            : q.contextText,
+        imageUrl:
+          dto.imageUrl !== undefined
+            ? (this.normalizeOptionalRef(dto.imageUrl) ?? null)
+            : q.imageUrl,
+        options,
+        correctAnswer,
         explanation:
-          dto.explanation !== undefined ? dto.explanation : q.explanation,
+          dto.explanation !== undefined
+            ? (this.normalizeOptionalRef(dto.explanation) ?? null)
+            : q.explanation,
         points: dto.points ?? q.points,
         order: dto.order ?? q.order,
       },
@@ -578,5 +813,240 @@ export class TestsService {
 
     await this.prisma.jlptQuestion.delete({ where: { id: questionId } });
     return { success: true, message: "Savol muvaffaqiyatli o'chirildi" };
+  }
+
+  // Admin: Reorder questions
+  async adminReorderQuestions(testId: string, questionIds: string[]) {
+    const test = await this.prisma.jlptTest.findUnique({
+      where: { id: testId },
+      select: { id: true },
+    });
+    if (!test) throw new NotFoundException('Test topilmadi');
+
+    const existingQuestions = await this.prisma.jlptQuestion.findMany({
+      where: { testId },
+      select: { id: true },
+    });
+
+    const existingIdSet = new Set(existingQuestions.map((q) => q.id));
+    for (const qId of questionIds) {
+      if (!existingIdSet.has(qId)) {
+        throw new BadRequestException(
+          `Savol (${qId}) ushbu testga tegishli emas`,
+        );
+      }
+    }
+
+    await this.prisma.$transaction(
+      questionIds.map((qId, index) =>
+        this.prisma.jlptQuestion.update({
+          where: { id: qId },
+          data: {
+            order: index + 1,
+            questionNumber: index + 1,
+          },
+        }),
+      ),
+    );
+
+    return { success: true, updatedCount: questionIds.length };
+  }
+
+  // Admin: Bulk import / update questions atomically
+  async adminBulkSaveQuestions(testId: string, dto: BulkTestQuestionsDto) {
+    const test = await this.prisma.jlptTest.findUnique({
+      where: { id: testId },
+      select: { id: true },
+    });
+    if (!test) throw new NotFoundException('Test topilmadi');
+
+    const mode = dto.mode ?? 'merge';
+    const items = dto.questions || [];
+    if (items.length === 0) {
+      throw new BadRequestException('Kamida 1 ta savol yuborilishi shart');
+    }
+
+    const normalizedItems = items.map((item, idx) =>
+      this.validateBulkQuestionItem(item, idx),
+    );
+
+    if (mode === 'merge') {
+      const seenKeys = new Set<string>();
+      for (let i = 0; i < normalizedItems.length; i++) {
+        const item = normalizedItems[i];
+        if (!item.id) {
+          const key = `${item.section}::${item.questionNumber}`;
+          if (seenKeys.has(key)) {
+            throw new BadRequestException(
+              `Batch ichida takroriy savol raqami: ${item.section} №${item.questionNumber}`,
+            );
+          }
+          seenKeys.add(key);
+        }
+      }
+    }
+
+    if (dto.dryRun) {
+      return {
+        dryRun: true,
+        valid: true,
+        testId,
+        mode,
+        count: normalizedItems.length,
+      };
+    }
+
+    const stats = await this.prisma.$transaction(async (tx) => {
+      let created = 0;
+      let updated = 0;
+
+      if (mode === 'replace') {
+        await tx.jlptQuestion.deleteMany({ where: { testId } });
+        for (const item of normalizedItems) {
+          await tx.jlptQuestion.create({
+            data: {
+              testId,
+              section: item.section,
+              mondaiTitle: item.mondaiTitle,
+              questionNumber: item.questionNumber,
+              questionText: item.questionText,
+              contextText: item.contextText,
+              imageUrl: item.imageUrl,
+              options: item.options,
+              correctAnswer: item.correctAnswer,
+              explanation: item.explanation,
+              points: item.points,
+              order: item.order,
+            },
+          });
+          created++;
+        }
+        return { created, updated };
+      }
+
+      // mode === 'merge'
+      for (const item of normalizedItems) {
+        if (item.id) {
+          const existingById = await tx.jlptQuestion.findUnique({
+            where: { id: item.id },
+            select: { id: true, testId: true },
+          });
+          if (!existingById) {
+            throw new NotFoundException(`Savol topilmadi (id: ${item.id})`);
+          }
+          if (existingById.testId !== testId) {
+            throw new BadRequestException(
+              `Savol (id: ${item.id}) boshqa testga tegishli`,
+            );
+          }
+          await tx.jlptQuestion.update({
+            where: { id: item.id },
+            data: {
+              section: item.section,
+              mondaiTitle: item.mondaiTitle,
+              questionNumber: item.questionNumber,
+              questionText: item.questionText,
+              contextText: item.contextText,
+              imageUrl: item.imageUrl,
+              options: item.options,
+              correctAnswer: item.correctAnswer,
+              explanation: item.explanation,
+              points: item.points,
+              order: item.order,
+            },
+          });
+          updated++;
+        } else {
+          const existingNatural = await tx.jlptQuestion.findFirst({
+            where: {
+              testId,
+              section: item.section,
+              questionNumber: item.questionNumber,
+            },
+            select: { id: true },
+          });
+          if (existingNatural) {
+            await tx.jlptQuestion.update({
+              where: { id: existingNatural.id },
+              data: {
+                mondaiTitle: item.mondaiTitle,
+                questionText: item.questionText,
+                contextText: item.contextText,
+                imageUrl: item.imageUrl,
+                options: item.options,
+                correctAnswer: item.correctAnswer,
+                explanation: item.explanation,
+                points: item.points,
+                order: item.order,
+              },
+            });
+            updated++;
+          } else {
+            await tx.jlptQuestion.create({
+              data: {
+                testId,
+                section: item.section,
+                mondaiTitle: item.mondaiTitle,
+                questionNumber: item.questionNumber,
+                questionText: item.questionText,
+                contextText: item.contextText,
+                imageUrl: item.imageUrl,
+                options: item.options,
+                correctAnswer: item.correctAnswer,
+                explanation: item.explanation,
+                points: item.points,
+                order: item.order,
+              },
+            });
+            created++;
+          }
+        }
+      }
+
+      return { created, updated };
+    });
+
+    return {
+      testId,
+      mode,
+      created: stats.created,
+      updated: stats.updated,
+      total: stats.created + stats.updated,
+    };
+  }
+
+  private validateBulkQuestionItem(item: BulkQuestionItemDto, idx: number) {
+    const label = `${idx + 1}-savol`;
+    const section = item.section?.trim() || 'MODULE_1_VOCAB';
+    const questionText = item.questionText?.trim();
+    if (!questionText) {
+      throw new BadRequestException(`${label}: questionText boʻsh boʻlmasligi kerak`);
+    }
+
+    const questionNumber = item.questionNumber ?? idx + 1;
+    if (!Number.isInteger(questionNumber) || questionNumber < 1) {
+      throw new BadRequestException(`${label}: questionNumber musbat butun son boʻlishi kerak`);
+    }
+
+    const { options, correctAnswer } = this.normalizeOptionsAndAnswer(
+      item.options,
+      item.correctAnswer || '',
+      label,
+    );
+
+    return {
+      id: item.id?.trim() || undefined,
+      section,
+      mondaiTitle: this.normalizeOptionalRef(item.mondaiTitle) ?? null,
+      questionNumber,
+      questionText,
+      contextText: this.normalizeOptionalRef(item.contextText) ?? null,
+      imageUrl: this.normalizeOptionalRef(item.imageUrl) ?? null,
+      options,
+      correctAnswer,
+      explanation: this.normalizeOptionalRef(item.explanation) ?? null,
+      points: item.points ?? 3,
+      order: item.order ?? questionNumber,
+    };
   }
 }

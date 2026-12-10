@@ -1,0 +1,184 @@
+name: Deploy Monorepo Services to Heroku
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'api/**'
+      - 'mcp-server/**'
+      - '.github/workflows/deploy-heroku.yml'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Qaysi servislarni deploy qilish kerak'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - both
+          - api
+          - mcp-server
+
+concurrency:
+  group: deploy-heroku-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+      mcp: ${{ steps.filter.outputs.mcp }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed services
+        id: filter
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TARGET="${{ github.event.inputs.target }}"
+            if [ "$TARGET" = "both" ] || [ "$TARGET" = "api" ]; then
+              echo "api=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "api=false" >> "$GITHUB_OUTPUT"
+            fi
+            if [ "$TARGET" = "both" ] || [ "$TARGET" = "mcp-server" ]; then
+              echo "mcp=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "mcp=false" >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+
+          BEFORE="${{ github.event.before }}"
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            echo "api=true" >> "$GITHUB_OUTPUT"
+            echo "mcp=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
+          if echo "$CHANGED" | grep -qE '^\.github/workflows/deploy-heroku\.yml$'; then
+            echo "api=true" >> "$GITHUB_OUTPUT"
+            echo "mcp=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if echo "$CHANGED" | grep -qE '^api/'; then
+            echo "api=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "api=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if echo "$CHANGED" | grep -qE '^mcp-server/'; then
+            echo "mcp=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "mcp=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy-api:
+    name: Test & Deploy API (minna-uz)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: api/package-lock.json
+
+      - name: Install, build & test API
+        working-directory: api
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Verify HEROKU_API_KEY secret
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: |
+          if [ -z "$HEROKU_API_KEY" ]; then
+            echo "::error::HEROKU_API_KEY secret is not configured in GitHub repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Deploy api/ subtree to Heroku (minna-uz)
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: |
+          cat > ~/.netrc <<EOF
+          machine git.heroku.com
+            login heroku
+            password ${HEROKU_API_KEY}
+          EOF
+          chmod 600 ~/.netrc
+          SPLIT_SHA=$(git subtree split --prefix=api HEAD)
+          git push https://git.heroku.com/minna-uz.git "${SPLIT_SHA}:refs/heads/main" --force
+
+      - name: Cleanup credentials
+        if: always()
+        run: rm -f ~/.netrc
+
+  deploy-mcp:
+    name: Test & Deploy MCP Server (minnauz-mcp)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.mcp == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: mcp-server/package-lock.json
+
+      - name: Install, build & test MCP Server
+        working-directory: mcp-server
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Verify HEROKU_API_KEY secret
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: |
+          if [ -z "$HEROKU_API_KEY" ]; then
+            echo "::error::HEROKU_API_KEY secret is not configured in GitHub repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Deploy mcp-server/ subtree to Heroku (minnauz-mcp)
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: |
+          cat > ~/.netrc <<EOF
+          machine git.heroku.com
+            login heroku
+            password ${HEROKU_API_KEY}
+          EOF
+          chmod 600 ~/.netrc
+          SPLIT_SHA=$(git subtree split --prefix=mcp-server HEAD)
+          git push https://git.heroku.com/minnauz-mcp.git "${SPLIT_SHA}:refs/heads/main" --force
+
+      - name: Cleanup credentials
+        if: always()
+        run: rm -f ~/.netrc

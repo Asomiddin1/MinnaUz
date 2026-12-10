@@ -4,7 +4,6 @@ import { MinnaUzApiClient } from '../../services/api-client.js';
 import { ContextAccessor, registerProtectedTool } from '../../core/tool-registry.js';
 
 const SUPER_ADMIN_ONLY = ['SUPER_ADMIN'];
-import { registerAdminTestTools } from './admin-tests.tools.js';
 
 export function registerAdminTools(
   server: McpServer,
@@ -21,8 +20,6 @@ export function registerAdminTools(
     async (_args, context) =>
       apiClient.adminGetPlatformAnalytics(context.rawBearerToken!)
   );
-
-  registerAdminTestTools(server, apiClient, getContext);
 
   registerProtectedTool(
     server,

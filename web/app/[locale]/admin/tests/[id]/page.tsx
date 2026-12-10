@@ -2,13 +2,12 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import {
   ArrowLeft,
   Plus,
   Edit2,
   Trash2,
-  CheckCircle2,
   AlertCircle,
   HelpCircle,
   BookOpen,
@@ -18,15 +17,49 @@ import {
   Loader2,
   Check,
   X,
-  Layers,
-  Clock,
+  UploadCloud,
+  Image as ImageIcon,
+  FileJson,
+  ArrowUp,
+  ArrowDown,
+  Copy,
+  Settings,
+  Play,
+  Pause,
+  Link as LinkIcon,
+  Crown,
 } from 'lucide-react';
 import {
   api,
   AdminJlptTestDetail,
   AdminJlptQuestionItem,
+  JlptCategory,
+  JlptLevel,
 } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
+import { getMediaUrl } from '@/components/shared/user-avatar';
+
+const BULK_TEMPLATE = JSON.stringify(
+  {
+    questions: [
+      {
+        section: 'MODULE_1_VOCAB',
+        mondaiTitle: '問題1: 漢字の 読み方',
+        questionNumber: 1,
+        questionText: '毎朝、しんぶんを 読みます。',
+        contextText: null,
+        imageUrl: null,
+        options: ['まいあさ', 'まいばん', 'まいあざ', 'まいしゅう'],
+        correctAnswer: 'まいあさ',
+        explanation: '「毎朝」soʻzi "まいあさ" (har kuni ertalab) deb oʻqiladi.',
+        points: 3,
+        order: 1,
+      },
+    ],
+  },
+  null,
+  2
+);
 
 export default function AdminTestQuestionsPage() {
   const { lang } = useLang();
@@ -36,28 +69,79 @@ export default function AdminTestQuestionsPage() {
   const [test, setTest] = React.useState<AdminJlptTestDetail | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [bannerMsg, setBannerMsg] = React.useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   // Active module filter
   const [activeModule, setActiveModule] = React.useState<string>('ALL');
+
+  // Audio player state
+  const audioRef = React.useRef<HTMLAudioElement | null>(null);
+  const [isPlayingAudio, setIsPlayingAudio] = React.useState(false);
+  const [audioCurrentTime, setAudioCurrentTime] = React.useState(0);
+  const [audioDuration, setAudioDuration] = React.useState(0);
 
   // Question Modal state
   const [isModalOpen, setIsModalOpen] = React.useState(false);
   const [editingQuestion, setEditingQuestion] = React.useState<AdminJlptQuestionItem | null>(null);
   const [modalLoading, setModalLoading] = React.useState(false);
   const [modalError, setModalError] = React.useState<string | null>(null);
+  const [isUploadingImage, setIsUploadingImage] = React.useState(false);
+  const imageInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  // Form fields
+  // Question Form fields
   const [formData, setFormData] = React.useState({
     section: 'MODULE_1_VOCAB',
     mondaiTitle: '',
     questionNumber: 1,
     questionText: '',
     contextText: '',
+    imageUrl: '',
     options: ['', '', '', ''],
     correctAnswerIndex: 0,
     explanation: '',
     points: 3,
+    order: 1,
   });
+
+  // Test Edit Modal state
+  const [testModalOpen, setTestModalOpen] = React.useState(false);
+  const [testForm, setTestForm] = React.useState({
+    title: '',
+    slug: '',
+    description: '',
+    level: 'N5' as JlptLevel,
+    category: 'MOCK_EXAM' as JlptCategory,
+    durationMinutes: 105,
+    passingScore: 80,
+    totalScore: 180,
+    audioUrl: '',
+    order: 1,
+    isPublished: true,
+    isPremium: false,
+  });
+  const [testModalLoading, setTestModalLoading] = React.useState(false);
+  const [testModalError, setTestModalError] = React.useState<string | null>(null);
+  const [isUploadingTestAudio, setIsUploadingTestAudio] = React.useState(false);
+  const testAudioInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  // Bulk JSON Import Modal state
+  const [bulkModalOpen, setBulkModalOpen] = React.useState(false);
+  const [bulkJson, setBulkJson] = React.useState('');
+  const [bulkMode, setBulkMode] = React.useState<'merge' | 'replace'>('merge');
+  const [bulkLoading, setBulkLoading] = React.useState(false);
+  const [bulkError, setBulkError] = React.useState<string | null>(null);
+  const [bulkPreview, setBulkPreview] = React.useState<{
+    valid: boolean;
+    count: number;
+    mode: string;
+  } | null>(null);
+  const jsonFileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  // Reorder loading
+  const [reordering, setReordering] = React.useState(false);
 
   // Delete modal state
   const [deletingQuestionId, setDeletingQuestionId] = React.useState<string | null>(null);
@@ -81,6 +165,98 @@ export default function AdminTestQuestionsPage() {
     loadTest();
   }, [loadTest]);
 
+  const formatTime = (secs: number) => {
+    if (!secs || isNaN(secs)) return '00:00';
+    const m = Math.floor(secs / 60);
+    const s = Math.floor(secs % 60);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  const toggleAudio = () => {
+    if (!audioRef.current) return;
+    if (isPlayingAudio) {
+      audioRef.current.pause();
+      setIsPlayingAudio(false);
+    } else {
+      audioRef.current
+        .play()
+        .then(() => setIsPlayingAudio(true))
+        .catch(() => {});
+    }
+  };
+
+  const handleOpenEditTest = () => {
+    if (!test) return;
+    setTestForm({
+      title: test.title,
+      slug: test.slug,
+      description: test.description || '',
+      level: test.level,
+      category: test.category || 'MOCK_EXAM',
+      durationMinutes: test.durationMinutes,
+      passingScore: test.passingScore,
+      totalScore: test.totalScore,
+      audioUrl: test.audioUrl || '',
+      order: test.order || 1,
+      isPublished: test.isPublished,
+      isPremium: test.isPremium ?? false,
+    });
+    setTestModalError(null);
+    setTestModalOpen(true);
+  };
+
+  const handleUploadTestAudio = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingTestAudio(true);
+    setTestModalError(null);
+    try {
+      const res = await api.uploadAudio(file);
+      if (res.url) {
+        setTestForm((prev) => ({ ...prev, audioUrl: res.url }));
+      }
+    } catch (err: any) {
+      setTestModalError(err?.message || 'Audio yuklashda xatolik');
+    } finally {
+      setIsUploadingTestAudio(false);
+      if (testAudioInputRef.current) testAudioInputRef.current.value = '';
+    }
+  };
+
+  const handleSaveTestSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!testForm.title.trim() || !testForm.slug.trim()) {
+      setTestModalError('Test nomi va slug kiritilishi shart');
+      return;
+    }
+
+    setTestModalLoading(true);
+    setTestModalError(null);
+    try {
+      await api.adminUpdateTest(testId, {
+        title: testForm.title.trim(),
+        slug: testForm.slug.trim(),
+        description: testForm.description.trim() || null,
+        level: testForm.level,
+        category: testForm.category,
+        durationMinutes: Number(testForm.durationMinutes),
+        passingScore: Number(testForm.passingScore),
+        totalScore: Number(testForm.totalScore),
+        audioUrl: testForm.audioUrl.trim() || null,
+        order: Number(testForm.order) || 1,
+        isPublished: testForm.isPublished,
+        isPremium: testForm.isPremium,
+      });
+      setTestModalOpen(false);
+      setBannerMsg({ type: 'success', text: 'Test sozlamalari yangilandi!' });
+      await loadTest();
+    } catch (err: any) {
+      setTestModalError(err?.message || 'Testni saqlashda xatolik');
+    } finally {
+      setTestModalLoading(false);
+    }
+  };
+
   const handleOpenCreate = () => {
     setEditingQuestion(null);
     const nextNumber = (test?.questions?.length || 0) + 1;
@@ -90,10 +266,12 @@ export default function AdminTestQuestionsPage() {
       questionNumber: nextNumber,
       questionText: '',
       contextText: '',
+      imageUrl: '',
       options: ['', '', '', ''],
       correctAnswerIndex: 0,
       explanation: '',
       points: 3,
+      order: nextNumber,
     });
     setModalError(null);
     setIsModalOpen(true);
@@ -101,20 +279,69 @@ export default function AdminTestQuestionsPage() {
 
   const handleOpenEdit = (q: AdminJlptQuestionItem) => {
     setEditingQuestion(q);
-    const correctIdx = q.options?.indexOf(q.correctAnswer) ?? 0;
+    const opts = Array.isArray(q.options) ? q.options : [];
+    const normalized = opts.length >= 4 ? opts.slice(0, 4) : [...opts, '', '', '', ''].slice(0, 4);
+    const correctIdx = normalized.indexOf(q.correctAnswer);
     setFormData({
       section: q.section,
       mondaiTitle: q.mondaiTitle || '',
       questionNumber: q.questionNumber,
       questionText: q.questionText,
       contextText: q.contextText || '',
-      options: q.options?.length === 4 ? q.options : [...q.options, '', '', '', ''].slice(0, 4),
+      imageUrl: q.imageUrl || '',
+      options: normalized,
       correctAnswerIndex: correctIdx >= 0 ? correctIdx : 0,
       explanation: q.explanation || '',
       points: q.points || 3,
+      order: q.order || q.questionNumber,
     });
     setModalError(null);
     setIsModalOpen(true);
+  };
+
+  const handleDuplicateQuestion = async (q: AdminJlptQuestionItem) => {
+    const nextNum = (test?.questions?.length || 0) + 1;
+    try {
+      await api.adminAddQuestion(testId, {
+        section: q.section,
+        mondaiTitle: q.mondaiTitle || undefined,
+        questionNumber: nextNum,
+        questionText: `${q.questionText} (Nusxa)`,
+        contextText: q.contextText || undefined,
+        imageUrl: q.imageUrl || undefined,
+        options: q.options,
+        correctAnswer: q.correctAnswer,
+        explanation: q.explanation || undefined,
+        points: q.points || 3,
+        order: nextNum,
+      });
+      setBannerMsg({ type: 'success', text: 'Savol nusxalandi!' });
+      await loadTest();
+    } catch (err: any) {
+      setBannerMsg({ type: 'error', text: err?.message || 'Savolni nusxalashda xatolik' });
+    }
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      setModalError('Rasm hajmi 20 MB dan oshmasligi kerak');
+      return;
+    }
+    setIsUploadingImage(true);
+    setModalError(null);
+    try {
+      const res = await api.uploadImage(file);
+      if (res.url) {
+        setFormData((prev) => ({ ...prev, imageUrl: res.url }));
+      }
+    } catch (err: any) {
+      setModalError(err?.message || 'Rasm yuklashda xatolik');
+    } finally {
+      setIsUploadingImage(false);
+      if (imageInputRef.current) imageInputRef.current.value = '';
+    }
   };
 
   const handleOptionChange = (idx: number, val: string) => {
@@ -133,15 +360,15 @@ export default function AdminTestQuestionsPage() {
       return;
     }
 
-    const filledOptions = formData.options.map((o) => o.trim());
-    if (filledOptions.some((o) => !o)) {
-      setModalError('Barcha 4 ta variant toʻldirilishi shart');
+    const filledOptions = formData.options.map((o) => o.trim()).filter(Boolean);
+    if (filledOptions.length < 2) {
+      setModalError('Kamida 2 ta (odatda 4 ta) variant toʻldirilishi shart');
       return;
     }
 
-    const correctAnswer = filledOptions[formData.correctAnswerIndex];
-    if (!correctAnswer) {
-      setModalError('Toʻgʻri javobni tanlang');
+    const selectedOption = formData.options[formData.correctAnswerIndex]?.trim();
+    if (!selectedOption) {
+      setModalError('Toʻgʻri javob sifatida boʻsh boʻlmagan variantni tanlang');
       return;
     }
 
@@ -151,21 +378,24 @@ export default function AdminTestQuestionsPage() {
     try {
       const payload = {
         section: formData.section,
-        mondaiTitle: formData.mondaiTitle.trim() || undefined,
-        questionNumber: Number(formData.questionNumber),
+        mondaiTitle: formData.mondaiTitle.trim() || null,
+        questionNumber: Number(formData.questionNumber) || 1,
         questionText: formData.questionText.trim(),
-        contextText: formData.contextText.trim() || undefined,
+        contextText: formData.contextText.trim() || null,
+        imageUrl: formData.imageUrl.trim() || null,
         options: filledOptions,
-        correctAnswer,
-        explanation: formData.explanation.trim() || undefined,
-        points: Number(formData.points),
-        order: Number(formData.questionNumber),
+        correctAnswer: selectedOption,
+        explanation: formData.explanation.trim() || null,
+        points: Number(formData.points) || 3,
+        order: Number(formData.order) || Number(formData.questionNumber) || 1,
       };
 
       if (editingQuestion) {
         await api.adminUpdateQuestion(editingQuestion.id, payload);
+        setBannerMsg({ type: 'success', text: 'Savol muvaffaqiyatli yangilandi!' });
       } else {
         await api.adminAddQuestion(testId, payload);
+        setBannerMsg({ type: 'success', text: 'Yangi savol qoʻshildi!' });
       }
 
       setIsModalOpen(false);
@@ -183,11 +413,107 @@ export default function AdminTestQuestionsPage() {
     try {
       await api.adminDeleteQuestion(deletingQuestionId);
       setDeletingQuestionId(null);
+      setBannerMsg({ type: 'success', text: 'Savol oʻchirildi.' });
       await loadTest();
     } catch (err: any) {
       alert(err?.message || 'Savolni oʻchirishda xatolik yuz berdi');
     } finally {
       setIsDeleting(false);
+    }
+  };
+
+  const handleMoveQuestion = async (questionId: string, direction: 'UP' | 'DOWN') => {
+    if (!test?.questions || reordering) return;
+    const all = [...test.questions];
+    const index = all.findIndex((q) => q.id === questionId);
+    if (index < 0) return;
+    const swapIndex = direction === 'UP' ? index - 1 : index + 1;
+    if (swapIndex < 0 || swapIndex >= all.length) return;
+
+    const [moved] = all.splice(index, 1);
+    all.splice(swapIndex, 0, moved);
+
+    setReordering(true);
+    try {
+      await api.adminReorderQuestions(
+        testId,
+        all.map((q) => q.id)
+      );
+      await loadTest();
+    } catch (err: any) {
+      setBannerMsg({ type: 'error', text: err?.message || 'Tartiblashda xatolik' });
+    } finally {
+      setReordering(false);
+    }
+  };
+
+  const parseBulkPayload = () => {
+    const parsed = JSON.parse(bulkJson);
+    const questions = Array.isArray(parsed) ? parsed : parsed?.questions;
+    if (!Array.isArray(questions) || questions.length === 0) {
+      throw new Error('JSON ichida kamida 1 ta savoldan iborat "questions" massivi boʻlishi kerak');
+    }
+    return questions;
+  };
+
+  const handleBulkValidate = async () => {
+    setBulkError(null);
+    setBulkPreview(null);
+    setBulkLoading(true);
+    try {
+      const questions = parseBulkPayload();
+      const res = await api.adminBulkImportQuestions(testId, {
+        dryRun: true,
+        mode: bulkMode,
+        questions,
+      });
+      setBulkPreview({
+        valid: !!res.valid,
+        count: res.count ?? questions.length,
+        mode: res.mode,
+      });
+    } catch (err: any) {
+      setBulkError(err?.message || 'JSON formati yoki savollar validatsiyadan oʻtmadi');
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
+  const handleBulkImport = async () => {
+    setBulkError(null);
+    setBulkLoading(true);
+    try {
+      const questions = parseBulkPayload();
+      const res = await api.adminBulkImportQuestions(testId, {
+        dryRun: false,
+        mode: bulkMode,
+        questions,
+      });
+      setBulkModalOpen(false);
+      setBannerMsg({
+        type: 'success',
+        text: `Bulk import yakunlandi: ${res.created ?? 0} ta yaratildi, ${res.updated ?? 0} ta yangilandi.`,
+      });
+      await loadTest();
+    } catch (err: any) {
+      setBulkError(err?.message || 'Bulk importda xatolik yuz berdi');
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
+  const handleJsonFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setBulkJson(text);
+      setBulkError(null);
+      setBulkPreview(null);
+    } catch {
+      setBulkError('Faylni oʻqib boʻlmadi');
+    } finally {
+      if (jsonFileInputRef.current) jsonFileInputRef.current.value = '';
     }
   };
 
@@ -253,37 +579,81 @@ export default function AdminTestQuestionsPage() {
     );
   }
 
+  const audioPlaybackUrl = test.resolvedAudioUrl || (test.audioUrl ? getMediaUrl(test.audioUrl) : '');
+
   return (
     <div className="space-y-6 pb-20 animate-in fade-in duration-300">
       {/* Top Breadcrumb & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/50">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-border/50">
         <div className="space-y-1">
           <Link
             href={`/${lang}/admin/tests`}
             className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground hover:text-foreground transition-all cursor-pointer mb-1"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Mock imtihonlar roʻyxatiga qaytish</span>
+            <span>Testlar roʻyxatiga qaytish</span>
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="px-2 py-0.5 rounded-lg bg-primary/10 text-primary text-xs font-black">
               {test.level}
             </span>
+            <span className="px-2 py-0.5 rounded-lg bg-secondary text-muted-foreground text-[11px] font-bold">
+              {test.category}
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${
+                test.isPublished
+                  ? 'bg-emerald-500/10 text-emerald-500'
+                  : 'bg-amber-500/10 text-amber-500'
+              }`}
+            >
+              {test.isPublished ? 'Faol' : 'Qoralama'}
+            </span>
+            {test.isPremium && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-yellow-500/15 text-yellow-600 dark:text-yellow-400 text-[11px] font-bold">
+                <Crown className="h-3 w-3" /> PRO
+              </span>
+            )}
             <h1 className="text-lg sm:text-xl font-black text-foreground">{test.title}</h1>
           </div>
           <p className="text-xs text-muted-foreground">
-            Jami {test.questions.length} ta savol • {test.durationMinutes} daqiqa • {test.totalScore} ball
+            Jami {test.questions.length} ta savol • {test.durationMinutes} daqiqa • Oʻtish:{' '}
+            {test.passingScore}/{test.totalScore} ball
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleOpenEditTest}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl border border-border/60 bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-all cursor-pointer shadow-xs"
+          >
+            <Settings className="h-3.5 w-3.5 text-primary" />
+            <span>Test sozlamalari</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setBulkJson('');
+              setBulkError(null);
+              setBulkPreview(null);
+              setBulkModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl border border-border/60 bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-all cursor-pointer shadow-xs"
+          >
+            <FileJson className="h-3.5 w-3.5 text-emerald-500" />
+            <span>Bulk JSON Import</span>
+          </button>
+
           <Link
             href={`/${lang}/dashboard/tests/${test.slug}`}
             target="_blank"
             className="px-3.5 py-2 rounded-2xl border border-border/60 bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-all cursor-pointer shadow-xs"
           >
-            Foydalanuvchi sifatida koʻrish ↗
+            Talaba koʻrinishi ↗
           </Link>
+
           <button
             type="button"
             onClick={handleOpenCreate}
@@ -294,6 +664,85 @@ export default function AdminTestQuestionsPage() {
           </button>
         </div>
       </div>
+
+      {bannerMsg && (
+        <div
+          className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-xs font-semibold ${
+            bannerMsg.type === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+              : 'bg-destructive/10 border-destructive/30 text-destructive'
+          }`}
+        >
+          <span>{bannerMsg.text}</span>
+          <button
+            type="button"
+            onClick={() => setBannerMsg(null)}
+            className="text-muted-foreground hover:text-foreground cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Choukai Audio Player */}
+      {audioPlaybackUrl && (
+        <div className="p-4 sm:p-5 rounded-2xl border border-blue-500/30 bg-blue-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <audio
+            ref={audioRef}
+            src={audioPlaybackUrl}
+            onTimeUpdate={() =>
+              audioRef.current && setAudioCurrentTime(audioRef.current.currentTime)
+            }
+            onLoadedMetadata={() =>
+              audioRef.current && setAudioDuration(audioRef.current.duration || 0)
+            }
+            onEnded={() => setIsPlayingAudio(false)}
+          />
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={toggleAudio}
+              className="h-10 w-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm hover:bg-blue-500 cursor-pointer"
+            >
+              {isPlayingAudio ? (
+                <Pause className="h-4 w-4 fill-current" />
+              ) : (
+                <Play className="h-4 w-4 fill-current ml-0.5" />
+              )}
+            </button>
+            <div>
+              <p className="text-xs font-bold text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
+                <Headphones className="h-3.5 w-3.5" />
+                <span>Choukai Audio Treki</span>
+              </p>
+              <p className="text-[11px] text-muted-foreground font-mono truncate max-w-xs">
+                {test.audioUrl}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 w-full sm:w-72">
+            <span className="text-[11px] font-mono text-muted-foreground">
+              {formatTime(audioCurrentTime)}
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={audioDuration || 100}
+              value={audioCurrentTime}
+              onChange={(e) => {
+                const t = Number(e.target.value);
+                if (audioRef.current) audioRef.current.currentTime = t;
+                setAudioCurrentTime(t);
+              }}
+              className="w-full h-1.5 rounded-lg bg-border accent-blue-600 cursor-pointer"
+            />
+            <span className="text-[11px] font-mono text-muted-foreground">
+              {formatTime(audioDuration)}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* 3 Module Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
@@ -355,124 +804,176 @@ export default function AdminTestQuestionsPage() {
           <HelpCircle className="h-10 w-10 text-muted-foreground mx-auto" />
           <h3 className="text-base font-bold text-foreground">Bu modulda savol yoʻq</h3>
           <p className="text-xs text-muted-foreground">
-            Ushbu modulga birinchi savolni qoʻshish uchun pastdagi tugmani bosing.
+            Birinchi savolni qoʻshing yoki Bulk JSON Import dan foydalaning.
           </p>
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="px-4 py-2 rounded-xl bg-primary text-xs font-bold text-primary-foreground"
-          >
-            Yangi savol qoʻshish
-          </button>
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={handleOpenCreate}
+              className="px-4 py-2 rounded-xl bg-primary text-xs font-bold text-primary-foreground cursor-pointer"
+            >
+              Yangi savol qoʻshish
+            </button>
+            <button
+              type="button"
+              onClick={() => setBulkModalOpen(true)}
+              className="px-4 py-2 rounded-xl border border-border/60 bg-card text-xs font-bold text-foreground cursor-pointer"
+            >
+              Bulk JSON Import
+            </button>
+          </div>
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredQuestions.map((q) => (
-            <div
-              key={q.id}
-              className="rounded-3xl border border-border/60 bg-card p-5 sm:p-6 shadow-xs space-y-4 hover:border-primary/30 transition-colors"
-            >
-              {/* Question Top Row */}
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary text-xs font-black">
-                      № {q.questionNumber}
-                    </span>
-                    <span className="text-xs font-semibold text-muted-foreground">
-                      {q.section === 'MODULE_1_VOCAB' || q.section === 'KOTOBA'
-                        ? '1-Modul: 文字・語彙'
-                        : q.section === 'MODULE_2_GRAMMAR_READING' ||
-                          q.section === 'BUNPOU' ||
-                          q.section === 'DOKKAI'
-                        ? '2-Modul: 文法・読解'
-                        : '3-Modul: 聴解 (Audio)'}
-                    </span>
-                    <span className="text-xs text-muted-foreground font-mono">
-                      • {q.points} ball
-                    </span>
-                  </div>
+          {filteredQuestions.map((q) => {
+            const globalIndex = test.questions.findIndex((item) => item.id === q.id);
+            const isFirst = globalIndex <= 0;
+            const isLast = globalIndex >= test.questions.length - 1;
 
-                  {q.mondaiTitle && (
-                    <p className="text-xs font-semibold text-foreground/80 pt-0.5">
-                      {q.mondaiTitle}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEdit(q)}
-                    className="h-8 px-2.5 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary text-foreground text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                  >
-                    <Edit2 className="h-3.5 w-3.5 text-primary" />
-                    <span>Tahrirlash</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeletingQuestionId(q.id)}
-                    className="h-8 w-8 rounded-xl border border-destructive/20 bg-destructive/5 hover:bg-destructive/10 text-destructive flex items-center justify-center transition-all cursor-pointer"
-                    title="Oʻchirish"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Context if available */}
-              {q.contextText && (
-                <div className="p-3.5 rounded-2xl bg-secondary/20 border border-border/40 text-xs font-medium text-foreground whitespace-pre-line leading-relaxed">
-                  {q.contextText}
-                </div>
-              )}
-
-              {/* Question Text */}
-              <p className="text-sm sm:text-base font-bold text-foreground leading-relaxed">
-                {q.questionText}
-              </p>
-
-              {/* 4 Options Grid */}
-              <div className="grid gap-2 sm:grid-cols-2 pt-1">
-                {q.options?.map((opt, optIdx) => {
-                  const isCorrect = q.correctAnswer === opt;
-                  return (
-                    <div
-                      key={optIdx}
-                      className={`flex items-center justify-between p-3 rounded-xl border text-xs font-semibold ${
-                        isCorrect
-                          ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 shadow-xs'
-                          : 'border-border/60 bg-secondary/10 text-muted-foreground'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="h-6 w-6 rounded-lg bg-card border border-border/60 flex items-center justify-center text-[11px] font-bold shrink-0">
-                          {optIdx + 1}
-                        </span>
-                        <span className="truncate">{opt}</span>
-                      </div>
-                      {isCorrect && (
-                        <span className="text-[11px] font-bold text-emerald-500 shrink-0 ml-2">
-                          Toʻgʻri javob ✓
-                        </span>
-                      )}
+            return (
+              <div
+                key={q.id}
+                className="rounded-3xl border border-border/60 bg-card p-5 sm:p-6 shadow-xs space-y-4 hover:border-primary/30 transition-colors"
+              >
+                {/* Question Top Row */}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary text-xs font-black">
+                        № {q.questionNumber}
+                      </span>
+                      <span className="text-xs font-semibold text-muted-foreground">
+                        {q.section === 'MODULE_1_VOCAB' || q.section === 'KOTOBA'
+                          ? '1-Modul: 文字・語彙'
+                          : q.section === 'MODULE_2_GRAMMAR_READING' ||
+                            q.section === 'BUNPOU' ||
+                            q.section === 'DOKKAI'
+                          ? '2-Modul: 文法・読解'
+                          : '3-Modul: 聴解 (Audio)'}
+                      </span>
+                      <span className="text-xs text-muted-foreground font-mono">
+                        • {q.points} ball
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
 
-              {/* Explanation */}
-              {q.explanation && (
-                <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 text-xs space-y-1">
-                  <div className="flex items-center gap-1.5 text-primary font-bold">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>Oʻzbek tilidagi tushuntirish:</span>
+                    {q.mondaiTitle && (
+                      <p className="text-xs font-semibold text-foreground/80 pt-0.5">
+                        {q.mondaiTitle}
+                      </p>
+                    )}
                   </div>
-                  <p className="text-muted-foreground leading-relaxed">{q.explanation}</p>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleMoveQuestion(q.id, 'UP')}
+                      disabled={isFirst || reordering}
+                      className="h-8 w-8 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary disabled:opacity-30 flex items-center justify-center text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+                      title="Yuqoriga siljitish"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleMoveQuestion(q.id, 'DOWN')}
+                      disabled={isLast || reordering}
+                      className="h-8 w-8 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary disabled:opacity-30 flex items-center justify-center text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+                      title="Pastga siljitish"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicateQuestion(q)}
+                      className="h-8 w-8 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+                      title="Savolni nusxalash"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEdit(q)}
+                      className="h-8 px-2.5 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary text-foreground text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                    >
+                      <Edit2 className="h-3.5 w-3.5 text-primary" />
+                      <span>Tahrirlash</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingQuestionId(q.id)}
+                      className="h-8 w-8 rounded-xl border border-destructive/20 bg-destructive/5 hover:bg-destructive/10 text-destructive flex items-center justify-center transition-all cursor-pointer"
+                      title="Oʻchirish"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
-              )}
-            </div>
-          ))}
+
+                {/* Context if available */}
+                {q.contextText && (
+                  <div className="p-3.5 rounded-2xl bg-secondary/20 border border-border/40 text-xs font-medium text-foreground whitespace-pre-line leading-relaxed">
+                    {q.contextText}
+                  </div>
+                )}
+
+                {/* Question Image if available */}
+                {q.imageUrl && (
+                  <div className="rounded-2xl border border-border/60 bg-secondary/10 p-2 inline-block max-w-md">
+                    <img
+                      src={getMediaUrl(q.imageUrl)}
+                      alt={`Savol ${q.questionNumber} rasmi`}
+                      className="max-h-56 rounded-xl object-contain"
+                    />
+                  </div>
+                )}
+
+                {/* Question Text */}
+                <p className="text-sm sm:text-base font-bold text-foreground leading-relaxed">
+                  {q.questionText}
+                </p>
+
+                {/* Options Grid */}
+                <div className="grid gap-2 sm:grid-cols-2 pt-1">
+                  {q.options?.map((opt, optIdx) => {
+                    const isCorrect = q.correctAnswer === opt;
+                    return (
+                      <div
+                        key={optIdx}
+                        className={`flex items-center justify-between p-3 rounded-xl border text-xs font-semibold ${
+                          isCorrect
+                            ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 shadow-xs'
+                            : 'border-border/60 bg-secondary/10 text-muted-foreground'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="h-6 w-6 rounded-lg bg-card border border-border/60 flex items-center justify-center text-[11px] font-bold shrink-0">
+                            {optIdx + 1}
+                          </span>
+                          <span className="truncate">{opt}</span>
+                        </div>
+                        {isCorrect && (
+                          <span className="text-[11px] font-bold text-emerald-500 shrink-0 ml-2">
+                            Toʻgʻri javob ✓
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Explanation */}
+                {q.explanation && (
+                  <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 text-xs space-y-1">
+                    <div className="flex items-center gap-1.5 text-primary font-bold">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>Oʻzbek tilidagi tushuntirish:</span>
+                    </div>
+                    <p className="text-muted-foreground leading-relaxed">{q.explanation}</p>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -500,8 +1001,8 @@ export default function AdminTestQuestionsPage() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-3.5 max-h-[72vh] overflow-y-auto pr-1">
-              <div className="grid grid-cols-3 gap-3">
+            <form onSubmit={handleSubmit} className="space-y-3.5 max-h-[74vh] overflow-y-auto pr-1">
+              <div className="grid grid-cols-4 gap-3">
                 <div className="space-y-1 col-span-2">
                   <label className="text-xs font-semibold text-foreground">Imtihon Moduli *</label>
                   <select
@@ -523,6 +1024,19 @@ export default function AdminTestQuestionsPage() {
                     value={formData.questionNumber}
                     onChange={(e) =>
                       setFormData({ ...formData, questionNumber: Number(e.target.value) })
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-border/60 bg-secondary/20 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Tartib</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={formData.order}
+                    onChange={(e) =>
+                      setFormData({ ...formData, order: Number(e.target.value) })
                     }
                     className="w-full h-10 px-3 rounded-xl border border-border/60 bg-secondary/20 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
@@ -565,6 +1079,62 @@ export default function AdminTestQuestionsPage() {
                 />
               </div>
 
+              {/* Image Upload / URL for Question */}
+              <div className="space-y-2 p-3 rounded-2xl border border-border/60 bg-secondary/10">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                    <ImageIcon className="h-3.5 w-3.5 text-primary" />
+                    <span>Savol rasmi (ixtiyoriy — Choukai / Dokkai uchun)</span>
+                  </span>
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                    onChange={handleImageUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => imageInputRef.current?.click()}
+                    disabled={isUploadingImage}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 text-primary text-[11px] font-bold hover:bg-primary/20 cursor-pointer disabled:opacity-50"
+                  >
+                    {isUploadingImage ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <UploadCloud className="h-3 w-3" />
+                    )}
+                    <span>{isUploadingImage ? 'Yuklanmoqda...' : 'Rasm yuklash'}</span>
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  value={formData.imageUrl}
+                  onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
+                  placeholder="https://... (yoki yuqoridan rasm yuklang)"
+                  className="w-full h-9 px-3 rounded-xl border border-border/60 bg-card text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+
+                {formData.imageUrl && (
+                  <div className="relative inline-block rounded-xl overflow-hidden border border-border/60 bg-card p-1.5">
+                    <img
+                      src={getMediaUrl(formData.imageUrl)}
+                      alt="Savol rasmi preview"
+                      className="max-h-36 rounded-lg object-contain"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, imageUrl: '' })}
+                      className="absolute top-2 right-2 h-6 w-6 rounded-full bg-destructive text-white flex items-center justify-center text-xs shadow cursor-pointer"
+                      title="Rasmni olib tashlash"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-foreground">Savol Matni *</label>
                 <input
@@ -580,7 +1150,7 @@ export default function AdminTestQuestionsPage() {
               {/* 4 Options & Correct Answer Radio */}
               <div className="space-y-2 pt-1">
                 <label className="text-xs font-semibold text-foreground">
-                  4 ta Variant va Toʻgʻri Javobni belgilang *
+                  Variantlar (2–4 ta) va Toʻgʻri Javobni belgilang *
                 </label>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {formData.options.map((opt, idx) => (
@@ -604,9 +1174,9 @@ export default function AdminTestQuestionsPage() {
                         type="text"
                         value={opt}
                         onChange={(e) => handleOptionChange(idx, e.target.value)}
-                        placeholder={`${idx + 1}-variant`}
+                        placeholder={`${idx + 1}-variant${idx >= 2 ? ' (ixtiyoriy)' : ' *'}`}
                         className="flex-1 h-8 px-2.5 rounded-lg border border-border/50 bg-card text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                        required
+                        required={idx < 2}
                       />
                     </div>
                   ))}
@@ -649,6 +1219,336 @@ export default function AdminTestQuestionsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Test Settings Modal */}
+      {testModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-border/70 bg-card p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border/50">
+              <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+                <Settings className="h-4 w-4 text-primary" />
+                <span>Test Sozlamalarini Tahrirlash</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setTestModalOpen(false)}
+                className="h-8 w-8 rounded-xl border border-border/60 bg-secondary/30 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {testModalError && (
+              <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-xs text-destructive font-medium">
+                {testModalError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveTestSettings} className="space-y-3.5 max-h-[72vh] overflow-y-auto pr-1">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">Test Nomi *</label>
+                <input
+                  type="text"
+                  value={testForm.title}
+                  onChange={(e) => setTestForm({ ...testForm, title: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl border border-border/60 bg-secondary/20 text-xs font-semibold"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Slug *</label>
+                  <input
+                    type="text"
+                    value={testForm.slug}
+                    onChange={(e) => setTestForm({ ...testForm, slug: e.target.value })}
+                    className="w-full h-10 px-3 rounded-xl border border-border/60 bg-secondary/20 text-xs font-mono"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Kategoriya</label>
+                  <select
+                    value={testForm.category}
+                    onChange={(e) =>
+                      setTestForm({ ...testForm, category: e.target.value as JlptCategory })
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-border/60 bg-card text-xs font-bold cursor-pointer"
+                  >
+                    <option value="MOCK_EXAM">Mock Imtihon</option>
+                    <option value="VOCABULARY_KANJI">Lugʻat & Kanji</option>
+                    <option value="GRAMMAR_READING">Grammatika & Oʻqish</option>
+                    <option value="LISTENING">Tinglab tushunish</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2.5">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Daraja</label>
+                  <select
+                    value={testForm.level}
+                    onChange={(e) =>
+                      setTestForm({ ...testForm, level: e.target.value as JlptLevel })
+                    }
+                    className="w-full h-10 px-2.5 rounded-xl border border-border/60 bg-card text-xs font-bold cursor-pointer"
+                  >
+                    {['N5', 'N4', 'N3', 'N2', 'N1', 'OTHER'].map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        {lvl}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Daqiqa</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={testForm.durationMinutes}
+                    onChange={(e) =>
+                      setTestForm({ ...testForm, durationMinutes: Number(e.target.value) })
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-border/60 bg-secondary/20 text-xs font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Jami ball</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={testForm.totalScore}
+                    onChange={(e) =>
+                      setTestForm({ ...testForm, totalScore: Number(e.target.value) })
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-border/60 bg-secondary/20 text-xs font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Oʻtish</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={testForm.passingScore}
+                    onChange={(e) =>
+                      setTestForm({ ...testForm, passingScore: Number(e.target.value) })
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-border/60 bg-secondary/20 text-xs font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-foreground flex items-center gap-1">
+                    <LinkIcon className="h-3 w-3" /> Choukai Audio URL / R2 Key
+                  </label>
+                  <input
+                    ref={testAudioInputRef}
+                    type="file"
+                    accept="audio/*"
+                    onChange={handleUploadTestAudio}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => testAudioInputRef.current?.click()}
+                    disabled={isUploadingTestAudio}
+                    className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                  >
+                    {isUploadingTestAudio ? 'Yuklanmoqda...' : 'Audio fayl yuklash'}
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={testForm.audioUrl}
+                  onChange={(e) => setTestForm({ ...testForm, audioUrl: e.target.value })}
+                  placeholder="https://... yoki audio/..."
+                  className="w-full h-9 px-3 rounded-xl border border-border/60 bg-secondary/20 text-xs font-mono"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">Tavsif</label>
+                <textarea
+                  rows={2}
+                  value={testForm.description}
+                  onChange={(e) => setTestForm({ ...testForm, description: e.target.value })}
+                  className="w-full p-2.5 rounded-xl border border-border/60 bg-secondary/20 text-xs resize-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4 pt-1">
+                <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={testForm.isPublished}
+                    onChange={(e) => setTestForm({ ...testForm, isPublished: e.target.checked })}
+                  />
+                  <span>Faol (Published)</span>
+                </label>
+
+                <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={testForm.isPremium}
+                    onChange={(e) => setTestForm({ ...testForm, isPremium: e.target.checked })}
+                  />
+                  <span>Faqat Pro obuna</span>
+                </label>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-border/50">
+                <button
+                  type="button"
+                  onClick={() => setTestModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-border/60 text-xs font-semibold cursor-pointer"
+                >
+                  Bekor qilish
+                </button>
+                <button
+                  type="submit"
+                  disabled={testModalLoading}
+                  className="px-5 py-2 rounded-xl bg-primary text-xs font-bold text-primary-foreground cursor-pointer disabled:opacity-50"
+                >
+                  {testModalLoading ? 'Saqlanmoqda...' : 'Saqlash'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk JSON Import Modal */}
+      {bulkModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-2xl overflow-hidden rounded-3xl border border-border/70 bg-card p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border/50">
+              <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+                <FileJson className="h-4 w-4 text-emerald-500" />
+                <span>Bulk JSON Savollar Importi</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setBulkModalOpen(false)}
+                className="h-8 w-8 rounded-xl border border-border/60 bg-secondary/30 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBulkMode('merge')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                    bulkMode === 'merge'
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-card border-border/60 text-muted-foreground'
+                  }`}
+                >
+                  Merge (Qoʻshish / yangilash)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBulkMode('replace')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                    bulkMode === 'replace'
+                      ? 'bg-destructive text-destructive-foreground border-destructive'
+                      : 'bg-card border-border/60 text-muted-foreground'
+                  }`}
+                >
+                  Replace (Hammasini almashtirish)
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  ref={jsonFileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={handleJsonFilePick}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => jsonFileInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-xl border border-border/60 bg-secondary/40 text-xs font-semibold hover:bg-secondary cursor-pointer"
+                >
+                  .json fayl tanlash
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBulkJson(BULK_TEMPLATE);
+                    setBulkError(null);
+                    setBulkPreview(null);
+                  }}
+                  className="px-3 py-1.5 rounded-xl border border-border/60 bg-secondary/40 text-xs font-semibold hover:bg-secondary cursor-pointer"
+                >
+                  Namuna qoʻyish
+                </button>
+              </div>
+            </div>
+
+            {bulkError && (
+              <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-xs text-destructive font-medium">
+                {bulkError}
+              </div>
+            )}
+
+            {bulkPreview && (
+              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+                Validatsiya muvaffaqiyatli! {bulkPreview.count} ta savol ({bulkPreview.mode} rejimi)
+                importga tayyor.
+              </div>
+            )}
+
+            <textarea
+              rows={12}
+              value={bulkJson}
+              onChange={(e) => {
+                setBulkJson(e.target.value);
+                setBulkPreview(null);
+              }}
+              placeholder='{"questions": [ ... ]} yoki [ ... ] koʻrinishida JSON kiriting...'
+              className="w-full p-3.5 rounded-2xl border border-border/60 bg-secondary/20 text-xs font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/50">
+              <button
+                type="button"
+                onClick={() => setBulkModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-border/60 text-xs font-semibold cursor-pointer"
+              >
+                Bekor qilish
+              </button>
+              <button
+                type="button"
+                onClick={handleBulkValidate}
+                disabled={bulkLoading || !bulkJson.trim()}
+                className="px-4 py-2 rounded-xl border border-primary/40 bg-primary/10 text-primary text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                Tekshirish (Dry Run)
+              </button>
+              <button
+                type="button"
+                onClick={handleBulkImport}
+                disabled={bulkLoading || !bulkJson.trim()}
+                className="px-5 py-2 rounded-xl bg-primary text-xs font-bold text-primary-foreground cursor-pointer disabled:opacity-50"
+              >
+                {bulkLoading ? 'Yuklanmoqda...' : 'Import qilish'}
+              </button>
+            </div>
           </div>
         </div>
       )}

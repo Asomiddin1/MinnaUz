@@ -50,7 +50,19 @@ const SCOPE_LABELS: Record<string, { title: string; desc: string }> = {
   },
   'admin:courses': {
     title: 'Kurslarni boshqarish',
-    desc: 'Super Admin darajasida kurs va kontentlarni boshqarish',
+    desc: 'Admin va Super Admin darajasida kurs va kontentlarni boshqarish',
+  },
+  'admin:tests': {
+    title: 'JLPT testlarni boshqarish',
+    desc: 'Admin va Super Admin darajasida JLPT testlar hamda savollarni yaratish, tahrirlash va oʻchirish',
+  },
+  'admin:teachers': {
+    title: 'Oʻqituvchilarni boshqarish',
+    desc: 'Admin va Super Admin darajasida oʻqituvchi rollari va ruxsatlarini boshqarish',
+  },
+  'admin:shop': {
+    title: 'Doʻkonni boshqarish',
+    desc: 'Admin va Super Admin darajasida raqamli doʻkon mahsulotlarini boshqarish',
   },
   'admin:finance': {
     title: 'Vaucher, coin va obunalar',
