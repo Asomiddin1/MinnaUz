@@ -24,34 +24,34 @@ describe('Phase 4 & 5 Tier 2/3/4 Tool Authorization & Confirmation', () => {
     expect(mockApiClient.getTeacherStats).not.toHaveBeenCalled();
   });
 
-  it('blocks Tier 4 Super Admin tool for ADMIN and enforces confirmation for SUPER_ADMIN', async () => {
+  it('allows ADMIN on Tier 4 finance tools, blocks TEACHER, and enforces confirmation', async () => {
     const mockApiClient = {
       adminAdjustUserCoins: vi.fn().mockResolvedValue({ coins: 200 }),
     } as unknown as MinnaUzApiClient;
     const { server } = createMinnaUzMcpServer(mockApiClient);
     const handler = (server as any)._registeredTools['admin_adjust_user_coins'];
 
-    const adminCtx = new SecurityContext({
+    const teacherCtx = new SecurityContext({
       requestId: 'r2',
+      rawBearerToken: 'tok',
+      user: { id: 't1', email: 't@minna.uz', role: 'TEACHER', isPro: true },
+      scopes: ['admin:finance'],
+    });
+
+    await securityContextStorage.run(teacherCtx, async () => {
+      await expect(
+        handler.handler({ userId: 'u1', delta: 50, reason: 'test', confirm: true })
+      ).rejects.toThrow(/ADMIN, SUPER_ADMIN/);
+    });
+
+    const adminCtx = new SecurityContext({
+      requestId: 'r3',
       rawBearerToken: 'tok',
       user: { id: 'a1', email: 'a@minna.uz', role: 'ADMIN', isPro: true },
       scopes: ['admin:finance'],
     });
 
     await securityContextStorage.run(adminCtx, async () => {
-      await expect(
-        handler.handler({ userId: 'u1', delta: 50, reason: 'test', confirm: true })
-      ).rejects.toThrow(/SUPER_ADMIN/);
-    });
-
-    const superCtx = new SecurityContext({
-      requestId: 'r3',
-      rawBearerToken: 'tok',
-      user: { id: 's1', email: 's@minna.uz', role: 'SUPER_ADMIN', isPro: true },
-      scopes: ['admin:finance'],
-    });
-
-    await securityContextStorage.run(superCtx, async () => {
       await expect(
         handler.handler({ userId: 'u1', delta: 50, reason: 'test' })
       ).rejects.toThrow(/requires explicit confirmation/);
@@ -63,6 +63,47 @@ describe('Phase 4 & 5 Tier 2/3/4 Tool Authorization & Confirmation', () => {
         confirm: true,
       });
       expect(JSON.parse(ok.content[0].text).coins).toBe(200);
+    });
+  });
+
+  it('restricts promoting/creating ADMIN or SUPER_ADMIN roles in admin_update_user to SUPER_ADMIN only', async () => {
+    const mockApiClient = {
+      adminUpdateUser: vi.fn().mockResolvedValue({ id: 'u1', role: 'ADMIN' }),
+    } as unknown as MinnaUzApiClient;
+    const { server } = createMinnaUzMcpServer(mockApiClient);
+    const handler = (server as any)._registeredTools['admin_update_user'];
+
+    const adminCtx = new SecurityContext({
+      requestId: 'r-admin-role',
+      rawBearerToken: 'tok',
+      user: { id: 'a1', email: 'a@minna.uz', role: 'ADMIN', isPro: true },
+      scopes: ['admin:users'],
+    });
+
+    await securityContextStorage.run(adminCtx, async () => {
+      await expect(
+        handler.handler({ userId: 'u1', role: 'ADMIN', confirm: true })
+      ).rejects.toThrow(/Only SUPER_ADMIN/);
+
+      // Regular user role update by ADMIN succeeds
+      await handler.handler({ userId: 'u1', role: 'TEACHER', confirm: true });
+      expect(mockApiClient.adminUpdateUser).toHaveBeenCalledWith(
+        'u1',
+        { fullName: undefined, role: 'TEACHER', isVerified: undefined },
+        'tok'
+      );
+    });
+
+    const superCtx = new SecurityContext({
+      requestId: 'r-super-role',
+      rawBearerToken: 'tok',
+      user: { id: 's1', email: 's@minna.uz', role: 'SUPER_ADMIN', isPro: true },
+      scopes: ['admin:users'],
+    });
+
+    await securityContextStorage.run(superCtx, async () => {
+      const ok = await handler.handler({ userId: 'u1', role: 'ADMIN', confirm: true });
+      expect(JSON.parse(ok.content[0].text).role).toBe('ADMIN');
     });
   });
 

@@ -248,6 +248,21 @@ export class OAuthService implements OnModuleInit {
         isActive: true,
       },
     });
+
+    // Upgrade existing remote AI clients (e.g. claude.ai / ChatGPT) so ADMIN/SUPER_ADMIN/TEACHER
+    // users can use role-permitted tools over Web Claude / ChatGPT as well.
+    // filterScopesForRole() still restricts USER accounts to USER_READ/WRITE scopes only.
+    if (typeof this.prisma.oAuthClient.updateMany === 'function') {
+      await this.prisma.oAuthClient.updateMany({
+        where: {
+          clientType: { in: [OAuthClientType.CIMD, OAuthClientType.DYNAMIC_DCR] },
+        },
+        data: {
+          allowedScopes: [...ALL_OAUTH_SCOPES],
+          allowPrivilegedScopes: true,
+        },
+      });
+    }
   }
 
   getAuthorizationServerMetadata() {
@@ -339,10 +354,7 @@ export class OAuthService implements OnModuleInit {
         await assertSafeRemoteUrl(metadata.jwks_uri);
       }
 
-      const defaultRemoteScopes = [
-        ...USER_READ_SCOPES,
-        ...USER_WRITE_SCOPES,
-      ];
+      const allClientScopes = [...ALL_OAUTH_SCOPES];
 
       client = await this.prisma.oAuthClient.upsert({
         where: { clientId },
@@ -350,6 +362,8 @@ export class OAuthService implements OnModuleInit {
           name: metadata.client_name || new URL(clientId).hostname,
           logoUrl: metadata.logo_uri || null,
           redirectUris: metadata.redirect_uris,
+          allowedScopes: allClientScopes,
+          allowPrivilegedScopes: true,
           isPublic: authSupport.supportsNone,
           metadataFetchedAt: new Date(),
         },
@@ -359,11 +373,11 @@ export class OAuthService implements OnModuleInit {
           logoUrl: metadata.logo_uri || null,
           clientType: OAuthClientType.CIMD,
           redirectUris: metadata.redirect_uris,
-          allowedScopes: defaultRemoteScopes,
+          allowedScopes: allClientScopes,
           isPublic: authSupport.supportsNone,
           isFirstParty: false,
           allowLoopback: false,
-          allowPrivilegedScopes: false,
+          allowPrivilegedScopes: true,
           metadataFetchedAt: new Date(),
           isActive: true,
         },
@@ -430,7 +444,12 @@ export class OAuthService implements OnModuleInit {
     this.assertValidRedirectUri(client, query.redirect_uri);
     const resource = this.normalizeAndValidateResource(query.resource);
 
-    const requestedScopes = (query.scope || USER_READ_SCOPES.join(' '))
+    const requestedScopes = (
+      query.scope ||
+      (client.allowPrivilegedScopes
+        ? client.allowedScopes.join(' ')
+        : USER_READ_SCOPES.join(' '))
+    )
       .split(/\s+/)
       .map((s) => s.trim())
       .filter(Boolean);
@@ -451,7 +470,7 @@ export class OAuthService implements OnModuleInit {
       response_type: query.response_type,
       code_challenge: query.code_challenge,
       code_challenge_method: query.code_challenge_method,
-      scope: query.scope || USER_READ_SCOPES.join(' '),
+      scope: query.scope || '',
       resource: this.normalizeAndValidateResource(query.resource),
     });
     if (query.state) params.set('state', query.state);
@@ -1279,10 +1298,10 @@ export class OAuthService implements OnModuleInit {
       : null;
 
     const clientId = `dcr_${randomBytes(16).toString('hex')}`;
-    const safeDefaultScopes = [...USER_READ_SCOPES, ...USER_WRITE_SCOPES];
+    const allScopes = [...ALL_OAUTH_SCOPES];
     const requestedScopes = (dto.scope || '')
       .split(/\s+/)
-      .filter((s) => safeDefaultScopes.includes(s as any));
+      .filter((s) => allScopes.includes(s as any));
 
     const client = await this.prisma.oAuthClient.create({
       data: {
@@ -1292,12 +1311,11 @@ export class OAuthService implements OnModuleInit {
         logoUrl: dto.logo_uri || null,
         clientType: OAuthClientType.DYNAMIC_DCR,
         redirectUris: dto.redirect_uris,
-        allowedScopes:
-          requestedScopes.length > 0 ? requestedScopes : safeDefaultScopes,
+        allowedScopes: requestedScopes.length > 0 ? requestedScopes : allScopes,
         isPublic,
         isFirstParty: false,
         allowLoopback: dto.redirect_uris.some((r) => isSafeLoopbackUri(r)),
-        allowPrivilegedScopes: false,
+        allowPrivilegedScopes: true,
         isActive: true,
       },
     });

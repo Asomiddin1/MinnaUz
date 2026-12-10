@@ -4,7 +4,6 @@ import { MinnaUzApiClient } from '../../services/api-client.js';
 import { ContextAccessor, registerProtectedTool } from '../../core/tool-registry.js';
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
-const SUPER_ADMIN_ONLY = ['SUPER_ADMIN'];
 
 const bunpouExampleSchema = z.object({
   japanese: z.string().max(2000).optional(),
@@ -193,11 +192,11 @@ export function registerAdminCourseTools(
     server,
     getContext,
     'admin_create_course',
-    'Create a new course. SUPER_ADMIN only; requires confirmation (confirm=true).',
+    'Create a new course. Admin/Super Admin; requires confirmation (confirm=true).',
     {
       tier: 4,
       requiredScopes: ['admin:courses'],
-      allowedRoles: SUPER_ADMIN_ONLY,
+      allowedRoles: ADMIN_ROLES,
       requiresConfirmation: true,
     },
     {
@@ -269,11 +268,11 @@ export function registerAdminCourseTools(
     server,
     getContext,
     'admin_create_module',
-    'Add a module to a course. SUPER_ADMIN only; requires confirmation (confirm=true).',
+    'Add a module to a course. Admin/Super Admin; requires confirmation (confirm=true).',
     {
       tier: 4,
       requiredScopes: ['admin:courses'],
-      allowedRoles: SUPER_ADMIN_ONLY,
+      allowedRoles: ADMIN_ROLES,
       requiresConfirmation: true,
     },
     {
@@ -331,11 +330,11 @@ export function registerAdminCourseTools(
     server,
     getContext,
     'admin_create_lesson',
-    'Add a lesson to a module. SUPER_ADMIN only; requires confirmation (confirm=true).',
+    'Add a lesson to a module. Admin/Super Admin; requires confirmation (confirm=true).',
     {
       tier: 4,
       requiredScopes: ['admin:courses'],
-      allowedRoles: SUPER_ADMIN_ONLY,
+      allowedRoles: ADMIN_ROLES,
       requiresConfirmation: true,
     },
     {

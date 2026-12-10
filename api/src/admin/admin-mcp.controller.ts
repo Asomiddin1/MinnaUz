@@ -21,10 +21,10 @@ import { McpScopesGuard } from '../oauth/guards/mcp-scopes.guard';
 import { McpScopes } from '../oauth/decorators/mcp-scopes.decorator';
 import { McpAuditService } from '../oauth/mcp-audit.service';
 
-@ApiTags('Super Admin MCP Operations & Audit')
+@ApiTags('Admin MCP Operations & Audit')
 @ApiBearerAuth()
 @UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
-@Roles(Role.SUPER_ADMIN)
+@Roles(Role.ADMIN, Role.SUPER_ADMIN)
 @Controller('admin/mcp')
 export class AdminMcpController {
   constructor(
