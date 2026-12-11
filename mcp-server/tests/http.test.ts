@@ -316,4 +316,108 @@ describe('HTTP Transport & Discovery Endpoints', () => {
     expect(forbiddenRoleRes.status).toBe(403);
     expect(mockApiClient.adminGetPlatformAnalytics).not.toHaveBeenCalled();
   });
+
+  it('passes arguments to PermissionEngine on HTTP /mcp and never returns 401 for confirmation_required', async () => {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    const jwk = createPublicKey(publicKey).export({ format: 'jwk' }) as Record<string, unknown>;
+    vi.spyOn(axios, 'get').mockResolvedValue({
+      data: { keys: [{ ...jwk, kid: 'k-confirm', use: 'sig', alg: 'RS256' }] },
+    });
+
+    const now = Math.floor(Date.now() / 1000);
+    const h = toBase64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'k-confirm' }));
+    const b = toBase64Url(
+      JSON.stringify({
+        sub: 'u-admin',
+        email: 'admin@minna.uz',
+        role: 'ADMIN',
+        iss: 'https://api.minna.uz',
+        aud: 'https://mcp.minna.uz/mcp',
+        scope: 'admin:tests', // intentionally without read:profile
+        client_id: 'claudeai',
+        grantId: 'g-admin',
+        token_use: 'mcp_oauth',
+        jti: 'j-admin',
+        iat: now,
+        exp: now + 600,
+      })
+    );
+    const s = createSign('RSA-SHA256');
+    s.update(`${h}.${b}`);
+    s.end();
+    const adminToken = `${h}.${b}.${toBase64Url(s.sign(createPrivateKey(privateKey)))}`;
+
+    const mockApiClient = {
+      validateToken: vi.fn().mockResolvedValue({
+        id: 'u-admin',
+        email: 'admin@minna.uz',
+        role: 'ADMIN',
+        isPro: false,
+      }),
+      adminCreateTest: vi.fn().mockResolvedValue({
+        id: 'test-1',
+        title: 'ogabek',
+        slug: 'ogabek',
+        level: 'N5',
+        isPublished: false,
+      }),
+    } as unknown as MinnaUzApiClient;
+
+    const verifier = new OAuthVerifier('https://api.minna.uz', [
+      'https://mcp.minna.uz/mcp',
+      'https://mcp.minna.uz',
+    ]);
+    const { server } = createMinnaUzMcpServer(mockApiClient);
+    const app = await createHttpApp(server, mockApiClient, verifier);
+
+    // 1. Missing confirm=true returns 200 MCP isError prompt (NEVER 401/WWW-Authenticate)
+    const unconfirmedRes = await request(app)
+      .post('/mcp')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Accept', 'application/json, text/event-stream')
+      .send({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'admin_create_test',
+          arguments: { title: 'ogabek', slug: 'ogabek', level: 'N5' },
+        },
+      });
+    expect(unconfirmedRes.status).toBe(200);
+    expect(unconfirmedRes.headers['www-authenticate']).toBeUndefined();
+    expect(unconfirmedRes.text).toContain('"isError":true');
+    expect(unconfirmedRes.text).toContain('confirm=true');
+    expect(mockApiClient.adminCreateTest).not.toHaveBeenCalled();
+
+    // 2. Passing confirm=true succeeds and forwards payload to backend API
+    const confirmedRes = await request(app)
+      .post('/mcp')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Accept', 'application/json, text/event-stream')
+      .send({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'admin_create_test',
+          arguments: { title: 'ogabek', slug: 'ogabek', level: 'N5', confirm: true },
+        },
+      });
+    expect(confirmedRes.status).toBe(200);
+    expect(confirmedRes.text).not.toContain('"isError":true');
+    expect(mockApiClient.adminCreateTest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'ogabek',
+        slug: 'ogabek',
+        level: 'N5',
+        isPublished: false,
+      }),
+      adminToken
+    );
+  });
 });

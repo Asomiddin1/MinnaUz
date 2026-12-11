@@ -67,8 +67,7 @@ export class AdminCoursesController {
   }
 
   @Post()
-  @Roles(Role.SUPER_ADMIN)
-  @ApiOperation({ summary: 'Yangi kurs yaratish (faqat Super Admin)' })
+  @ApiOperation({ summary: 'Yangi kurs yaratish' })
   async createCourse(@Body() dto: CreateCourseDto, @CurrentUser() user: any) {
     return this.adminCoursesService.createCourse(dto, user.id, user.role);
   }
@@ -91,8 +90,7 @@ export class AdminCoursesController {
 
   // === MODULES ===
   @Post(':courseId/modules')
-  @Roles(Role.SUPER_ADMIN)
-  @ApiOperation({ summary: 'Kursga yangi modul qoʻshish (faqat Super Admin)' })
+  @ApiOperation({ summary: 'Kursga yangi modul qoʻshish' })
   async createModule(
     @Param('courseId') courseId: string,
     @Body() dto: CreateModuleDto,
@@ -117,8 +115,7 @@ export class AdminCoursesController {
 
   // === LESSONS ===
   @Post(':courseId/modules/:moduleId/lessons')
-  @Roles(Role.SUPER_ADMIN)
-  @ApiOperation({ summary: 'Modulga yangi dars qoʻshish (faqat Super Admin)' })
+  @ApiOperation({ summary: 'Modulga yangi dars qoʻshish' })
   async createLesson(
     @Param('moduleId') moduleId: string,
     @Body() dto: CreateLessonDto,

@@ -140,4 +140,50 @@ export function registerContentResources(server: McpServer) {
       ],
     })
   );
+
+  server.resource(
+    'jlpt-test-schema',
+    'minnauz://schemas/jlpt-test',
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: 'application/json',
+          text: JSON.stringify(
+            {
+              description:
+                'Strict JSON schema accepted by admin_validate_test_questions and admin_import_test_questions. Maximum 200 questions per call.',
+              sections: [
+                'MODULE_1_VOCAB (文字・語彙)',
+                'MODULE_2_GRAMMAR_READING (文法・読解)',
+                'MODULE_3_LISTENING (聴解)',
+              ],
+              mode: {
+                merge: 'Upsert by id or natural key (section + questionNumber).',
+                replace: 'Delete all existing questions for that test, then insert the provided questions.',
+              },
+              questions: [
+                {
+                  id: 'optional uuid (update only)',
+                  section: 'MODULE_1_VOCAB',
+                  mondaiTitle: '問題1: 漢字の 読み方',
+                  questionNumber: 1,
+                  questionText: '毎朝、しんぶんを 読みます。',
+                  contextText: 'Optional reading passage or listening script',
+                  imageUrl: 'Optional image URL',
+                  options: ['まいあさ', 'まいばん', 'まいあざ', 'まいしゅう'],
+                  correctAnswer: 'まいあさ',
+                  explanation: '「毎朝」soʻzi まいあさ deb oʻqiladi ("har kuni ertalab").',
+                  points: 3,
+                  order: 1,
+                },
+              ],
+            },
+            null,
+            2
+          ),
+        },
+      ],
+    })
+  );
 }

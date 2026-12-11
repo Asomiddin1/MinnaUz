@@ -104,5 +104,45 @@ describe('MinnaUzApiClient', () => {
       );
       expect(profile.email).toBe('test@minna.uz');
     });
+
+    it('should validate token via /oauth/userinfo and fall back to /auth/me on 404', async () => {
+      const mockGet = vi
+        .fn()
+        .mockRejectedValueOnce({
+          isAxiosError: true,
+          response: { status: 404, data: { message: 'Cannot GET /api/oauth/userinfo' } },
+        })
+        .mockResolvedValueOnce({
+          data: {
+            id: 'admin-1',
+            email: 'admin@minna.uz',
+            role: 'ADMIN',
+            isPro: false,
+          },
+        });
+
+      vi.mocked(axios.create).mockReturnValue({
+        get: mockGet,
+      } as any);
+
+      const client = new MinnaUzApiClient('http://test-api/api', 5000);
+      const claims = await client.validateToken('sample-oauth-token');
+
+      expect(mockGet).toHaveBeenNthCalledWith(
+        1,
+        '/oauth/userinfo',
+        expect.objectContaining({
+          headers: { Authorization: 'Bearer sample-oauth-token' },
+        })
+      );
+      expect(mockGet).toHaveBeenNthCalledWith(
+        2,
+        '/auth/me',
+        expect.objectContaining({
+          headers: { Authorization: 'Bearer sample-oauth-token' },
+        })
+      );
+      expect(claims.role).toBe('ADMIN');
+    });
   });
 });

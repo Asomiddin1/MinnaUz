@@ -71,6 +71,16 @@ describe('OAuthService & Security Layers', () => {
         },
       ],
       [
+        'admin-1',
+        {
+          id: 'admin-1',
+          email: 'admin@minna.uz',
+          fullName: 'Admin',
+          role: 'ADMIN',
+          avatarUrl: null,
+        },
+      ],
+      [
         'super-1',
         {
           id: 'super-1',
@@ -672,6 +682,57 @@ describe('OAuthService & Security Layers', () => {
     } finally {
       fetchSpy.mockRestore();
       urlGuardSpy.mockRestore();
+    }
+  });
+
+  it('grants admin scopes to ADMIN users on Web Claude (CIMD) while stripping them for regular USERs', async () => {
+    const prisma = createMockPrisma();
+    const service = new OAuthService(prisma, keysService);
+    const fetchSpy = jest.spyOn(ssrfGuard, 'fetchJsonWithSsrfProtection');
+
+    try {
+      fetchSpy.mockResolvedValue({
+        client_id: 'https://claude.ai/oauth/client.json',
+        client_name: 'Claude',
+        redirect_uris: ['https://claude.ai/api/mcp/auth_callback'],
+      });
+
+      const challenge = pkceChallenge(
+        'verifier-web-claude-123456789012345678901234567890',
+      );
+
+      const adminConsent = await service.getConsentInfo('admin-1', {
+        client_id: 'https://claude.ai/oauth/client.json',
+        redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+        response_type: 'code',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        state: 'st-claude-admin',
+      });
+      expect(adminConsent.grantedScopes).toEqual(
+        expect.arrayContaining([
+          'read:profile',
+          'admin:tests',
+          'admin:courses',
+          'admin:users',
+          'admin:finance',
+          'admin:system',
+        ]),
+      );
+
+      const userConsent = await service.getConsentInfo('user-1', {
+        client_id: 'https://claude.ai/oauth/client.json',
+        redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+        response_type: 'code',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        state: 'st-claude-user',
+      });
+      expect(userConsent.grantedScopes).not.toContain('admin:tests');
+      expect(userConsent.grantedScopes).not.toContain('admin:users');
+      expect(userConsent.grantedScopes).toContain('read:profile');
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 });

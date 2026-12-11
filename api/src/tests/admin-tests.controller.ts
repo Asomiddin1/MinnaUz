@@ -3,9 +3,11 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
@@ -15,30 +17,46 @@ import {
   UpdateTestDto,
   CreateQuestionDto,
   UpdateQuestionDto,
+  BulkTestQuestionsDto,
+  ReorderQuestionsDto,
 } from './dto/admin-test.dto';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Role } from '../auth/roles.enum';
+import { UnifiedJwtAuthGuard } from '../oauth/guards/unified-jwt-auth.guard';
+import { McpScopesGuard } from '../oauth/guards/mcp-scopes.guard';
+import { McpScopes } from '../oauth/decorators/mcp-scopes.decorator';
 
 @ApiTags('Admin Panel - JLPT Testlar (Tests CRUD)')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
 @Roles(Role.ADMIN, Role.SUPER_ADMIN)
+@McpScopes('admin:tests')
 @Controller('admin/tests')
 export class AdminTestsController {
   constructor(private readonly testsService: TestsService) {}
 
   @Get()
   @ApiOperation({ summary: 'Barcha testlar roʻyxati (Admin)' })
-  async getTests() {
-    return this.testsService.adminFindAll();
+  async getTests(
+    @Query('level') level?: string,
+    @Query('category') category?: string,
+    @Query('search') search?: string,
+    @Query('isPublished') isPublished?: string,
+  ) {
+    return this.testsService.adminFindAll({
+      level,
+      category,
+      search,
+      isPublished,
+    });
   }
 
   @Post()
   @ApiOperation({ summary: 'Yangi JLPT test qoʻshish' })
-  async createTest(@Body() dto: CreateTestDto) {
-    return this.testsService.adminCreateTest(dto);
+  async createTest(@Body() dto: CreateTestDto, @CurrentUser() user: any) {
+    return this.testsService.adminCreateTest(dto, user?.id);
   }
 
   @Get(':id')
@@ -53,10 +71,43 @@ export class AdminTestsController {
     return this.testsService.adminUpdateTest(id, dto);
   }
 
+  @Patch(':id')
+  @ApiOperation({ summary: 'Test maʼlumotlarini qisman tahrirlash' })
+  async patchTest(@Param('id') id: string, @Body() dto: UpdateTestDto) {
+    return this.testsService.adminUpdateTest(id, dto);
+  }
+
+  @Post(':id/duplicate')
+  @ApiOperation({ summary: 'Test va uning savollarini nusxalash (qoralama)' })
+  async duplicateTest(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.testsService.adminDuplicateTest(id, user?.id);
+  }
+
   @Delete(':id')
   @ApiOperation({ summary: 'Testni oʻchirish' })
   async deleteTest(@Param('id') id: string) {
     return this.testsService.adminDeleteTest(id);
+  }
+
+  @Post(':id/questions/bulk')
+  @ApiOperation({
+    summary:
+      'Testga koʻplab savollarni bir martada import/yangilash (dryRun, merge/replace)',
+  })
+  async bulkSaveQuestions(
+    @Param('id') id: string,
+    @Body() dto: BulkTestQuestionsDto,
+  ) {
+    return this.testsService.adminBulkSaveQuestions(id, dto);
+  }
+
+  @Patch(':id/questions/reorder')
+  @ApiOperation({ summary: 'Test savollari tartibini yangilash' })
+  async reorderQuestions(
+    @Param('id') id: string,
+    @Body() dto: ReorderQuestionsDto,
+  ) {
+    return this.testsService.adminReorderQuestions(id, dto.questionIds);
   }
 
   @Post(':id/questions')
@@ -68,6 +119,15 @@ export class AdminTestsController {
   @Put('questions/:questionId')
   @ApiOperation({ summary: 'Savolni tahrirlash' })
   async updateQuestion(
+    @Param('questionId') questionId: string,
+    @Body() dto: UpdateQuestionDto,
+  ) {
+    return this.testsService.adminUpdateQuestion(questionId, dto);
+  }
+
+  @Patch('questions/:questionId')
+  @ApiOperation({ summary: 'Savolni qisman tahrirlash' })
+  async patchQuestion(
     @Param('questionId') questionId: string,
     @Body() dto: UpdateQuestionDto,
   ) {

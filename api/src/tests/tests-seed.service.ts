@@ -33,22 +33,10 @@ export class TestsSeedService implements OnModuleInit {
       );
     }
 
-    // Delete non-full tests if any exist, to ensure only full 3-module tests are shown
-    const existing = await this.prisma.jlptTest.findMany({
-      select: { id: true, category: true },
-    });
-
-    const hasMiniTests = existing.some(
-      (t) => t.category !== TestCategory.MOCK_EXAM,
-    );
-    if (hasMiniTests) {
+    const existingCount = await this.prisma.jlptTest.count();
+    if (existingCount > 0) {
       this.logger.log(
-        "Eski kichik testlar tozalanmoqda, faqat 3 modulli to'liq mock imtihonlar qoldiriladi...",
-      );
-      await this.prisma.jlptTest.deleteMany({});
-    } else if (existing.length >= 2) {
-      this.logger.log(
-        `Toʻliq JLPT mock testlari mavjud (${existing.length} ta).`,
+        `JLPT testlari bazada mavjud (${existingCount} ta).`,
       );
       return;
     }

@@ -13,15 +13,15 @@ function makeCtx(role: string, scopes: string[]) {
 }
 
 describe('admin_update_voucher', () => {
-  it('blocks non-SUPER_ADMIN even with admin:finance scope', async () => {
+  it('blocks non-admin (TEACHER/USER) even with admin:finance scope', async () => {
     const api = { adminUpdateVoucher: vi.fn() } as unknown as MinnaUzApiClient;
     const { server } = createMinnaUzMcpServer(api);
     const handler = (server as any)._registeredTools['admin_update_voucher'];
 
-    await securityContextStorage.run(makeCtx('ADMIN', ['admin:finance']), async () => {
+    await securityContextStorage.run(makeCtx('TEACHER', ['admin:finance']), async () => {
       await expect(
         handler.handler({ voucherId: 'v1', maxUses: 5, confirm: true })
-      ).rejects.toThrow(/SUPER_ADMIN/);
+      ).rejects.toThrow(/ADMIN, SUPER_ADMIN/);
     });
     expect(api.adminUpdateVoucher).not.toHaveBeenCalled();
   });
@@ -31,7 +31,7 @@ describe('admin_update_voucher', () => {
     const { server } = createMinnaUzMcpServer(api);
     const handler = (server as any)._registeredTools['admin_update_voucher'];
 
-    await securityContextStorage.run(makeCtx('SUPER_ADMIN', ['admin:read']), async () => {
+    await securityContextStorage.run(makeCtx('ADMIN', ['admin:read']), async () => {
       await expect(
         handler.handler({ voucherId: 'v1', maxUses: 5, confirm: true })
       ).rejects.toThrow(/admin:finance/);
@@ -44,7 +44,7 @@ describe('admin_update_voucher', () => {
     const { server } = createMinnaUzMcpServer(api);
     const handler = (server as any)._registeredTools['admin_update_voucher'];
 
-    await securityContextStorage.run(makeCtx('SUPER_ADMIN', ['admin:finance']), async () => {
+    await securityContextStorage.run(makeCtx('ADMIN', ['admin:finance']), async () => {
       await expect(
         handler.handler({ voucherId: 'v1', maxUses: 5 })
       ).rejects.toThrow(/requires explicit confirmation/);
@@ -52,14 +52,14 @@ describe('admin_update_voucher', () => {
     expect(api.adminUpdateVoucher).not.toHaveBeenCalled();
   });
 
-  it('calls API with voucherId and only provided fields when confirmed', async () => {
+  it('calls API with voucherId and only provided fields when confirmed (ADMIN & SUPER_ADMIN)', async () => {
     const api = {
       adminUpdateVoucher: vi.fn().mockResolvedValue({ id: 'v1', maxUses: 5 }),
     } as unknown as MinnaUzApiClient;
     const { server } = createMinnaUzMcpServer(api);
     const handler = (server as any)._registeredTools['admin_update_voucher'];
 
-    await securityContextStorage.run(makeCtx('SUPER_ADMIN', ['admin:finance']), async () => {
+    await securityContextStorage.run(makeCtx('ADMIN', ['admin:finance']), async () => {
       const res = await handler.handler({ voucherId: 'v1', maxUses: 5, confirm: true });
       expect(JSON.parse(res.content[0].text).maxUses).toBe(5);
     });
@@ -84,7 +84,7 @@ describe('admin_list_user_coin_transactions', () => {
     const { server } = createMinnaUzMcpServer(api);
     const handler = (server as any)._registeredTools['admin_list_user_coin_transactions'];
 
-    await securityContextStorage.run(makeCtx('SUPER_ADMIN', ['admin:read']), async () => {
+    await securityContextStorage.run(makeCtx('ADMIN', ['admin:read']), async () => {
       const res = await handler.handler({ userId: 'u1', limit: 10 });
       expect(JSON.parse(res.content[0].text).currentCoins).toBe(100);
     });
@@ -92,12 +92,12 @@ describe('admin_list_user_coin_transactions', () => {
     expect(api.adminListUserCoinTransactions).toHaveBeenCalledWith('u1', 10, 'tok');
   });
 
-  it('blocks non-SUPER_ADMIN', async () => {
+  it('blocks non-admin', async () => {
     const api = { adminListUserCoinTransactions: vi.fn() } as unknown as MinnaUzApiClient;
     const { server } = createMinnaUzMcpServer(api);
     const handler = (server as any)._registeredTools['admin_list_user_coin_transactions'];
 
-    await securityContextStorage.run(makeCtx('ADMIN', ['admin:read']), async () => {
+    await securityContextStorage.run(makeCtx('USER', ['admin:read']), async () => {
       await expect(handler.handler({ userId: 'u1', limit: 10 })).rejects.toBeInstanceOf(
         McpSecurityError
       );

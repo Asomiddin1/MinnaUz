@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useLang } from '../../lib/i18n'
-import { useThemeCtx } from '../../lib/theme'
+import { useAnimatedTheme } from '../../lib/theme'
 import { useAuth } from '../../lib/auth-context'
 import { LanguageSwitcher } from '../shared/language-switcher'
 import Logo from './Logo'
@@ -12,7 +12,7 @@ const emptySubscribe = () => () => {}
 
 export default function Nav() {
   const { t, lang } = useLang()
-  const { theme, toggle } = useThemeCtx()
+  const { theme, ref: themeBtnRef, toggleSwitchTheme } = useAnimatedTheme()
   const { isAuthenticated, user } = useAuth()
   const [open, setOpen] = useState(false)
   const [lifted, setLifted] = useState(false)
@@ -83,8 +83,9 @@ export default function Nav() {
             <LanguageSwitcher />
 
             <button
+              ref={themeBtnRef}
               type="button"
-              onClick={toggle}
+              onClick={() => void toggleSwitchTheme()}
               aria-label={!mounted ? 'Toggle theme' : theme === 'dark' ? 'Light mode' : 'Dark mode'}
               className="grid h-9 w-9 place-items-center rounded-full border border-border bg-card/70 text-foreground transition-colors duration-200 hover:bg-secondary cursor-pointer"
             >

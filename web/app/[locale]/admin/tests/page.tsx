@@ -6,10 +6,6 @@ import {
   FileCheck2,
   Plus,
   Search,
-  Filter,
-  Trophy,
-  Clock,
-  HelpCircle,
   Edit2,
   Trash2,
   CheckCircle2,
@@ -18,19 +14,23 @@ import {
   Loader2,
   Headphones,
   AlertCircle,
-  Calendar,
   X,
   Check,
-  RotateCcw,
   UploadCloud,
   Link as LinkIcon,
   Play,
   Pause,
   Music,
-  Volume2,
   Crown,
+  Copy,
+  BookOpen,
 } from 'lucide-react';
-import { api, AdminJlptTestItem, JlptLevel } from '@/lib/api';
+import {
+  api,
+  AdminJlptTestItem,
+  JlptCategory,
+  JlptLevel,
+} from '@/lib/api';
 import { useLang } from '@/lib/i18n';
 import { getMediaUrl } from '@/components/shared/user-avatar';
 
@@ -51,15 +51,25 @@ export function getOfficialJlptPassScore(level: JlptLevel): number {
   }
 }
 
+const CATEGORY_LABELS: Record<JlptCategory, string> = {
+  MOCK_EXAM: 'Mock Imtihon',
+  VOCABULARY_KANJI: 'Lugʻat & Kanji',
+  GRAMMAR_READING: 'Grammatika & Oʻqish',
+  LISTENING: 'Tinglab tushunish',
+};
+
 export default function AdminTestsPage() {
   const { lang, t } = useLang();
   const [tests, setTests] = React.useState<AdminJlptTestItem[]>([]);
+  const [courses, setCourses] = React.useState<any[]>([]);
+  const [teachers, setTeachers] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
   // Search & Filter
   const [search, setSearch] = React.useState('');
   const [levelFilter, setLevelFilter] = React.useState<string>('ALL');
+  const [categoryFilter, setCategoryFilter] = React.useState<string>('ALL');
 
   // Modal state
   const [isModalOpen, setIsModalOpen] = React.useState(false);
@@ -73,21 +83,27 @@ export default function AdminTestsPage() {
     slug: '',
     description: '',
     level: 'N5' as JlptLevel,
+    category: 'MOCK_EXAM' as JlptCategory,
     durationMinutes: 105,
-    passingScore: 60,
+    passingScore: 80,
     totalScore: 180,
     audioUrl: '',
+    courseId: '',
+    authorId: '',
     order: 1,
     isPublished: true,
     isPremium: false,
   });
 
   const [togglingPremiumId, setTogglingPremiumId] = React.useState<string | null>(null);
+  const [togglingPublishId, setTogglingPublishId] = React.useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = React.useState<string | null>(null);
 
   // Audio upload & source state
   const [audioSourceType, setAudioSourceType] = React.useState<'UPLOAD' | 'URL'>('UPLOAD');
   const [isUploadingAudio, setIsUploadingAudio] = React.useState(false);
   const [uploadProgressText, setUploadProgressText] = React.useState('');
+  const [previewAudioSrc, setPreviewAudioSrc] = React.useState('');
   const audioInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Audio preview playback in modal
@@ -112,10 +128,20 @@ export default function AdminTestsPage() {
     setModalError(null);
 
     try {
-      const res = await api.uploadAudio(file);
+      const res: any = await api.uploadAudio(file);
       if (res.url) {
         setFormData((prev) => ({ ...prev, audioUrl: res.url }));
         setUploadProgressText(`Yuklandi: ${file.name}`);
+        if (res.fileId) {
+          try {
+            const signed = await api.getFileDownloadUrl(res.fileId);
+            setPreviewAudioSrc(signed.url || getMediaUrl(res.url));
+          } catch {
+            setPreviewAudioSrc(getMediaUrl(res.url));
+          }
+        } else {
+          setPreviewAudioSrc(getMediaUrl(res.url));
+        }
       }
     } catch (err: any) {
       setModalError(err?.message || 'Audio yuklashda xatolik yuz berdi');
@@ -142,8 +168,14 @@ export default function AdminTestsPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await api.adminGetTests();
+      const [data, coursesData, teachersData] = await Promise.all([
+        api.adminGetTests(),
+        api.getAdminCourses().catch(() => []),
+        api.getAdminTeachers().catch(() => []),
+      ]);
       setTests(data);
+      setCourses(coursesData || []);
+      setTeachers(teachersData || []);
     } catch (err: any) {
       setError(err?.message || 'Testlarni yuklashda xatolik yuz berdi');
     } finally {
@@ -162,44 +194,67 @@ export default function AdminTestsPage() {
       slug: '',
       description: '',
       level: 'N5',
+      category: 'MOCK_EXAM',
       durationMinutes: 105,
-      passingScore: 80, // N5 rasmiy standarti (80/180 ball)
+      passingScore: 80,
       totalScore: 180,
       audioUrl: '',
+      courseId: '',
+      authorId: '',
       order: tests.length + 1,
       isPublished: true,
       isPremium: false,
     });
+    setPreviewAudioSrc('');
+    setUploadProgressText('');
+    setIsPreviewPlaying(false);
     setModalError(null);
     setIsModalOpen(true);
   };
 
-  const handleOpenEdit = (t: AdminJlptTestItem) => {
-    setEditingTest(t);
+  const handleOpenEdit = async (item: AdminJlptTestItem) => {
+    setEditingTest(item);
     setFormData({
-      title: t.title,
-      slug: t.slug,
-      description: t.description || '',
-      level: t.level,
-      durationMinutes: t.durationMinutes,
-      passingScore: t.passingScore,
-      totalScore: t.totalScore,
-      audioUrl: t.audioUrl || '',
-      order: t.order,
-      isPublished: t.isPublished,
-      isPremium: t.isPremium ?? false,
+      title: item.title,
+      slug: item.slug,
+      description: item.description || '',
+      level: item.level,
+      category: item.category || 'MOCK_EXAM',
+      durationMinutes: item.durationMinutes,
+      passingScore: item.passingScore,
+      totalScore: item.totalScore,
+      audioUrl: item.audioUrl || '',
+      courseId: item.courseId || '',
+      authorId: item.authorId || '',
+      order: item.order,
+      isPublished: item.isPublished,
+      isPremium: item.isPremium ?? false,
     });
+    setPreviewAudioSrc(item.audioUrl ? getMediaUrl(item.audioUrl) : '');
+    setUploadProgressText('');
+    setIsPreviewPlaying(false);
     setModalError(null);
     setIsModalOpen(true);
+
+    if (item.audioUrl && item.audioUrl.startsWith('audio/')) {
+      try {
+        const detail = await api.adminGetTest(item.id);
+        if (detail.resolvedAudioUrl) {
+          setPreviewAudioSrc(detail.resolvedAudioUrl);
+        }
+      } catch {
+        // ignore fallback
+      }
+    }
   };
 
-  const handleTogglePremium = async (t: AdminJlptTestItem) => {
+  const handleTogglePremium = async (item: AdminJlptTestItem) => {
     try {
-      setTogglingPremiumId(t.id);
-      const nextVal = !t.isPremium;
-      await api.adminUpdateTest(t.id, { isPremium: nextVal });
+      setTogglingPremiumId(item.id);
+      const nextVal = !item.isPremium;
+      await api.adminUpdateTest(item.id, { isPremium: nextVal });
       setTests((prev) =>
-        prev.map((item) => (item.id === t.id ? { ...item, isPremium: nextVal } : item))
+        prev.map((x) => (x.id === item.id ? { ...x, isPremium: nextVal } : x))
       );
     } catch (err: any) {
       alert(err?.message || 'Tarifni oʻzgartirishda xatolik yuz berdi');
@@ -208,9 +263,35 @@ export default function AdminTestsPage() {
     }
   };
 
+  const handleTogglePublish = async (item: AdminJlptTestItem) => {
+    try {
+      setTogglingPublishId(item.id);
+      const nextVal = !item.isPublished;
+      await api.adminUpdateTest(item.id, { isPublished: nextVal });
+      setTests((prev) =>
+        prev.map((x) => (x.id === item.id ? { ...x, isPublished: nextVal } : x))
+      );
+    } catch (err: any) {
+      alert(err?.message || 'Holatni oʻzgartirishda xatolik yuz berdi');
+    } finally {
+      setTogglingPublishId(null);
+    }
+  };
+
+  const handleDuplicateTest = async (item: AdminJlptTestItem) => {
+    try {
+      setDuplicatingId(item.id);
+      await api.adminDuplicateTest(item.id);
+      await loadTests();
+    } catch (err: any) {
+      alert(err?.message || 'Testni nusxalashda xatolik yuz berdi');
+    } finally {
+      setDuplicatingId(null);
+    }
+  };
+
   const handleTitleChange = (val: string) => {
     setFormData((prev) => {
-      // Auto-generate slug if creating new
       if (!editingTest) {
         const slug = val
           .toLowerCase()
@@ -238,14 +319,16 @@ export default function AdminTestsPage() {
       const payload = {
         title: formData.title.trim(),
         slug: formData.slug.trim(),
-        description: formData.description.trim() || undefined,
+        description: formData.description.trim() || null,
         level: formData.level,
-        category: 'MOCK_EXAM',
+        category: formData.category,
         durationMinutes: Number(formData.durationMinutes),
         passingScore: Number(formData.passingScore),
         totalScore: Number(formData.totalScore),
-        audioUrl: formData.audioUrl.trim() || undefined,
-        order: Number(formData.order),
+        audioUrl: formData.audioUrl.trim() || null,
+        courseId: formData.courseId.trim() || null,
+        authorId: formData.authorId.trim() || null,
+        order: Number(formData.order) || 1,
         isPublished: formData.isPublished,
         isPremium: formData.isPremium,
       };
@@ -280,21 +363,22 @@ export default function AdminTestsPage() {
   };
 
   const filteredTests = React.useMemo(() => {
-    return tests.filter((t) => {
+    return tests.filter((item) => {
       const matchesSearch =
-        t.title.toLowerCase().includes(search.toLowerCase()) ||
-        t.slug.toLowerCase().includes(search.toLowerCase());
-      const matchesLevel = levelFilter === 'ALL' || t.level === levelFilter;
-      return matchesSearch && matchesLevel;
+        item.title.toLowerCase().includes(search.toLowerCase()) ||
+        item.slug.toLowerCase().includes(search.toLowerCase());
+      const matchesLevel = levelFilter === 'ALL' || item.level === levelFilter;
+      const matchesCategory = categoryFilter === 'ALL' || item.category === categoryFilter;
+      return matchesSearch && matchesLevel && matchesCategory;
     });
-  }, [tests, search, levelFilter]);
+  }, [tests, search, levelFilter, categoryFilter]);
 
   const stats = React.useMemo(() => {
     const total = tests.length;
-    const n5Count = tests.filter((t) => t.level === 'N5').length;
-    const n4Count = tests.filter((t) => t.level === 'N4').length;
-    const totalQuestions = tests.reduce((acc, t) => acc + (t.questionCount || 0), 0);
-    return { total, n5Count, n4Count, totalQuestions };
+    const publishedCount = tests.filter((x) => x.isPublished).length;
+    const n5Count = tests.filter((x) => x.level === 'N5').length;
+    const totalQuestions = tests.reduce((acc, x) => acc + (x.questionCount || 0), 0);
+    return { total, publishedCount, n5Count, totalQuestions };
   }, [tests]);
 
   return (
@@ -308,10 +392,11 @@ export default function AdminTestsPage() {
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-foreground mt-1">
-            {t?.admin?.tests?.title || 'JLPT Mock Imtihonlar Boshqaruvi'}
+            {t?.admin?.tests?.title || 'JLPT Testlar & Mock Imtihonlar Boshqaruvi'}
           </h1>
           <p className="text-xs text-muted-foreground">
-            {t?.admin?.tests?.subtitle || 'Haqiqiy 3 modulli JLPT imtihonlarini yaratish, tahrirlash va savollarini boshqarish'}
+            {t?.admin?.tests?.subtitle ||
+              'Barcha JLPT mock va boʻlim testlarini yaratish, tahrirlash, bulk import qilish va savollarini boshqarish'}
           </p>
         </div>
 
@@ -321,29 +406,36 @@ export default function AdminTestsPage() {
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-primary text-xs font-bold text-primary-foreground hover:opacity-90 active:scale-95 shadow-md transition-all cursor-pointer shrink-0"
         >
           <Plus className="h-4 w-4" />
-          <span>{t?.admin?.tests?.createTest || 'Yangi Mock Imtihon'}</span>
+          <span>{t?.admin?.tests?.createTest || 'Yangi Test Yaratish'}</span>
         </button>
       </div>
+
+      {error && (
+        <div className="flex items-center gap-2 p-3.5 rounded-2xl bg-destructive/10 border border-destructive/20 text-xs font-semibold text-destructive">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       {/* Stats Cards */}
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
           <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-            Jami Mock Imtihonlar
+            Jami Testlar
           </p>
           <p className="text-2xl font-black text-foreground mt-1">{stats.total}</p>
         </div>
         <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
-          <p className="text-[11px] font-bold text-blue-500 uppercase tracking-wider">
-            JLPT N5 Imtihonlar
+          <p className="text-[11px] font-bold text-emerald-500 uppercase tracking-wider">
+            Faol (Nashr qilingan)
           </p>
-          <p className="text-2xl font-black text-blue-500 mt-1">{stats.n5Count}</p>
+          <p className="text-2xl font-black text-emerald-500 mt-1">{stats.publishedCount}</p>
         </div>
         <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
-          <p className="text-[11px] font-bold text-emerald-500 uppercase tracking-wider">
-            JLPT N4 Imtihonlar
+          <p className="text-[11px] font-bold text-blue-500 uppercase tracking-wider">
+            JLPT N5 Testlar
           </p>
-          <p className="text-2xl font-black text-emerald-500 mt-1">{stats.n4Count}</p>
+          <p className="text-2xl font-black text-blue-500 mt-1">{stats.n5Count}</p>
         </div>
         <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
           <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
@@ -354,34 +446,56 @@ export default function AdminTestsPage() {
       </div>
 
       {/* Filters Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Nomi yoki slug boʻyicha qidirish..."
-            className="w-full h-10 pl-10 pr-4 rounded-2xl border border-border/60 bg-card text-xs font-semibold text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 shadow-xs"
-          />
+      <div className="space-y-2.5">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Nomi yoki slug boʻyicha qidirish..."
+              className="w-full h-10 pl-10 pr-4 rounded-2xl border border-border/60 bg-card text-xs font-semibold text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 shadow-xs"
+            />
+          </div>
+
+          {/* Level Filters */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            {['ALL', 'N5', 'N4', 'N3', 'N2', 'N1', 'OTHER'].map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => setLevelFilter(lvl)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
+                  levelFilter === lvl
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'border border-border/60 bg-card hover:bg-secondary text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {lvl === 'ALL' ? 'Barcha daraja' : lvl}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Level Filters */}
+        {/* Category Filters */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-          {['ALL', 'N5', 'N4', 'N3', 'N2', 'N1'].map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => setLevelFilter(lvl)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
-                levelFilter === lvl
-                  ? 'bg-primary text-primary-foreground shadow-xs'
-                  : 'border border-border/60 bg-card hover:bg-secondary text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {lvl === 'ALL' ? 'Barchasi' : lvl}
-            </button>
-          ))}
+          {(['ALL', 'MOCK_EXAM', 'VOCABULARY_KANJI', 'GRAMMAR_READING', 'LISTENING'] as const).map(
+            (cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
+                className={`px-3 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  categoryFilter === cat
+                    ? 'bg-foreground text-background shadow-xs'
+                    : 'border border-border/60 bg-card hover:bg-secondary text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {cat === 'ALL' ? 'Barcha tur' : CATEGORY_LABELS[cat]}
+              </button>
+            )
+          )}
         </div>
       </div>
 
@@ -394,16 +508,16 @@ export default function AdminTestsPage() {
       ) : filteredTests.length === 0 ? (
         <div className="p-12 text-center rounded-3xl border border-dashed border-border/80 bg-secondary/10 space-y-3">
           <FileCheck2 className="h-10 w-10 text-muted-foreground mx-auto" />
-          <h3 className="text-base font-bold text-foreground">Mock imtihonlar topilmadi</h3>
+          <h3 className="text-base font-bold text-foreground">Testlar topilmadi</h3>
           <p className="text-xs text-muted-foreground">
-            Hozircha hech qanday test qoʻshilmagan yoki qidiruv boʻyicha natija yoʻq.
+            Hozircha hech qanday test qoʻshilmagan yoki filtr boʻyicha natija yoʻq.
           </p>
           <button
             type="button"
             onClick={handleOpenCreate}
-            className="px-4 py-2 rounded-xl bg-primary text-xs font-bold text-primary-foreground"
+            className="px-4 py-2 rounded-xl bg-primary text-xs font-bold text-primary-foreground cursor-pointer"
           >
-            Yangi Mock Imtihon yaratish
+            Yangi Test yaratish
           </button>
         </div>
       ) : (
@@ -412,7 +526,7 @@ export default function AdminTestsPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-secondary/40 border-b border-border/50 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
                 <tr>
-                  <th className="p-4">Daraja</th>
+                  <th className="p-4">Daraja & Tur</th>
                   <th className="p-4">Test Nomi</th>
                   <th className="p-4">Savollar</th>
                   <th className="p-4">Vaqt & Ball</th>
@@ -424,35 +538,44 @@ export default function AdminTestsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/40">
-                {filteredTests.map((t) => (
-                  <tr key={t.id} className="hover:bg-secondary/20 transition-colors">
-                    <td className="p-4">
-                      <span className="px-2.5 py-1 rounded-lg bg-primary/10 text-primary font-black text-xs">
-                        {t.level}
+                {filteredTests.map((item) => (
+                  <tr key={item.id} className="hover:bg-secondary/20 transition-colors">
+                    <td className="p-4 space-y-1">
+                      <span className="inline-block px-2.5 py-0.5 rounded-lg bg-primary/10 text-primary font-black text-xs">
+                        {item.level}
                       </span>
-                    </td>
-                    <td className="p-4 max-w-xs">
-                      <p className="font-bold text-foreground truncate">{t.title}</p>
-                      <p className="text-[11px] text-muted-foreground font-mono truncate">
-                        /{t.slug}
+                      <p className="text-[10px] font-semibold text-muted-foreground whitespace-nowrap">
+                        {CATEGORY_LABELS[item.category] || item.category}
                       </p>
                     </td>
-                    <td className="p-4">
-                      <span className="font-bold text-foreground">{t.questionCount || 0} ta</span>
+                    <td className="p-4 max-w-xs">
+                      <p className="font-bold text-foreground truncate">{item.title}</p>
+                      <p className="text-[11px] text-muted-foreground font-mono truncate">
+                        /{item.slug}
+                      </p>
+                      {item.course && (
+                        <p className="text-[10px] text-primary font-semibold flex items-center gap-1 mt-0.5 truncate">
+                          <BookOpen className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{item.course.title}</span>
+                        </p>
+                      )}
                     </td>
                     <td className="p-4">
-                      <p className="font-semibold text-foreground">{t.durationMinutes} daqiqa</p>
+                      <span className="font-bold text-foreground">{item.questionCount || 0} ta</span>
+                    </td>
+                    <td className="p-4">
+                      <p className="font-semibold text-foreground">{item.durationMinutes} daqiqa</p>
                       <p className="text-[11px] text-muted-foreground">
-                        {t.totalScore} ball (oʻtish: {t.passingScore} ball)
+                        {item.totalScore} ball (oʻtish: {item.passingScore} ball)
                       </p>
                     </td>
                     <td className="p-4">
                       <span className="text-muted-foreground font-medium">
-                        {t.attemptsCount || 0} marta
+                        {item.attemptsCount || 0} marta
                       </span>
                     </td>
                     <td className="p-4">
-                      {t.audioUrl ? (
+                      {item.audioUrl ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-500 font-semibold text-[11px]">
                           <Headphones className="h-3 w-3" />
                           Mavjud
@@ -464,46 +587,58 @@ export default function AdminTestsPage() {
                     <td className="p-4">
                       <button
                         type="button"
-                        onClick={() => handleTogglePremium(t)}
-                        disabled={togglingPremiumId === t.id}
+                        onClick={() => handleTogglePremium(item)}
+                        disabled={togglingPremiumId === item.id}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 disabled:opacity-50 ${
-                          t.isPremium
+                          item.isPremium
                             ? 'bg-yellow-500/15 text-yellow-600 dark:text-yellow-400 border border-yellow-500/30 hover:bg-yellow-500/25'
                             : 'bg-secondary/70 text-muted-foreground border border-border/60 hover:text-foreground hover:bg-secondary'
                         }`}
-                        title="Tarifni Bepul / Pro ga oʻzgartirish uchun bosing"
+                        title="Tarifni Bepul / Pro ga oʻzgartirish"
                       >
-                        {togglingPremiumId === t.id ? (
+                        {togglingPremiumId === item.id ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
-                        ) : t.isPremium ? (
+                        ) : item.isPremium ? (
                           <>
                             <Crown className="h-3 w-3 text-yellow-500" />
                             <span>Pro Obuna</span>
                           </>
                         ) : (
-                          <>
-                            <span>🔓 Bepul</span>
-                          </>
+                          <span>🔓 Bepul</span>
                         )}
                       </button>
                     </td>
                     <td className="p-4">
-                      {t.isPublished ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-500 font-semibold text-[11px]">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Faol
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-muted-foreground text-[11px]">
-                          <XCircle className="h-3.5 w-3.5" />
-                          Qoralama
-                        </span>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePublish(item)}
+                        disabled={togglingPublishId === item.id}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-semibold transition-all cursor-pointer border ${
+                          item.isPublished
+                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20'
+                            : 'border-border/60 bg-secondary/50 text-muted-foreground hover:text-foreground'
+                        }`}
+                        title="Nashr holatini almashtirish"
+                      >
+                        {togglingPublishId === item.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : item.isPublished ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Faol</span>
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="h-3.5 w-3.5" />
+                            <span>Qoralama</span>
+                          </>
+                        )}
+                      </button>
                     </td>
                     <td className="p-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <Link
-                          href={`/${lang}/admin/tests/${t.id}`}
+                          href={`/${lang}/admin/tests/${item.id}`}
                           className="h-8 px-2.5 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary text-foreground text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer shadow-2xs"
                           title="Savollarni boshqarish"
                         >
@@ -512,7 +647,7 @@ export default function AdminTestsPage() {
                         </Link>
                         <button
                           type="button"
-                          onClick={() => handleOpenEdit(t)}
+                          onClick={() => handleOpenEdit(item)}
                           className="h-8 w-8 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground transition-all cursor-pointer"
                           title="Tahrirlash"
                         >
@@ -520,7 +655,20 @@ export default function AdminTestsPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setDeletingId(t.id)}
+                          onClick={() => handleDuplicateTest(item)}
+                          disabled={duplicatingId === item.id}
+                          className="h-8 w-8 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground transition-all cursor-pointer disabled:opacity-50"
+                          title="Nusxalash (qoralama)"
+                        >
+                          {duplicatingId === item.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingId(item.id)}
                           className="h-8 w-8 rounded-xl border border-destructive/20 bg-destructive/5 hover:bg-destructive/10 text-destructive flex items-center justify-center transition-all cursor-pointer"
                           title="Oʻchirish"
                         >
@@ -539,10 +687,10 @@ export default function AdminTestsPage() {
       {/* Create / Edit Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-border/70 bg-card p-6 sm:p-7 shadow-2xl space-y-5 animate-in zoom-in-95 duration-200">
+          <div className="w-full max-w-xl overflow-hidden rounded-3xl border border-border/70 bg-card p-6 sm:p-7 shadow-2xl space-y-5 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-border/50">
               <h2 className="text-base sm:text-lg font-bold text-foreground">
-                {editingTest ? 'Mock Imtihonni Tahrirlash' : 'Yangi Mock Imtihon Qoʻshish'}
+                {editingTest ? 'Testni Tahrirlash' : 'Yangi Test Qoʻshish'}
               </h2>
               <button
                 type="button"
@@ -560,7 +708,7 @@ export default function AdminTestsPage() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+            <form onSubmit={handleSubmit} className="space-y-4 max-h-[72vh] overflow-y-auto pr-1">
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-foreground">Test Nomi *</label>
                 <input
@@ -587,6 +735,24 @@ export default function AdminTestsPage() {
                 </div>
 
                 <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Kategoriya *</label>
+                  <select
+                    value={formData.category}
+                    onChange={(e) =>
+                      setFormData({ ...formData, category: e.target.value as JlptCategory })
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-border/60 bg-card text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
+                  >
+                    <option value="MOCK_EXAM">Toʻliq Mock Imtihon</option>
+                    <option value="VOCABULARY_KANJI">Lugʻat & Kanji</option>
+                    <option value="GRAMMAR_READING">Grammatika & Oʻqish</option>
+                    <option value="LISTENING">Tinglab tushunish (Choukai)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
                   <label className="text-xs font-semibold text-foreground">Daraja (Level) *</label>
                   <select
                     value={formData.level}
@@ -605,7 +771,21 @@ export default function AdminTestsPage() {
                     <option value="N3">JLPT N3 (Oʻtish: 95 ball)</option>
                     <option value="N2">JLPT N2 (Oʻtish: 90 ball)</option>
                     <option value="N1">JLPT N1 (Oʻtish: 100 ball)</option>
+                    <option value="OTHER">Boshqa / Maxsus</option>
                   </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Tartib (Order)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={formData.order}
+                    onChange={(e) =>
+                      setFormData({ ...formData, order: Number(e.target.value) })
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-border/60 bg-secondary/20 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
                 </div>
               </div>
 
@@ -646,13 +826,52 @@ export default function AdminTestsPage() {
                   <input
                     type="number"
                     min={1}
-                    max={180}
+                    max={formData.totalScore || 180}
                     value={formData.passingScore}
                     onChange={(e) =>
                       setFormData({ ...formData, passingScore: Number(e.target.value) })
                     }
                     className="w-full h-10 px-3 rounded-xl border border-border/60 bg-secondary/20 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
+                </div>
+              </div>
+
+              {/* Course & Author linking */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">
+                    Bogʻlangan Kurs (ixtiyoriy)
+                  </label>
+                  <select
+                    value={formData.courseId}
+                    onChange={(e) => setFormData({ ...formData, courseId: e.target.value })}
+                    className="w-full h-10 px-3 rounded-xl border border-border/60 bg-card text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
+                  >
+                    <option value="">Umumiy test (kursga bogʻlanmagan)</option>
+                    {courses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title} ({c.level})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">
+                    Muallif (ixtiyoriy)
+                  </label>
+                  <select
+                    value={formData.authorId}
+                    onChange={(e) => setFormData({ ...formData, authorId: e.target.value })}
+                    className="w-full h-10 px-3 rounded-xl border border-border/60 bg-card text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
+                  >
+                    <option value="">Joriy admin</option>
+                    {teachers.map((tc) => (
+                      <option key={tc.id} value={tc.id}>
+                        {tc.fullName || tc.email} ({tc.role})
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -666,7 +885,6 @@ export default function AdminTestsPage() {
                     </span>
                   </div>
 
-                  {/* Mode switcher tabs */}
                   <div className="flex items-center bg-card rounded-xl p-0.5 border border-border/60">
                     <button
                       type="button"
@@ -695,7 +913,6 @@ export default function AdminTestsPage() {
                   </div>
                 </div>
 
-                {/* Upload Mode */}
                 {audioSourceType === 'UPLOAD' ? (
                   <div className="space-y-2">
                     <input
@@ -720,7 +937,6 @@ export default function AdminTestsPage() {
                           <p className="text-xs font-semibold text-primary">
                             {uploadProgressText || 'Audio serverga yuklanmoqda...'}
                           </p>
-                          <p className="text-[11px] text-muted-foreground">Iltimos kuting...</p>
                         </div>
                       ) : (
                         <div className="flex flex-col items-center justify-center space-y-1">
@@ -729,29 +945,27 @@ export default function AdminTestsPage() {
                             Audio faylni tanlang yoki shu yerga tashlang
                           </p>
                           <p className="text-[10px] text-muted-foreground">
-                            MP3, M4A, WAV, AAC, OGG (maksimal 100 MB — toʻliq 40-50 daqiqalik audio uchun yetarli)
+                            MP3, M4A, WAV, AAC, OGG (maksimal 100 MB)
                           </p>
                         </div>
                       )}
                     </div>
                   </div>
                 ) : (
-                  /* URL Link Mode */
                   <div className="space-y-1">
                     <input
                       type="text"
                       value={formData.audioUrl}
-                      onChange={(e) => setFormData({ ...formData, audioUrl: e.target.value })}
+                      onChange={(e) => {
+                        setFormData({ ...formData, audioUrl: e.target.value });
+                        setPreviewAudioSrc(getMediaUrl(e.target.value));
+                      }}
                       placeholder="https://example.com/audio/choukai-n5.mp3"
                       className="w-full h-10 px-3.5 rounded-xl border border-border/60 bg-card text-xs font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                     />
-                    <p className="text-[10px] text-muted-foreground">
-                      Tashqi CDN, Google Drive yoki toʻgʻridan-toʻgʻri audio manzilini kiriting
-                    </p>
                   </div>
                 )}
 
-                {/* Live Audio Player Preview if audioUrl is set */}
                 {formData.audioUrl && (
                   <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-blue-500/30 bg-blue-500/10 text-xs">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -780,10 +994,9 @@ export default function AdminTestsPage() {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      {/* Hidden audio element for preview */}
                       <audio
                         ref={previewAudioRef}
-                        src={getMediaUrl(formData.audioUrl)}
+                        src={previewAudioSrc || getMediaUrl(formData.audioUrl)}
                         onEnded={() => setIsPreviewPlaying(false)}
                       />
 
@@ -792,6 +1005,7 @@ export default function AdminTestsPage() {
                         onClick={() => {
                           if (previewAudioRef.current) previewAudioRef.current.pause();
                           setIsPreviewPlaying(false);
+                          setPreviewAudioSrc('');
                           setFormData((prev) => ({ ...prev, audioUrl: '' }));
                         }}
                         className="px-2.5 py-1 rounded-lg border border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/20 text-[11px] font-bold transition-all cursor-pointer"
@@ -891,7 +1105,7 @@ export default function AdminTestsPage() {
             <div className="space-y-1">
               <h3 className="text-base font-bold text-foreground">Testni oʻchirish</h3>
               <p className="text-xs text-muted-foreground">
-                Haqiqatan ham bu mock imtihonni va uning barcha savollarini oʻchirib tashlamoqchimisiz?
+                Haqiqatan ham bu testni va uning barcha savollarini oʻchirib tashlamoqchimisiz?
               </p>
             </div>
             <div className="flex items-center justify-center gap-2.5 pt-2">

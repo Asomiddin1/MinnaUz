@@ -44,8 +44,9 @@ export default function TestsPage() {
   const [loading, setLoading] = React.useState(true);
   const [proPromptOpen, setProPromptOpen] = React.useState(false);
 
-  // Filter by JLPT level
+  // Filter by JLPT level & category
   const [selectedLevel, setSelectedLevel] = React.useState<string>('ALL');
+  const [selectedCategory, setSelectedCategory] = React.useState<string>('ALL');
 
   const examInfo = React.useMemo(() => getNextJLPTExamDate(), []);
 
@@ -53,7 +54,7 @@ export default function TestsPage() {
     setLoading(true);
     try {
       const [testsData, statsData, historyData] = await Promise.allSettled([
-        api.getJlptTests({ category: 'MOCK_EXAM' }),
+        api.getJlptTests(),
         api.getJlptTestStats(),
         api.getJlptTestHistory(30),
       ]);
@@ -78,13 +79,14 @@ export default function TestsPage() {
     loadData();
   }, [loadData]);
 
-  // Filter by level
+  // Filter by level & category
   const filteredTests = React.useMemo(() => {
     return tests.filter((t) => {
       if (selectedLevel !== 'ALL' && t.level !== selectedLevel) return false;
+      if (selectedCategory !== 'ALL' && t.category !== selectedCategory) return false;
       return true;
     });
-  }, [tests, selectedLevel]);
+  }, [tests, selectedLevel, selectedCategory]);
 
   const getLevelBadgeColor = (level: string) => {
     switch (level) {
@@ -219,6 +221,30 @@ export default function TestsPage() {
             </div>
           </div>
 
+          {/* Category Filter Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+            {[
+              { key: 'ALL', label: 'Barcha turlar' },
+              { key: 'MOCK_EXAM', label: 'Toʻliq Mock' },
+              { key: 'VOCABULARY_KANJI', label: 'Lugʻat & Kanji' },
+              { key: 'GRAMMAR_READING', label: 'Grammatika & Oʻqish' },
+              { key: 'LISTENING', label: 'Tinglab tushunish' },
+            ].map((cat) => (
+              <button
+                key={cat.key}
+                type="button"
+                onClick={() => setSelectedCategory(cat.key)}
+                className={`px-3 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  selectedCategory === cat.key
+                    ? 'bg-foreground text-background shadow-xs'
+                    : 'border border-border/60 bg-card hover:bg-secondary text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
           {/* Tests List */}
           {loading ? (
             <div className="py-20 flex flex-col items-center justify-center space-y-3">
@@ -285,10 +311,18 @@ export default function TestsPage() {
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h2 className="text-sm sm:text-base font-bold text-foreground group-hover:text-primary transition-colors truncate">
-                            {t.questionCount < 20 ? `Mini-test — ${t.level} #${t.order}` : t.title}
+                            {t.title}
                           </h2>
                           <span className="inline-flex items-center rounded-md bg-secondary px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
-                            {t.questionCount < 20 ? 'Mini-test' : 'Toʻliq mock'}
+                            {t.category === 'VOCABULARY_KANJI'
+                              ? 'Lugʻat & Kanji'
+                              : t.category === 'GRAMMAR_READING'
+                              ? 'Grammatika & Oʻqish'
+                              : t.category === 'LISTENING'
+                              ? 'Choukai'
+                              : t.questionCount < 20
+                              ? 'Mini-test'
+                              : 'Toʻliq mock'}
                           </span>
                           {t.audioUrl && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-500 text-[10px] font-bold shrink-0">

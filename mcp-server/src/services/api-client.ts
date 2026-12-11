@@ -68,12 +68,13 @@ export class MinnaUzApiClient {
     throw new Error(`Unexpected error during ${action}: ${String(error)}`);
   }
 
-  /**
-   * Validates a Bearer token by querying /api/auth/me
-   */
-  async validateToken(token: string): Promise<AuthenticatedUserClaims> {
+  private async fetchUserClaims(
+    path: string,
+    token: string,
+    action: string
+  ): Promise<AuthenticatedUserClaims> {
     try {
-      const response = await this.client.get(resolveApiPath('/auth/me'), {
+      const response = await this.client.get(resolveApiPath(path), {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = response.data;
@@ -87,13 +88,30 @@ export class MinnaUzApiClient {
         streakDays: data.streakDays,
       };
     } catch (error) {
-      this.handleError(error, 'token validation');
+      this.handleError(error, action);
+    }
+  }
+
+  /**
+   * Validates a Bearer token by querying /api/oauth/userinfo (falls back to /api/auth/me on 404).
+   */
+  async validateToken(token: string): Promise<AuthenticatedUserClaims> {
+    try {
+      return await this.fetchUserClaims('/oauth/userinfo', token, 'token validation');
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.includes('Resource not found for token validation')
+      ) {
+        return this.fetchUserClaims('/auth/me', token, 'token validation');
+      }
+      throw error;
     }
   }
 
   // === USER ENDPOINTS ===
   async getMyProfile(token: string) {
-    return this.validateToken(token);
+    return this.fetchUserClaims('/auth/me', token, 'profile lookup');
   }
 
   async getMySubscription(token: string): Promise<UserSubscriptionDto> {
@@ -984,10 +1002,21 @@ export class MinnaUzApiClient {
   }
 
   // === Admin Tests API ===
-  async adminListTests(token: string) {
+  async adminListTests(
+    token: string,
+    params?: { level?: string; category?: string; search?: string; published?: boolean }
+  ) {
     try {
       const response = await this.client.get(resolveApiPath('/admin/tests'), {
         headers: { Authorization: `Bearer ${token}` },
+        params: {
+          ...(params?.level ? { level: params.level } : {}),
+          ...(params?.category ? { category: params.category } : {}),
+          ...(params?.search ? { search: params.search } : {}),
+          ...(params?.published !== undefined
+            ? { isPublished: String(params.published) }
+            : {}),
+        },
       });
       return response.data;
     } catch (error) {
@@ -1017,25 +1046,97 @@ export class MinnaUzApiClient {
     }
   }
 
-  async adminAddQuestions(testId: string, dto: Record<string, unknown>, token: string) {
+  async adminUpdateTest(testId: string, dto: Record<string, unknown>, token: string) {
     try {
-      const response = await this.client.post(resolveApiPath(`/admin/tests/${testId}/questions`), dto, {
+      const response = await this.client.put(resolveApiPath(`/admin/tests/${testId}`), dto, {
         headers: { Authorization: `Bearer ${token}` },
       });
       return response.data;
     } catch (error) {
-      this.handleError(error, `adding questions to test ${testId}`);
+      this.handleError(error, `updating test ${testId}`);
     }
   }
 
-  async adminUpdateQuestion(testId: string, dto: Record<string, unknown>, token: string) {
+  async adminDuplicateTest(testId: string, token: string) {
     try {
-      const response = await this.client.patch(resolveApiPath(`/admin/tests/${testId}`), dto, {
+      const response = await this.client.post(
+        resolveApiPath(`/admin/tests/${testId}/duplicate`),
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `duplicating test ${testId}`);
+    }
+  }
+
+  async adminDeleteTest(testId: string, token: string) {
+    try {
+      const response = await this.client.delete(resolveApiPath(`/admin/tests/${testId}`), {
         headers: { Authorization: `Bearer ${token}` },
       });
       return response.data;
     } catch (error) {
-      this.handleError(error, `updating test question ${testId}`);
+      this.handleError(error, `deleting test ${testId}`);
+    }
+  }
+
+  async adminAddQuestion(testId: string, dto: Record<string, unknown>, token: string) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath(`/admin/tests/${testId}/questions`),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `adding question to test ${testId}`);
+    }
+  }
+
+  async adminBulkSaveTestQuestions(
+    testId: string,
+    dto: Record<string, unknown>,
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath(`/admin/tests/${testId}/questions/bulk`),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `bulk saving questions for test ${testId}`);
+    }
+  }
+
+  async adminUpdateQuestion(
+    questionId: string,
+    dto: Record<string, unknown>,
+    token: string
+  ) {
+    try {
+      const response = await this.client.put(
+        resolveApiPath(`/admin/tests/questions/${questionId}`),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `updating test question ${questionId}`);
+    }
+  }
+
+  async adminDeleteQuestion(questionId: string, token: string) {
+    try {
+      const response = await this.client.delete(
+        resolveApiPath(`/admin/tests/questions/${questionId}`),
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `deleting test question ${questionId}`);
     }
   }
 }
