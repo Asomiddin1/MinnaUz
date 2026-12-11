@@ -400,6 +400,7 @@
     "calendar": {
       "title": "Calendar",
       "streakDays": "{streakDays}-day streak",
+      "streakUnit": "-day streak",
       "weekdays": ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
       "months": [
         "January", "February", "March", "April", "May", "June",
@@ -407,6 +408,10 @@
       ],
       "done": "Completed",
       "missed": "Missed",
+      "today": "Today",
+      "activeDays": "Active days: {active}/{total}",
+      "bannerTitle": "Daily streak calendar",
+      "currentStreak": "Current streak: {streakDays} days",
       "prev": "Previous month",
       "next": "Next month"
     },
