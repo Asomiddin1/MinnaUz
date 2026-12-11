@@ -2,7 +2,6 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import {
   Camera,
   Check,
@@ -18,6 +17,7 @@ import {
 import { useModeAnimation } from 'react-theme-switch-animation';
 import { TELEGRAM_THEME_ANIMATION } from '@/lib/theme';
 import { UserAvatar } from '@/components/shared/user-avatar';
+import { StreakCalendar } from '@/components/dashboard/streak-calendar';
 import type {
   JlptTestStats,
   MySubscriptionResponse,
@@ -133,7 +133,7 @@ export function ProfileHeroHeader({
     <section className="w-full overflow-hidden">
       {/* Top Atmospheric Cover Banner */}
       <div
-        className="relative h-40 sm:h-52 w-full overflow-hidden border-b border-border/40"
+        className="relative w-full overflow-hidden border-b border-border/40"
         style={{
           background:
             'radial-gradient(62% 120% at 18% 15%, var(--torii-soft) 0%, transparent 70%), radial-gradient(50% 100% at 78% 10%, rgba(56, 189, 248, 0.14) 0%, transparent 70%), linear-gradient(135deg, var(--secondary) 0%, var(--card) 100%)',
@@ -149,75 +149,45 @@ export function ProfileHeroHeader({
           }}
         />
 
-        {/* Top-Right Controls: Refresh + Dark Mode Toggle */}
-        <div className="absolute top-3.5 right-3.5 sm:top-4 sm:right-5 z-10 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={refreshing}
-            title="Maʼlumotlarni yangilash"
-            aria-label="Maʼlumotlarni yangilash"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border/80 bg-card/85 backdrop-blur-md text-foreground hover:bg-secondary transition-all cursor-pointer active:scale-95 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          </button>
+        {/* Streak Calendar Banner */}
+        <div className="relative px-5 sm:px-8 lg:px-12 pt-3 pb-4 sm:pt-4 sm:pb-5">
+          <StreakCalendar
+            variant="banner"
+            streakDays={streakDays}
+            activeDates={dashboardStats?.activeDates ?? []}
+            dailyLadder={coinsState?.economy?.dailyLadder}
+            multiplier={coinsState?.activeBoost?.active ? 2 : 1}
+            headerActions={
+              <>
+                <button
+                  type="button"
+                  onClick={onRefresh}
+                  disabled={refreshing}
+                  title="Maʼlumotlarni yangilash"
+                  aria-label="Maʼlumotlarni yangilash"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border/80 bg-card/85 backdrop-blur-md text-foreground hover:bg-secondary transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                </button>
 
-          {/* Segmented Sun / Moon Theme Switch */}
-          <div
-            role="group"
-            aria-label="Koʻrinish rejimi"
-            className="inline-flex h-9 items-center gap-0.5 rounded-xl border border-border/80 bg-card/85 backdrop-blur-md p-1 shadow-xs"
-          >
-            <button
-              ref={theme === 'dark' ? themeBtnRef : undefined}
-              type="button"
-              onClick={() => {
-                if (theme !== 'light') void toggleSwitchTheme();
-              }}
-              aria-pressed={theme === 'light'}
-              title="Yorugʻ rejim"
-              className={`relative inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer ${
-                theme === 'light'
-                  ? 'text-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {theme === 'light' && (
-                <motion.span
-                  layoutId="profile-theme-pill"
-                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                  className="absolute inset-0 rounded-lg bg-secondary border border-border/70 shadow-xs"
-                />
-              )}
-              <Sun className={`relative z-10 h-3.5 w-3.5 ${theme === 'light' ? 'text-amber-500' : ''}`} />
-              <span className="relative z-10">Yorugʻ</span>
-            </button>
-
-            <button
-              ref={theme === 'light' ? themeBtnRef : undefined}
-              type="button"
-              onClick={() => {
-                if (theme !== 'dark') void toggleSwitchTheme();
-              }}
-              aria-pressed={theme === 'dark'}
-              title="Tungi rejim"
-              className={`relative inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer ${
-                theme === 'dark'
-                  ? 'text-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {theme === 'dark' && (
-                <motion.span
-                  layoutId="profile-theme-pill"
-                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                  className="absolute inset-0 rounded-lg bg-secondary border border-border/70 shadow-xs"
-                />
-              )}
-              <Moon className={`relative z-10 h-3.5 w-3.5 ${theme === 'dark' ? 'text-primary' : ''}`} />
-              <span className="relative z-10">Tungi</span>
-            </button>
-          </div>
+                <button
+                  ref={themeBtnRef}
+                  type="button"
+                  onClick={() => void toggleSwitchTheme()}
+                  title={theme === 'dark' ? 'Yorugʻ rejim' : 'Tungi rejim'}
+                  aria-label={theme === 'dark' ? 'Yorugʻ rejimga oʻtish' : 'Tungi rejimga oʻtish'}
+                  aria-pressed={theme === 'dark'}
+                  className="grid h-8 w-8 place-items-center rounded-lg border border-border/80 bg-card/85 backdrop-blur-md text-foreground hover:bg-secondary transition-all cursor-pointer active:scale-95"
+                >
+                  {theme === 'dark' ? (
+                    <Moon className="h-3.5 w-3.5 text-primary" />
+                  ) : (
+                    <Sun className="h-3.5 w-3.5 text-amber-500" />
+                  )}
+                </button>
+              </>
+            }
+          />
         </div>
       </div>
 
@@ -226,8 +196,8 @@ export function ProfileHeroHeader({
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           {/* Left + Middle: Large Squircle Avatar + User Identity */}
           <div className="flex flex-col sm:flex-row sm:items-end gap-5 sm:gap-6 min-w-0">
-            {/* Overlapping Large Squircle Avatar */}
-            <div className="-mt-16 sm:-mt-20 relative self-start shrink-0">
+            {/* Large Squircle Avatar */}
+            <div className="relative self-start shrink-0">
               <button
                 type="button"
                 onClick={onOpenAvatarModal}

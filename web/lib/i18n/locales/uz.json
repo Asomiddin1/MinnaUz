@@ -400,6 +400,7 @@
     "calendar": {
       "title": "Taqvim",
       "streakDays": "{streakDays} kunlik streak",
+      "streakUnit": "kunlik streak",
       "weekdays": ["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"],
       "months": [
         "Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun",
@@ -407,6 +408,10 @@
       ],
       "done": "Bajarildi",
       "missed": "Qoldirildi",
+      "today": "Bugun",
+      "activeDays": "Faol kunlar: {active}/{total}",
+      "bannerTitle": "Kunlik streak kalendari",
+      "currentStreak": "Joriy streak: {streakDays} kun",
       "prev": "Oldingi oy",
       "next": "Keyingi oy"
     },
