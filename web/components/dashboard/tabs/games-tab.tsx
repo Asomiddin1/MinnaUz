@@ -19,6 +19,8 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
+import { useDashboardTab, type JlptLevel } from '@/components/dashboard/tab-context';
+import { LEVEL_HERO_META } from '@/lib/lesson-path-data';
 
 // === AUDIO SYNTHESIZER (No external files needed) ===
 function playSound(type: 'correct' | 'wrong' | 'combo' | 'gameover', soundEnabled = true) {
@@ -205,28 +207,97 @@ const KATAKANA_DATA: KanaItem[] = [
   { kana: 'パ', romaji: 'pa', type: 'katakana' },
 ];
 
-const KANJI_CARDS = [
-  { id: '1', kanji: '日', matchId: 'm1', text: 'Kun / Quyosh' },
-  { id: '2', kanji: '月', matchId: 'm2', text: 'Oy / Dushanba' },
-  { id: '3', kanji: '木', matchId: 'm3', text: 'Daraxt' },
-  { id: '4', kanji: '水', matchId: 'm4', text: 'Suv' },
-  { id: '5', kanji: '火', matchId: 'm5', text: 'Olov' },
-  { id: '6', kanji: '山', matchId: 'm6', text: 'Togʻ' },
-];
+const KANJI_CARDS_BY_LEVEL: Record<
+  JlptLevel,
+  { id: string; kanji: string; matchId: string; text: string }[]
+> = {
+  N5: [
+    { id: '1', kanji: '日', matchId: 'm1', text: 'Kun / Quyosh' },
+    { id: '2', kanji: '月', matchId: 'm2', text: 'Oy / Dushanba' },
+    { id: '3', kanji: '木', matchId: 'm3', text: 'Daraxt' },
+    { id: '4', kanji: '水', matchId: 'm4', text: 'Suv' },
+    { id: '5', kanji: '火', matchId: 'm5', text: 'Olov' },
+    { id: '6', kanji: '山', matchId: 'm6', text: 'Togʻ' },
+  ],
+  N4: [
+    { id: '1', kanji: '旅', matchId: 'm1', text: 'Sayohat' },
+    { id: '2', kanji: '駅', matchId: 'm2', text: 'Bekat' },
+    { id: '3', kanji: '春', matchId: 'm3', text: 'Bahor' },
+    { id: '4', kanji: '心', matchId: 'm4', text: 'Qalb / Yurak' },
+    { id: '5', kanji: '音', matchId: 'm5', text: 'Ovoz / Tovush' },
+    { id: '6', kanji: '海', matchId: 'm6', text: 'Dengiz' },
+  ],
+  N3: [
+    { id: '1', kanji: '夢', matchId: 'm1', text: 'Orzu' },
+    { id: '2', kanji: '景', matchId: 'm2', text: 'Manzara' },
+    { id: '3', kanji: '信', matchId: 'm3', text: 'Ishonch' },
+    { id: '4', kanji: '努', matchId: 'm4', text: 'Harakat' },
+    { id: '5', kanji: '幸', matchId: 'm5', text: 'Baxt' },
+    { id: '6', kanji: '橋', matchId: 'm6', text: 'Koʻprik' },
+  ],
+  N2: [
+    { id: '1', kanji: '挑', matchId: 'm1', text: 'Sinov' },
+    { id: '2', kanji: '経', matchId: 'm2', text: 'Tajriba' },
+    { id: '3', kanji: '済', matchId: 'm3', text: 'Iqtisod' },
+    { id: '4', kanji: '責', matchId: 'm4', text: 'Masʼuliyat' },
+    { id: '5', kanji: '港', matchId: 'm5', text: 'Port' },
+    { id: '6', kanji: '論', matchId: 'm6', text: 'Bahs / Nazariya' },
+  ],
+  N1: [
+    { id: '1', kanji: '頂', matchId: 'm1', text: 'Choʻqqi' },
+    { id: '2', kanji: '知', matchId: 'm2', text: 'Bilim' },
+    { id: '3', kanji: '哲', matchId: 'm3', text: 'Falsafa' },
+    { id: '4', kanji: '響', matchId: 'm4', text: 'Aks-sado' },
+    { id: '5', kanji: '厳', matchId: 'm5', text: 'Qatʼiy' },
+    { id: '6', kanji: '雅', matchId: 'm6', text: 'Nafis' },
+  ],
+};
 
-const KOTOBA_RUSH_DATA = [
-  { ja: '先生 (せんせい)', uz: 'Oʻqituvchi', wrong: ['Talaba', 'Shifokor', 'Muhandis'] },
-  { ja: '学生 (がくせい)', uz: 'Talaba', wrong: ['Oʻqituvchi', 'Haydovchi', 'Direktor'] },
-  { ja: '本 (ほん)', uz: 'Kitob', wrong: ['Daftar', 'Qalam', 'Sumka'] },
-  { ja: '友達 (ともだち)', uz: 'Doʻst', wrong: ['Oila', 'Qoʻshni', 'Hamkasb'] },
-  { ja: '車 (くるま)', uz: 'Mashina', wrong: ['Poyezd', 'Samolyot', 'Velosiped'] },
-  { ja: '水 (みず)', uz: 'Suv', wrong: ['Choy', 'Sharbat', 'Sut'] },
-  { ja: '家族 (かぞく)', uz: 'Oila', wrong: ['Maktab', 'Shahar', 'Doʻkon'] },
-  { ja: '学校 (がっこう)', uz: 'Maktab', wrong: ['Kasalxona', 'Bank', 'Bino'] },
-];
+const KOTOBA_RUSH_BY_LEVEL: Record<
+  JlptLevel,
+  { ja: string; uz: string; wrong: string[] }[]
+> = {
+  N5: [
+    { ja: '先生 (せんせい)', uz: 'Oʻqituvchi', wrong: ['Talaba', 'Shifokor', 'Muhandis'] },
+    { ja: '学生 (がくせい)', uz: 'Talaba', wrong: ['Oʻqituvchi', 'Haydovchi', 'Direktor'] },
+    { ja: '本 (ほん)', uz: 'Kitob', wrong: ['Daftar', 'Qalam', 'Sumka'] },
+    { ja: '友達 (ともだち)', uz: 'Doʻst', wrong: ['Oila', 'Qoʻshni', 'Hamkasb'] },
+    { ja: '車 (くるま)', uz: 'Mashina', wrong: ['Poyezd', 'Samolyot', 'Velosiped'] },
+    { ja: '水 (みず)', uz: 'Suv', wrong: ['Choy', 'Sharbat', 'Sut'] },
+  ],
+  N4: [
+    { ja: '経験 (けいけん)', uz: 'Tajriba', wrong: ['Reja', 'Qaror', 'Natija'] },
+    { ja: '約束 (やくそく)', uz: 'Vaʼda', wrong: ['Taklif', 'Uzr', 'Tabrik'] },
+    { ja: '準備 (じゅんび)', uz: 'Tayyorgarlik', wrong: ['Dam olish', 'Sayohat', 'Tanaffus'] },
+    { ja: '神社 (じんじゃ)', uz: 'Ibodatxona', wrong: ['Kutubxona', 'Bekat', 'Bozor'] },
+    { ja: '交通 (こうつう)', uz: 'Transport / Qatnov', wrong: ['Ob-havo', 'Savdo', 'Sport'] },
+  ],
+  N3: [
+    { ja: '努力 (どりょく)', uz: 'Saʼy-harakat', wrong: ['Omad', 'Orzu', 'Sabr'] },
+    { ja: '感謝 (かんしゃ)', uz: 'Minnatdorlik', wrong: ['Xavotir', 'Shubha', 'Gʻazab'] },
+    { ja: '景色 (けしき)', uz: 'Manzara', wrong: ['Xarita', 'Hudud', 'Rasm'] },
+    { ja: '目的 (もくてき)', uz: 'Maqsad', wrong: ['Sabab', 'Usul', 'Muammo'] },
+  ],
+  N2: [
+    { ja: '経済 (けいざい)', uz: 'Iqtisodiyot', wrong: ['Siyosat', 'Madaniyat', 'Tarix'] },
+    { ja: '責任 (せきにん)', uz: 'Masʼuliyat', wrong: ['Huquq', 'Majlis', 'Foyda'] },
+    { ja: '影響 (えいきょう)', uz: 'Taʼsir', wrong: ['Qarshilik', 'Oʻsish', 'Xulosa'] },
+    { ja: '特徴 (とくちょう)', uz: 'Xususiyat', wrong: ['Kamchilik', 'Talab', 'Tuzilma'] },
+  ],
+  N1: [
+    { ja: '象徴 (しょうちょう)', uz: 'Ramz', wrong: ['Dalil', 'Meros', 'Qoida'] },
+    { ja: '調和 (ちょうわ)', uz: 'Uygʻunlik', wrong: ['Ziddiyat', 'Qiyos', 'Tahlil'] },
+    { ja: '克服 (こくふく)', uz: 'Yengib oʻtish', wrong: ['Kuzatish', 'Saqlash', 'Takrorlash'] },
+    { ja: '革新 (かくしん)', uz: 'Yangilanish / Innovatsiya', wrong: ['Anʼana', 'Turgʻunlik', 'Taʼmir'] },
+  ],
+};
 
 export function GamesTab() {
   const { lang, t } = useLang();
+  const { activeLevel } = useDashboardTab();
+  const regionMeta = LEVEL_HERO_META[activeLevel];
+  const KANJI_CARDS = KANJI_CARDS_BY_LEVEL[activeLevel];
+  const KOTOBA_RUSH_DATA = KOTOBA_RUSH_BY_LEVEL[activeLevel];
   const [selectedGame, setSelectedGame] = React.useState<'speed' | 'kanji-match' | 'word-rush'>('speed');
 
   // Sound effects state
@@ -385,12 +456,12 @@ export function GamesTab() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [gameState, options, handleAnswer]);
 
-  // Rank calculation
+  // Rank calculation (practice XP / rank badges)
   const getRankBadge = (pts: number) => {
-    if (pts >= 350) return { title: 'Kana Shoguni 👑', coins: 30, color: 'text-amber-500' };
-    if (pts >= 200) return { title: 'Shiddatli Ninja 🥷', coins: 15, color: 'text-purple-500' };
-    if (pts >= 100) return { title: 'Tezkor Samuray ⚔️', coins: 5, color: 'text-blue-500' };
-    return { title: 'Yangi Boshlovchi 🌱', coins: 2, color: 'text-emerald-500' };
+    if (pts >= 350) return { title: 'Kana Shoguni 👑', xp: 30, color: 'text-amber-500' };
+    if (pts >= 200) return { title: 'Shiddatli Ninja 🥷', xp: 15, color: 'text-purple-500' };
+    if (pts >= 100) return { title: 'Tezkor Samuray ⚔️', xp: 5, color: 'text-blue-500' };
+    return { title: 'Yangi Boshlovchi 🌱', xp: 2, color: 'text-emerald-500' };
   };
 
   // === KANJI MATCH STATE ===
@@ -412,10 +483,11 @@ export function GamesTab() {
   };
 
   React.useEffect(() => {
-    if (selectedGame === 'kanji-match' && matchCards.length === 0) {
+    if (selectedGame === 'kanji-match') {
       startKanjiMatch();
     }
-  }, [selectedGame, matchCards.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedGame, activeLevel]);
 
   const handleCardClick = (idx: number) => {
     if (selectedCards.length === 2 || selectedCards.includes(idx)) return;
@@ -499,7 +571,7 @@ export function GamesTab() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-600 dark:text-amber-400">
                 <Gamepad2 className="h-3.5 w-3.5" />
-                <span>{t?.games?.title || 'Yapon Tili Oʻyinlari'}</span>
+                <span>{activeLevel} · {regionMeta.regionName}</span>
               </span>
               <button
                 type="button"
@@ -793,9 +865,9 @@ export function GamesTab() {
 
                   <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20">
                     <div className="text-lg font-bold text-amber-600 dark:text-amber-400">
-                      +{getRankBadge(score).coins} 🪙
+                      +{getRankBadge(score).xp} XP
                     </div>
-                    <div className="text-[11px] text-muted-foreground">Tanga yutdingiz</div>
+                    <div className="text-[11px] text-muted-foreground">Mashq tajribasi</div>
                   </div>
                 </div>
 
@@ -850,7 +922,7 @@ export function GamesTab() {
               <div className="py-12 space-y-4 animate-in zoom-in-95">
                 <Trophy className="h-16 w-16 text-amber-500 mx-auto" />
                 <h3 className="text-2xl font-bold text-foreground">Gʻalaba! Barcha Kanjilarni topdingiz! 🎉</h3>
-                <p className="text-xs text-muted-foreground">+15 tanga hisobingizga qoʻshildi.</p>
+                <p className="text-xs text-muted-foreground">Kanjilarni yodlash tezligingiz oshdi.</p>
                 <button
                   onClick={startKanjiMatch}
                   className="px-8 py-3 rounded-2xl bg-primary text-primary-foreground font-semibold text-xs cursor-pointer shadow-md"

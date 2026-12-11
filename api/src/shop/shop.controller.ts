@@ -50,6 +50,14 @@ export class ShopController {
   ) {
     return this.shopService.equipFrame(userId, frameKey ?? null);
   }
+
+  @Get('diagnostics')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Xatolar chuqur tahlili (AI Diagnostics hisoboti)' })
+  async getDiagnostics(@CurrentUser('id') userId: string) {
+    return this.shopService.getErrorDiagnostics(userId);
+  }
 }
 
 @ApiTags('Foydalanuvchi Tangalari (User Coins)')

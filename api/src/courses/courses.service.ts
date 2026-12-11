@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateProgressDto } from './dto/course.dto';
+import { COIN_ECONOMY, applyCoinMultiplier } from '../shop/coin-economy';
 
 const STUDY_LEVEL_HOURS: Record<string, number> = {
   N5: 100,
@@ -124,7 +125,18 @@ export class CoursesService {
       };
     }
 
-    const [allUserProgress, studyActivities, studyPlan] = await Promise.all([
+    const today = new Date();
+    const todayStr = today.toISOString().split('T')[0];
+    const startOfToday = new Date(todayStr + 'T00:00:00.000Z');
+
+    const [
+      allUserProgress,
+      studyActivities,
+      studyPlan,
+      kotobaReviews,
+      kanjiReviews,
+      testResults,
+    ] = await Promise.all([
       this.prisma.userLessonProgress.findMany({
         where: { userId },
         include: {
@@ -144,6 +156,18 @@ export class CoursesService {
       (this.prisma as any).userStudyPlan.findUnique({
         where: { userId },
       }),
+      (this.prisma as any).userKotobaProgress.findMany({
+        where: { userId },
+        select: { lastReviewedAt: true },
+      }),
+      (this.prisma as any).userKanjiProgress.findMany({
+        where: { userId },
+        select: { lastReviewedAt: true },
+      }),
+      this.prisma.userTestResult.findMany({
+        where: { userId },
+        select: { completedAt: true },
+      }),
     ]);
 
     const completedProgress = allUserProgress.filter(
@@ -157,9 +181,7 @@ export class CoursesService {
       0,
     );
 
-    // 2. Calculate streak & active days
-    const today = new Date();
-    const todayStr = today.toISOString().split('T')[0];
+    // 2. Calculate real study streak (consecutive days with real study activity, NOT logins)
     const currentYear = today.getFullYear();
     const currentMonth = today.getMonth();
 
@@ -169,14 +191,45 @@ export class CoursesService {
         studyDates.add(new Date(p.lastStudiedAt).toISOString().split('T')[0]);
       }
     });
+    kotobaReviews.forEach((r: any) => {
+      if (r.lastReviewedAt) {
+        studyDates.add(new Date(r.lastReviewedAt).toISOString().split('T')[0]);
+      }
+    });
+    kanjiReviews.forEach((r: any) => {
+      if (r.lastReviewedAt) {
+        studyDates.add(new Date(r.lastReviewedAt).toISOString().split('T')[0]);
+      }
+    });
+    testResults.forEach((t: any) => {
+      if (t.completedAt) {
+        studyDates.add(new Date(t.completedAt).toISOString().split('T')[0]);
+      }
+    });
     studyActivities.forEach((a: any) => {
-      if (a.date) {
+      if (a.date && (a.minutesSpent ?? 0) > 0) {
         studyDates.add(a.date);
       }
     });
 
     const uniqueDays = Array.from(studyDates);
-    const streakDays = uniqueDays.length;
+    const yesterdayDate = new Date(startOfToday);
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+    const yesterdayStr = yesterdayDate.toISOString().split('T')[0];
+
+    let streakDays = 0;
+    let cursorDate: Date | null = null;
+    if (studyDates.has(todayStr)) {
+      cursorDate = new Date(startOfToday);
+    } else if (studyDates.has(yesterdayStr)) {
+      cursorDate = new Date(yesterdayDate);
+    }
+    while (cursorDate) {
+      const key = cursorDate.toISOString().split('T')[0];
+      if (!studyDates.has(key)) break;
+      streakDays += 1;
+      cursorDate.setUTCDate(cursorDate.getUTCDate() - 1);
+    }
 
     // Extract day numbers in the current month for Calendar
     const activeDates: number[] = [];
@@ -302,22 +355,15 @@ export class CoursesService {
       }
     });
 
-    // If today is active, guarantee at least realistic initial active time (e.g. 15 min base)
-    if (!activityMap.has(todayStr) || activityMap.get(todayStr)! < 15) {
-      const curr = activityMap.get(todayStr) || 0;
-      activityMap.set(todayStr, Math.max(curr, 15));
-    }
-
     let totalMinutes = 0;
     activityMap.forEach((mins) => {
       totalMinutes += mins;
     });
-    totalMinutes = Math.max(totalMinutes, 15);
 
     const totalHours = Math.floor(totalMinutes / 60);
     const totalMinutesRemainder = totalMinutes % 60;
 
-    const todayMinutes = activityMap.get(todayStr) || 15;
+    const todayMinutes = activityMap.get(todayStr) || 0;
     const todayHours = Math.floor(todayMinutes / 60);
     const todayMinutesRemainder = todayMinutes % 60;
 
@@ -1082,15 +1128,22 @@ export class CoursesService {
       // ignore
     }
 
-    // Award real coins on completing a lesson (10 coins + 5 extra if 100% quiz)
+    // Award real coins on first-time lesson completion (8 coins + 4 extra if 100% quiz, x2 if Booster active)
     let earnedCoins = 0;
     if (isCompleted && !existing?.isCompleted) {
-      earnedCoins = 10;
+      let baseCoins = COIN_ECONOMY.LESSON_COMPLETE_BASE_COINS;
       if (dto.quizScore === 100) {
-        earnedCoins += 5;
+        baseCoins += COIN_ECONOMY.LESSON_COMPLETE_PERFECT_BONUS;
       }
 
       try {
+        const multiplied = await applyCoinMultiplier(
+          this.prisma,
+          userId,
+          baseCoins,
+        );
+        earnedCoins = multiplied.amount;
+
         await this.prisma.$transaction([
           this.prisma.user.update({
             where: { id: userId },
@@ -1101,9 +1154,9 @@ export class CoursesService {
               userId,
               amount: earnedCoins,
               type: 'LESSON_COMPLETED',
-              description: `Darsni yakunlaganingiz uchun (${
-                dto.quizScore === 100 ? '100% aʼlo natija bilan! ' : ''
-              })mukofot tangalari`,
+              description: `Darsni yakunlaganingiz uchun${
+                dto.quizScore === 100 ? ' (100% aʼlo natija!)' : ''
+              }${multiplied.boosted ? ' [2x Booster]' : ''} mukofot tangalari`,
             },
           }),
         ]);
@@ -1275,7 +1328,7 @@ export class CoursesService {
     status?: 'LEARNING' | 'MASTERED',
   ) {
     const targetStatus = status || 'LEARNING';
-    return (this.prisma as any).userKotobaProgress.upsert({
+    const result = await (this.prisma as any).userKotobaProgress.upsert({
       where: { userId_kotobaId: { userId, kotobaId } },
       update: {
         status: targetStatus,
@@ -1290,6 +1343,12 @@ export class CoursesService {
         lastReviewedAt: new Date(),
       },
     });
+    try {
+      await this.logStudyTime(userId, 1);
+    } catch {
+      // ignore
+    }
+    return result;
   }
 
   async batchAddFlashcards(
@@ -1519,6 +1578,201 @@ export class CoursesService {
       totalLearning,
       totalMastered,
       totalSaved: items.length,
+    };
+  }
+
+  // === DAILY QUESTS & WEEKLY LEADERBOARD ===
+  async getDailyQuests(userId: string) {
+    const todayStr = new Date().toISOString().split('T')[0];
+    const startOfToday = new Date(todayStr + 'T00:00:00.000Z');
+
+    const [todayActivity, kotobaToday, kanjiToday, lessonsToday, testsToday, claimedTx] =
+      await Promise.all([
+        (this.prisma as any).userStudyActivity.findUnique({
+          where: { userId_date: { userId, date: todayStr } },
+        }),
+        (this.prisma as any).userKotobaProgress.count({
+          where: { userId, lastReviewedAt: { gte: startOfToday } },
+        }),
+        (this.prisma as any).userKanjiProgress.count({
+          where: { userId, lastReviewedAt: { gte: startOfToday } },
+        }),
+        this.prisma.userLessonProgress.count({
+          where: { userId, lastStudiedAt: { gte: startOfToday } },
+        }),
+        this.prisma.userTestResult.count({
+          where: { userId, completedAt: { gte: startOfToday } },
+        }),
+        this.prisma.coinTransaction.findMany({
+          where: {
+            userId,
+            type: { startsWith: 'DAILY_QUEST_' },
+            createdAt: { gte: startOfToday },
+          },
+          select: { type: true },
+        }),
+      ]);
+
+    const claimedSet = new Set(claimedTx.map((t) => t.type));
+    const minutesToday = todayActivity?.minutesSpent ?? 0;
+    const wordsReviewedToday = kotobaToday + kanjiToday;
+    const lessonsDoneToday = lessonsToday + testsToday;
+
+    return [
+      {
+        id: 'study-15',
+        title: 'Bugun 15 daqiqa shugʻullaning',
+        current: Math.min(15, minutesToday),
+        target: 15,
+        rewardCoins: COIN_ECONOMY.DAILY_QUEST_REWARDS.STUDY_15,
+        claimed: claimedSet.has('DAILY_QUEST_study-15'),
+      },
+      {
+        id: 'vocab-10',
+        title: '10 ta soʻz yoki kanji takrorlang',
+        current: Math.min(10, wordsReviewedToday),
+        target: 10,
+        rewardCoins: COIN_ECONOMY.DAILY_QUEST_REWARDS.VOCAB_10,
+        claimed: claimedSet.has('DAILY_QUEST_vocab-10'),
+      },
+      {
+        id: 'lesson-1',
+        title: '1 ta dars yoki test mashqini bajaring',
+        current: Math.min(1, lessonsDoneToday),
+        target: 1,
+        rewardCoins: COIN_ECONOMY.DAILY_QUEST_REWARDS.LESSON_1,
+        claimed: claimedSet.has('DAILY_QUEST_lesson-1'),
+      },
+    ];
+  }
+
+  async claimDailyQuest(userId: string, questId: string) {
+    const quests = await this.getDailyQuests(userId);
+    const quest = quests.find((q) => q.id === questId);
+    if (!quest) {
+      throw new NotFoundException('Vazifa topilmadi');
+    }
+    if (quest.claimed) {
+      return {
+        alreadyClaimed: true,
+        earnedCoins: 0,
+        quest,
+      };
+    }
+    if (quest.current < quest.target) {
+      return {
+        alreadyClaimed: false,
+        earnedCoins: 0,
+        quest,
+      };
+    }
+
+    const txType = `DAILY_QUEST_${quest.id}`;
+    const multiplied = await applyCoinMultiplier(
+      this.prisma,
+      userId,
+      quest.rewardCoins,
+    );
+
+    const [updatedUser] = await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { coins: { increment: multiplied.amount } },
+        select: { coins: true },
+      }),
+      this.prisma.coinTransaction.create({
+        data: {
+          userId,
+          amount: multiplied.amount,
+          type: txType,
+          description: `Kunlik vazifa: ${quest.title}${multiplied.boosted ? ' [2x Booster]' : ''}`,
+        },
+      }),
+    ]);
+
+    return {
+      alreadyClaimed: false,
+      earnedCoins: multiplied.amount,
+      coins: updatedUser.coins,
+      quest: { ...quest, claimed: true },
+    };
+  }
+
+  async getWeeklyLeaderboard(userId?: string) {
+    const today = new Date();
+    const dayOfWeek = (today.getDay() + 6) % 7;
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - dayOfWeek);
+    monday.setHours(0, 0, 0, 0);
+    const mondayStr = monday.toISOString().split('T')[0];
+
+    const [users, weeklyActivities, weeklyLessons] = await Promise.all([
+      this.prisma.user.findMany({
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          avatarUrl: true,
+          googleAvatarUrl: true,
+          studyPlan: { select: { targetLevel: true } },
+        },
+        take: 100,
+      }),
+      (this.prisma as any).userStudyActivity.findMany({
+        where: { date: { gte: mondayStr } },
+        select: { userId: true, minutesSpent: true },
+      }),
+      this.prisma.userLessonProgress.findMany({
+        where: { lastStudiedAt: { gte: monday }, isCompleted: true },
+        select: { userId: true },
+      }),
+    ]);
+
+    const minutesByUser = new Map<string, number>();
+    for (const act of weeklyActivities) {
+      minutesByUser.set(
+        act.userId,
+        (minutesByUser.get(act.userId) || 0) + (act.minutesSpent || 0),
+      );
+    }
+
+    const lessonsByUser = new Map<string, number>();
+    for (const lp of weeklyLessons) {
+      lessonsByUser.set(lp.userId, (lessonsByUser.get(lp.userId) || 0) + 1);
+    }
+
+    const ranked = users
+      .map((u) => {
+        const mins = minutesByUser.get(u.id) || 0;
+        const done = lessonsByUser.get(u.id) || 0;
+        const xp = mins * 2 + done * 35;
+        const displayName =
+          u.fullName?.trim() ||
+          (u.email ? u.email.split('@')[0] : 'Oʻquvchi');
+        return {
+          id: u.id,
+          name: displayName,
+          avatarUrl: u.avatarUrl || u.googleAvatarUrl || null,
+          level: u.studyPlan?.targetLevel || 'N5',
+          xp,
+          isCurrentUser: userId === u.id,
+        };
+      })
+      .sort((a, b) => b.xp - a.xp || a.name.localeCompare(b.name))
+      .map((item, idx) => ({
+        ...item,
+        rank: idx + 1,
+      }));
+
+    const top5 = ranked.slice(0, 5);
+    const currentUser = userId
+      ? ranked.find((r) => r.id === userId) || null
+      : null;
+
+    return {
+      top: top5,
+      currentUser,
+      totalParticipants: ranked.length,
     };
   }
 }

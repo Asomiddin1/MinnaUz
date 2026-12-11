@@ -13,6 +13,7 @@ import { HeroBanner } from '@/components/dashboard/hero-banner';
 import { LessonPath } from '@/components/dashboard/lesson-path';
 import { useDashboardTab, isJlptLevel } from '@/components/dashboard/tab-context';
 import { buildStagesFromLessons, type PathStage } from '@/lib/lesson-path-data';
+import { getCurriculumConfig } from '@/lib/curriculum';
 
 export function MainDashboard() {
   const { lang } = useLang();
@@ -131,15 +132,6 @@ export function MainDashboard() {
     };
   }, [loadDashboardData]);
 
-  React.useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        api.logStudyTime(1).catch(() => {});
-      }
-    }, 60000);
-    return () => clearInterval(timer);
-  }, []);
-
   const handleStagePassed = (stageNumber: number) => {
     const next = Array.from(new Set([...passedStages, stageNumber]));
     setPassedStages(next);
@@ -159,12 +151,14 @@ export function MainDashboard() {
   const currentLesson =
     allNodes.find((n) => n.status === 'current') || allNodes[0] || null;
   const completedLessonsCount = allNodes.filter((n) => n.status === 'completed').length;
-  const totalLessonsCount = allNodes.length || 25;
+  const totalLessonsCount =
+    allNodes.length || getCurriculumConfig(activeLevel).lessonCount;
   const isNewLearner =
     completedLessonsCount === 0 && (currentLesson?.completedSteps.length ?? 0) === 0;
+  const todayMinutes = statsData?.studyTime?.todayMinutes ?? 0;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300 pb-12">
+    <div className="space-y-6 animate-in fade-in duration-300 pb-12">
       {/* Onboarding Questions Modal */}
       {isOnboardingOpen && (
         <OnboardingWizard
@@ -181,21 +175,21 @@ export function MainDashboard() {
         />
       )}
 
-      {/* Hero Banner (replaces 4 stat cards) */}
+      {/* Hero (~220px tall, rounded 24px) */}
       <HeroBanner
         level={activeLevel}
         userName={user?.fullName}
         currentLessonNumber={currentLesson?.lessonNumber ?? 1}
         currentLessonHref={currentLesson?.href}
-        streakDays={statsData?.streakDays || 1}
-        todayMinutes={statsData?.studyTime?.todayMinutes ?? 0}
+        streakDays={statsData?.streakDays ?? 0}
+        todayMinutes={todayMinutes}
         dailyGoalMinutes={statsData?.studyPlan?.dailyMinutes ?? 35}
         completedLessons={completedLessonsCount}
         totalLessons={totalLessonsCount}
         isNewLearner={isNewLearner}
       />
 
-      {/* Vertical Sine-Curve Lesson Path */}
+      {/* Full-width Japanese Winding Lesson Path */}
       <LessonPath
         level={activeLevel}
         stages={stages}

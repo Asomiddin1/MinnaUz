@@ -91,7 +91,7 @@ model User {
   studyPlan       UserStudyPlan?
   notifications   UserNotification[]
   testResults     UserTestResult[]
-  coins           Int                  @default(100)
+  coins           Int                  @default(0)
   streakDays      Int                  @default(0)
   streakFrozen    Boolean              @default(false)
   avatarFrame     String?

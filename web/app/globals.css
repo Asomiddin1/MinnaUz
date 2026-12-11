@@ -1,6 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
@@ -23,19 +21,21 @@
   --border: rgba(15, 23, 42, 0.09);
   --ring: #0071e3;
   --glass: rgba(255, 255, 255, 0.84);
-  --radius: 18px;
+  --radius: 16px;
 
-  --torii: #f04e23;
-  --torii-shadow: #c2330d;
-  --torii-soft: rgba(240, 78, 35, 0.12);
-  --duo-green: #58cc02;
-  --duo-green-shadow: #46a302;
-  --duo-sky: #1cb0f6;
-  --duo-sky-shadow: #148bc4;
-  --duo-gold: #ffb800;
-  --duo-gold-shadow: #d49400;
-  --navy-surface: #1b2238;
-  --grid-line: rgba(240, 78, 35, 0.16);
+  --torii: #FF5A1F;
+  --torii-hover: #FF7A45;
+  --torii-red: #C8372D;
+  --torii-shadow: #C73E0E;
+  --torii-soft: rgba(255, 90, 31, 0.1);
+  --duo-green: #22C55E;
+  --duo-green-shadow: #16A34A;
+  --duo-sky: #38BDF8;
+  --duo-sky-shadow: #0284C7;
+  --duo-gold: #F5B942;
+  --duo-gold-shadow: #C48A18;
+  --navy-surface: #151D2E;
+  --grid-line: rgba(255, 90, 31, 0.16);
 }
 
 .dark {
@@ -57,8 +57,10 @@
   --glass: rgba(17, 24, 39, 0.78);
 
   --torii: #FF5A1F;
+  --torii-hover: #FF7A45;
+  --torii-red: #C8372D;
   --torii-shadow: #C73E0E;
-  --torii-soft: rgba(255, 90, 31, 0.14);
+  --torii-soft: rgba(255, 90, 31, 0.1);
   --duo-green: #22C55E;
   --duo-green-shadow: #16A34A;
   --duo-sky: #38BDF8;
@@ -87,9 +89,9 @@
   --color-ring: var(--ring);
   --color-glass: var(--glass);
   --radius-card: var(--radius);
-  --font-display: var(--font-manrope), 'Inter', system-ui, sans-serif;
-  --font-sans: var(--font-manrope), 'Inter', system-ui, sans-serif;
-  --font-jp: 'Zen Kaku Gothic New', 'Inter', system-ui, sans-serif;
+  --font-display: var(--font-manrope), system-ui, sans-serif;
+  --font-sans: var(--font-manrope), system-ui, sans-serif;
+  --font-jp: 'Noto Sans JP', system-ui, sans-serif;
 }
 
 @layer base {

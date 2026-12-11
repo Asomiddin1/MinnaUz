@@ -6,11 +6,13 @@ const manrope = Manrope({
   variable: "--font-manrope",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  display: "swap",
 });
 
 import { ThemeProvider } from "@/lib/theme";
@@ -20,7 +22,7 @@ import NextTopLoader from "nextjs-toploader";
 
 export const metadata: Metadata = {
   title: "MinnaUz | JLPT",
-  description: "Yapon tilini o'rgatuvchi platforma",
+  description: "Yapon tilini oʻrgatuvchi platforma",
   referrer: 'no-referrer-when-downgrade',
 };
 
@@ -40,7 +42,7 @@ export default async function RootLayout({
     <html lang={validLocale} className="dark" suppressHydrationWarning>
       <body suppressHydrationWarning className={`${manrope.variable} ${geistMono.variable} min-h-screen flex flex-col antialiased bg-background text-foreground`}>
         <NextTopLoader
-          color="#0071e3"
+          color="#FF5A1F"
           initialPosition={0.08}
           crawlSpeed={200}
           height={3}
@@ -48,7 +50,7 @@ export default async function RootLayout({
           showSpinner={false}
           easing="ease"
           speed={200}
-          shadow="0 0 10px #0071e3,0 0 5px #0071e3"
+          shadow="0 0 10px #FF5A1F,0 0 5px #FF5A1F"
           zIndex={99999}
         />
         <ThemeProvider>

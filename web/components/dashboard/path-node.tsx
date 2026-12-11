@@ -2,22 +2,28 @@
 
 import * as React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Check, Lock, Play, Sparkles } from 'lucide-react';
+import { Check, Lock, Play } from 'lucide-react';
 import type { PathLessonNode } from '@/lib/lesson-path-data';
 
 interface PathNodeProps {
   node: PathLessonNode;
   offsetX: number;
+  labelSide: 'left' | 'right';
   isSelected: boolean;
+  justLit?: boolean;
   onSelect: () => void;
-  nodeRef?: React.Ref<HTMLButtonElement>;
+  onNavigateArrow?: (direction: 'prev' | 'next') => void;
+  nodeRef?: (el: HTMLButtonElement | null) => void;
 }
 
-export function PathNode({
+export function LanternNode({
   node,
   offsetX,
+  labelSide,
   isSelected,
+  justLit = false,
   onSelect,
+  onNavigateArrow,
   nodeRef,
 }: PathNodeProps) {
   const shouldReduceMotion = useReducedMotion();
@@ -25,46 +31,69 @@ export function PathNode({
   const isCompleted = node.status === 'completed';
   const isLocked = node.status === 'locked';
 
-  // Progress ring for current node (6 steps total, 1/6 per finished step)
   const completedCount = node.completedSteps.length;
   const fraction = Math.min(1, Math.max(0, completedCount / 6));
-  const ringRadius = 39;
+  const ringRadius = 46;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - fraction);
 
+  const statusText = isLocked ? 'yopiq' : isCompleted ? 'tugallangan' : 'joriy';
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!onNavigateArrow) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      onNavigateArrow('next');
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      onNavigateArrow('prev');
+    }
+  };
+
   return (
     <div
-      className="relative flex flex-col items-center select-none"
+      className="relative flex items-center justify-center select-none"
       style={{ transform: `translateX(${offsetX}px)` }}
     >
       <div className="relative flex items-center justify-center">
-        {/* Soft active aura + animated 6-step progress ring for Current node */}
+        {/* Glow bloom on lantern light-up (transform & opacity only) */}
+        {justLit && !shouldReduceMotion && (
+          <motion.span
+            aria-hidden
+            initial={{ scale: 0.75, opacity: 0.85 }}
+            animate={{ scale: 1.55, opacity: 0 }}
+            transition={{ duration: 0.75, ease: 'easeOut' }}
+            className="pointer-events-none absolute h-[96px] w-[96px] rounded-full bg-[#FF5A1F]/45"
+          />
+        )}
+
+        {/* Soft pulse + 6-step progress ring on Current 84px lantern (transform & opacity only) */}
         {isCurrent && (
           <>
             {!shouldReduceMotion && (
               <motion.span
                 aria-hidden
-                animate={{ scale: [1, 1.12, 1], opacity: [0.35, 0.12, 0.35] }}
-                transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-                className="pointer-events-none absolute h-[96px] w-[96px] rounded-full bg-[#FF5A1F]/25"
+                animate={{ scale: [1, 1.14, 1], opacity: [0.34, 0.1, 0.34] }}
+                transition={{ duration: 2.3, repeat: Infinity, ease: 'easeInOut' }}
+                className="pointer-events-none absolute h-[104px] w-[104px] rounded-full bg-[#FF5A1F]/30"
               />
             )}
             <svg
-              className="pointer-events-none absolute h-[88px] w-[88px] -rotate-90"
-              viewBox="0 0 88 88"
+              className="pointer-events-none absolute h-[100px] w-[100px] -rotate-90"
+              viewBox="0 0 100 100"
               aria-hidden
             >
               <circle
-                cx="44"
-                cy="44"
+                cx="50"
+                cy="50"
                 r={ringRadius}
                 fill="none"
-                stroke="rgba(255,255,255,0.14)"
+                stroke="rgba(255,255,255,0.12)"
                 strokeWidth="4"
               />
               <motion.circle
-                cx="44"
-                cy="44"
+                cx="50"
+                cy="50"
                 r={ringRadius}
                 fill="none"
                 stroke="#F5B942"
@@ -73,61 +102,111 @@ export function PathNode({
                 strokeDasharray={ringCircumference}
                 initial={{ strokeDashoffset: ringCircumference }}
                 animate={{ strokeDashoffset: ringOffset }}
-                transition={{ duration: shouldReduceMotion ? 0 : 0.6, ease: 'easeOut' }}
+                transition={{ duration: shouldReduceMotion ? 0 : 0.4, ease: 'easeOut' }}
               />
             </svg>
           </>
         )}
 
-        {/* Small star burst accent for first completion */}
-        {isCompleted && node.isFirstCompletion && (
-          <Sparkles
-            aria-hidden
-            className="pointer-events-none absolute -top-2 -right-2 h-4 w-4 text-[#F5B942]"
-          />
-        )}
-
+        {/* Paper Lantern (提灯) Button with 6px 3D underside; press = scale 0.95 + 4px depth */}
         <motion.button
           ref={nodeRef}
           type="button"
           onClick={onSelect}
-          whileHover={shouldReduceMotion ? undefined : { scale: 1.06 }}
-          whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
-          transition={{ type: 'spring', stiffness: 360, damping: 24 }}
-          aria-label={`${node.lessonNumber}-dars: ${node.title}${
-            isCompleted ? ' (tugallangan)' : isLocked ? ' (yopiq)' : ' (joriy dars)'
-          }`}
+          onKeyDown={handleKeyDown}
+          initial={justLit && !shouldReduceMotion ? { scale: 0.86, opacity: 0.7 } : false}
+          animate={{ scale: 1, opacity: 1 }}
+          whileHover={shouldReduceMotion ? undefined : { y: -2 }}
+          whileTap={shouldReduceMotion ? undefined : { scale: 0.95, y: 4 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+          aria-label={`${node.lessonNumber}-dars, ${statusText}`}
           aria-expanded={isSelected}
-          className={`relative z-10 grid place-items-center rounded-full cursor-pointer transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A1F] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0F1C] ${
+          className={`group relative z-10 flex flex-col items-center justify-center rounded-[26px] cursor-pointer transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A1F] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0F1C] ${
             isCurrent
-              ? 'h-[84px] w-[84px] bg-[#FF5A1F] text-white shadow-[0_0_28px_-4px_rgba(255,90,31,0.75),inset_0_2px_0_rgba(255,255,255,0.28)]'
+              ? 'h-[84px] w-[84px] bg-gradient-to-b from-[#FF7A45] via-[#FF5A1F] to-[#E04410] text-white shadow-[0_6px_0_#9E2C07,0_14px_30px_-6px_rgba(255,90,31,0.75)]'
               : isCompleted
-              ? 'h-[72px] w-[72px] bg-[#22C55E] text-white shadow-[0_8px_20px_-8px_rgba(34,197,94,0.55),inset_0_2px_0_rgba(255,255,255,0.25)]'
-              : 'h-[72px] w-[72px] border border-[#334155] bg-[#151D2E] text-[#94A3B8] hover:border-white/20'
-          } ${isSelected ? 'ring-2 ring-white/70 ring-offset-2 ring-offset-[#0A0F1C]' : ''}`}
+              ? 'h-[72px] w-[72px] bg-gradient-to-b from-[#FDE68A] via-[#F5B942] to-[#D99B26] text-[#0A0F1C] border border-[#FEF3C7]/60 shadow-[0_6px_0_#9A6910,0_10px_24px_-6px_rgba(245,185,66,0.55)]'
+              : 'h-[72px] w-[72px] border border-[#334155] bg-[#151D2E] text-[#94A3B8] shadow-[0_6px_0_#0A0F1C] hover:border-white/25'
+          } ${isSelected ? 'ring-2 ring-white/80 ring-offset-2 ring-offset-[#0A0F1C]' : ''}`}
         >
+          {/* Top Lantern Cap */}
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute -top-1.5 h-2 w-8 rounded-full border ${
+              isCurrent
+                ? 'border-[#9E2C07] bg-[#1E293B]'
+                : isCompleted
+                ? 'border-[#9A6910] bg-[#1E293B]'
+                : 'border-[#334155] bg-[#0F172A]'
+            }`}
+          />
+
+          {/* Horizontal Lantern Bamboo Ribs */}
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute inset-x-2 top-[28%] h-px ${
+              isCurrent ? 'bg-white/20' : isCompleted ? 'bg-[#9A6910]/25' : 'bg-white/[0.05]'
+            }`}
+          />
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute inset-x-2 bottom-[28%] h-px ${
+              isCurrent ? 'bg-white/20' : isCompleted ? 'bg-[#9A6910]/25' : 'bg-white/[0.05]'
+            }`}
+          />
+
+          {/* Bottom Lantern Cap */}
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute -bottom-1 h-2 w-7 rounded-full border ${
+              isCurrent
+                ? 'border-[#9E2C07] bg-[#1E293B]'
+                : isCompleted
+                ? 'border-[#9A6910] bg-[#1E293B]'
+                : 'border-[#334155] bg-[#0F172A]'
+            }`}
+          />
+
+          {/* Center Icon */}
           {isCompleted ? (
-            <Check className="h-7 w-7 stroke-[2.75]" />
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-[#22C55E] text-white shadow-sm">
+              <Check className="h-4.5 w-4.5 stroke-[3]" />
+            </span>
           ) : isCurrent ? (
-            <Play className="h-7 w-7 fill-current ml-0.5" />
+            <Play className="h-7 w-7 fill-current ml-0.5 drop-shadow-xs" />
           ) : (
-            <Lock className="h-5 w-5" />
+            <Lock className="h-5 w-5 text-[#94A3B8]" />
+          )}
+
+          {/* Progress count chip (x/6) on current lantern */}
+          {isCurrent && (
+            <span className="absolute -bottom-3 rounded-full border border-white/[0.12] bg-[#0A0F1C] px-2 py-0.5 text-[10px] font-extrabold text-[#F5B942] shadow-md">
+              {completedCount}/6
+            </span>
           )}
         </motion.button>
-      </div>
 
-      {/* Label under node: ONLY "{n}-dars" */}
-      <span
-        className={`mt-2 text-xs font-bold tracking-tight ${
-          isCurrent
-            ? 'text-[#FF5A1F]'
-            : isCompleted
-            ? 'text-[#F1F5F9]'
-            : 'text-[#94A3B8]'
-        }`}
-      >
-        {node.lessonNumber}-dars
-      </span>
+        {/* Lesson Label strictly on the OUTER side of the curve so road NEVER crosses it */}
+        <div
+          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap ${
+            labelSide === 'right' ? 'left-full ml-3.5 text-left' : 'right-full mr-3.5 text-right'
+          }`}
+        >
+          <span
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold shadow-md backdrop-blur-sm ${
+              isCurrent
+                ? 'border-[#FF5A1F]/40 bg-[#111827]/95 text-[#FF5A1F]'
+                : isCompleted
+                ? 'border-white/[0.08] bg-[#111827]/90 text-[#F1F5F9]'
+                : 'border-white/[0.06] bg-[#111827]/85 text-[#94A3B8]'
+            }`}
+          >
+            {node.lessonNumber}-dars
+          </span>
+        </div>
+      </div>
     </div>
   );
 }
+
+export const PathNode = LanternNode;
