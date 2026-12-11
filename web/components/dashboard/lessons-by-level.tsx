@@ -92,10 +92,10 @@ export function LessonsByLevel({ targetLevel, lang, api }: LessonsByLevelProps) 
       <div className="flex items-center justify-between border-b border-border pb-3">
         <div>
           <span className="text-[11px] font-extrabold uppercase tracking-widest text-[var(--torii)]">
-            <BookOpen className="h-3.5 w-3.5" /> {clDict?.level || 'Daraja'}
+            <BookOpen className="h-3.5 w-3.5" /> Daraja
           </span>
           <h2 className="headline text-[18px] font-bold text-foreground">
-            {t?.dash?.levelTitle || 'N{targetLevel} Darslar'}
+            N{targetLevel} Darslar
           </h2>
         </div>
         <span className="text-[12px] font-medium text-muted-foreground">
@@ -150,7 +150,7 @@ export function LessonsByLevel({ targetLevel, lang, api }: LessonsByLevelProps) 
               {/* Progress and Status */}
               <div className="mt-3 pt-3 border-t border-border/40 flex items-between justify-between">
                 <span className="text-[11px] text-muted-foreground">
-                  {clDict?.module || 'Modul'} {lesson.module}
+                  Modul {lesson.module}
                 </span>
                 <div className="flex items-center gap-2">
                   <span className={`text-xs font-bold ${isCompleted ? 'text-emerald-500' : 'text-muted-foreground'}`}>
