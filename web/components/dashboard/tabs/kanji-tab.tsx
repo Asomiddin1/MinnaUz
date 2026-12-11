@@ -30,10 +30,12 @@ import {
   KanjiStatsResponse,
 } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
+import { useDashboardTab } from '@/components/dashboard/tab-context';
 import { KanjiDetailModal } from '../kanji/kanji-detail-modal';
 
 export function KanjiTab() {
   const { lang, t } = useLang();
+  const { activeLevel } = useDashboardTab();
   const kDict = t?.kanji;
 
   // Mode: 'CATALOG' (Kanji qomusi) or 'FLASHCARDS' (Yodlash xonasi)
@@ -50,10 +52,15 @@ export function KanjiTab() {
   const [isPro, setIsPro] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
 
-  // Filters
+  // Filters (sync with Level Bar)
   const [search, setSearch] = React.useState('');
-  const [selectedLevel, setSelectedLevel] = React.useState<string>('ALL');
+  const [selectedLevel, setSelectedLevel] = React.useState<string>(activeLevel);
   const [selectedStatusFilter, setSelectedStatusFilter] = React.useState<string>('ALL');
+
+  React.useEffect(() => {
+    setSelectedLevel(activeLevel);
+    setCurrentCardIndex(0);
+  }, [activeLevel]);
 
   // Modal State for Animation & Drawing
   const [selectedModalKanji, setSelectedModalKanji] = React.useState<UserKanjiItem | null>(null);
@@ -200,15 +207,17 @@ export function KanjiTab() {
     });
   }, [kanjiList, selectedLevel, selectedStatusFilter, search]);
 
-  // Flashcards collection
+  // Flashcards collection (re-filtered by selectedLevel / activeLevel)
   const flashcardKanji = React.useMemo(() => {
     return kanjiList.filter((k) => {
+      const matchLvl = selectedLevel === 'ALL' || k.courseLevel === selectedLevel;
+      if (!matchLvl) return false;
       if (flashcardFilter === 'ALL') return !!k.flashcardStatus;
       if (flashcardFilter === 'LEARNING') return k.flashcardStatus === 'LEARNING';
       if (flashcardFilter === 'MASTERED') return k.flashcardStatus === 'MASTERED';
       return false;
     });
-  }, [kanjiList, flashcardFilter]);
+  }, [kanjiList, flashcardFilter, selectedLevel]);
 
   const currentFlashcard = flashcardKanji[currentCardIndex] || null;
 

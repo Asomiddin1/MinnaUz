@@ -15,23 +15,81 @@ import {
 } from 'lucide-react';
 import { api, TranslateResponse } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
+import { useDashboardTab, type JlptLevel } from '@/components/dashboard/tab-context';
+import { LEVEL_HERO_META } from '@/lib/lesson-path-data';
 
-const QUICK_PROMPTS_JA = [
-  'こんにちは、お元気ですか？',
-  '初めまして、よろしくお願いします。',
-  '明日の天気を教えてください。',
-  '日本語の勉強はとても面白いです。',
-];
+const QUICK_PROMPTS_JA_BY_LEVEL: Record<JlptLevel, string[]> = {
+  N5: [
+    'こんにちは、お元気ですか？',
+    '初めまして、よろしくお願いします。',
+    '東京の駅はどこですか？',
+    '日本語の勉強はとても面白いです。',
+  ],
+  N4: [
+    '京都へ旅行に行きたいんですが、電車でどのくらいかかりますか？',
+    '明日は雨が降るかもしれません。',
+    '日本の食べ物を食べてみたいです。',
+    '約束の時間に間に合うように急ぎます。',
+  ],
+  N3: [
+    '富士山の景色を見るために、朝早く出発しました。',
+    '毎日少しずつ漢字を覚えるようにしています。',
+    '日本での生活にだいぶ慣れてきました。',
+    'このことについて、どう思いますか？',
+  ],
+  N2: [
+    '新幹線の普及により、地方への移動が格段に便利になった。',
+    '会議の資料を事前に確認していただけますでしょうか。',
+    '環境問題への取り組みがますます重要になっている。',
+    '調査の結果、新しい傾向が明らかになった。',
+  ],
+  N1: [
+    '伝統文化を守りつつ、新たな価値を創造することが求められている。',
+    'その提案には一定の妥当性があるものの、慎重な検討が必要だ。',
+    '厳しい自然環境の中で培われた知恵が今も受け継がれている。',
+    '議論を重ねた末に、ようやく合意に達した。',
+  ],
+};
 
-const QUICK_PROMPTS_UZ = [
-  'Assalomu alaykum, ishlaringiz yaxshimi?',
-  'Tanishganimdan juda xursandman.',
-  'Yapon tilini oʻrganish qiziqarli.',
-  'Kutubxona qayerda joylashgan?',
-];
+const QUICK_PROMPTS_UZ_BY_LEVEL: Record<JlptLevel, string[]> = {
+  N5: [
+    'Assalomu alaykum, ishlaringiz yaxshimi?',
+    'Tanishganimdan juda xursandman.',
+    'Yapon tilini oʻrganish qiziqarli.',
+    'Kutubxona qayerda joylashgan?',
+  ],
+  N4: [
+    'Kiotoga sayohatga borishni xohlayman.',
+    'Ertaga yomgʻir yogʻishi mumkin.',
+    'Yapon taomlarini tatib koʻrmoqchiman.',
+    'Vaqtida yetib borish uchun shoshilyapman.',
+  ],
+  N3: [
+    'Fuji togʻini koʻrish uchun erta yoʻlga chiqdik.',
+    'Har kuni oz-ozdan kanji yodlashga harakat qilyapman.',
+    'Yaponiyadagi hayotga ancha koʻnikib qoldim.',
+    'Bu masala boʻyicha fikringiz qanday?',
+  ],
+  N2: [
+    'Tezyurar poyezd tufayli hududlarga borish ancha qulaylashdi.',
+    'Yigʻilish hujjatlarini oldindan koʻrib chiqa olasizmi?',
+    'Ekologik muammolarga eʼtibor tobora ortib bormoqda.',
+    'Tadqiqot natijasida yangi tendensiya aniqlandi.',
+  ],
+  N1: [
+    'Anʼanaviy madaniyatni asragan holda yangi qadriyat yaratish muhim.',
+    'Ushbu taklif asosli boʻlsa-da, chuqur tahlilni talab qiladi.',
+    'Tabiat bilan uygʻun yashash tajribasi avloddan avlodga oʻtmoqda.',
+    'Uzoq muhokamalardan soʻng nihoyat kelishuvga erishildi.',
+  ],
+};
 
 export function TranslateTab() {
   const { lang, t } = useLang();
+  const { activeLevel } = useDashboardTab();
+  const regionMeta = LEVEL_HERO_META[activeLevel];
+  const QUICK_PROMPTS_JA = QUICK_PROMPTS_JA_BY_LEVEL[activeLevel];
+  const QUICK_PROMPTS_UZ = QUICK_PROMPTS_UZ_BY_LEVEL[activeLevel];
   const [inputText, setInputText] = React.useState('');
   const [result, setResult] = React.useState<TranslateResponse | null>(null);
   const [isTranslating, setIsTranslating] = React.useState(false);
@@ -104,7 +162,7 @@ export function TranslateTab() {
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/10 px-3 py-1 text-xs font-medium text-purple-600 dark:text-purple-400">
                 <Cpu className="h-3.5 w-3.5" />
-                <span>Model: Groq AI (Ultra Fast)</span>
+                <span>{activeLevel} · {regionMeta.regionName}</span>
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">

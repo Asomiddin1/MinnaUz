@@ -9,7 +9,6 @@ import {
   Trash2,
   CheckCircle2,
   XCircle,
-  Coins,
   Shield,
   Zap,
   Percent,
@@ -20,6 +19,7 @@ import {
   BarChart3,
   Palette,
   RotateCcw,
+  Sword,
   RefreshCw,
   Clock,
   ArrowRight,
@@ -42,6 +42,7 @@ import {
 } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
 import { UserAvatar } from '@/components/shared/user-avatar';
+import { CoinIcon } from '@/components/shared/coin-icon';
 
 export default function AdminShopPage() {
   const { lang, t } = useLang();
@@ -112,7 +113,7 @@ export default function AdminShopPage() {
       title: '',
       description: '',
       category: 'DISCOUNT',
-      costCoins: 150,
+      costCoins: 300,
       icon: 'Percent',
       badge: '',
       discountPercent: 10,
@@ -202,6 +203,8 @@ export default function AdminShopPage() {
         return <Palette className="h-4 w-4" />;
       case 'RotateCcw':
         return <RotateCcw className="h-4 w-4" />;
+      case 'Sword':
+        return <Sword className="h-4 w-4" />;
       default:
         return <Sparkles className="h-4 w-4" />;
     }
@@ -315,12 +318,13 @@ export default function AdminShopPage() {
         <div className="rounded-2xl border border-border/60 bg-card p-4.5 shadow-2xs space-y-1.5">
           <div className="flex items-center justify-between text-muted-foreground text-xs font-semibold">
             <span>Sarflangan Tangalar</span>
-            <div className="h-8 w-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
-              <Coins className="h-4 w-4" />
+            <div className="h-8 w-8 rounded-xl bg-amber-500/10 flex items-center justify-center">
+              <CoinIcon size={18} />
             </div>
           </div>
-          <p className="text-2xl font-black text-amber-500">
-            {stats?.totalCoinsSpent ?? 0} 🪙
+          <p className="inline-flex items-center gap-1.5 text-2xl font-black text-amber-500">
+            <CoinIcon size={20} />
+            <span>{stats?.totalCoinsSpent ?? 0}</span>
           </p>
           <p className="text-[11px] text-muted-foreground">Foydalanuvchilar xaridiga ketgan</p>
         </div>
@@ -449,7 +453,7 @@ export default function AdminShopPage() {
 
                       <td className="p-4">
                         <div className="flex items-center gap-1.5 font-black text-amber-500">
-                          <span>🪙</span>
+                          <CoinIcon size={15} />
                           <span>{item.costCoins}</span>
                         </div>
                       </td>
@@ -567,7 +571,10 @@ export default function AdminShopPage() {
                       </td>
 
                       <td className="p-4">
-                        <span className="font-black text-amber-500">🪙 {p.item.costCoins}</span>
+                        <span className="inline-flex items-center gap-1 font-black text-amber-500">
+                          <CoinIcon size={14} />
+                          <span>{p.item.costCoins}</span>
+                        </span>
                       </td>
 
                       <td className="p-4">
@@ -692,6 +699,7 @@ export default function AdminShopPage() {
                     <option value="Zap">Zap (Chaqmoq/Booster)</option>
                     <option value="Bot">Bot (AI Ustoz)</option>
                     <option value="Palette">Palette (Ramka)</option>
+                    <option value="Sword">Sword (Qilich)</option>
                     <option value="FileCheck2">FileCheck2 (Imtihon)</option>
                     <option value="BarChart3">BarChart3 (Tahlil)</option>
                     <option value="RotateCcw">RotateCcw (Tiklash)</option>
@@ -730,6 +738,30 @@ export default function AdminShopPage() {
                     min={0}
                     value={formData.order}
                     onChange={(e) => setFormData({ ...formData, order: Number(e.target.value) })}
+                    className="w-full h-10 px-3 rounded-xl border border-border/60 bg-secondary/20 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Chegirma (%) — ixtiyoriy</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={formData.discountPercent}
+                    onChange={(e) => setFormData({ ...formData, discountPercent: Number(e.target.value) })}
+                    className="w-full h-10 px-3 rounded-xl border border-border/60 bg-secondary/20 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Muddat (kun) — ixtiyoriy</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={formData.durationDays}
+                    onChange={(e) => setFormData({ ...formData, durationDays: Number(e.target.value) })}
                     className="w-full h-10 px-3 rounded-xl border border-border/60 bg-secondary/20 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
                 </div>

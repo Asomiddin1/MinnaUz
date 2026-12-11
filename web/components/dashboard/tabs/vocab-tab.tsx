@@ -34,12 +34,14 @@ import {
   VocabStatsResponse,
 } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
+import { useDashboardTab } from '@/components/dashboard/tab-context';
 
 export function VocabTab() {
   const { lang, t } = useLang();
+  const { activeLevel, vocabModeIntent, clearVocabModeIntent } = useDashboardTab();
   const vDict = t?.vocab;
 
-  // Mode: 'CATALOG' (Lug'atlar ro'yxati) or 'FLASHCARDS' (Yodlash xonasi)
+  // Mode: 'CATALOG' (Lugʻatlar roʻyxati) or 'FLASHCARDS' (Yodlash xonasi)
   const [activeMode, setActiveMode] = React.useState<'CATALOG' | 'FLASHCARDS'>('CATALOG');
 
   // Server Data
@@ -53,10 +55,24 @@ export function VocabTab() {
   const [isPro, setIsPro] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
 
-  // Filters
+  // Filters (sync with Level Bar)
   const [search, setSearch] = React.useState('');
-  const [selectedLevel, setSelectedLevel] = React.useState<string>('ALL');
+  const [selectedLevel, setSelectedLevel] = React.useState<string>(activeLevel);
   const [selectedStatusFilter, setSelectedStatusFilter] = React.useState<string>('ALL');
+
+  React.useEffect(() => {
+    setSelectedLevel(activeLevel);
+    setCurrentCardIndex(0);
+  }, [activeLevel]);
+
+  React.useEffect(() => {
+    if (vocabModeIntent === 'FLASHCARDS') {
+      setActiveMode('FLASHCARDS');
+      setFlashcardFilter('ALL');
+      setCurrentCardIndex(0);
+      clearVocabModeIntent();
+    }
+  }, [vocabModeIntent, clearVocabModeIntent]);
 
   // Expand row for example sentence in catalog
   const [expandedWordId, setExpandedWordId] = React.useState<string | null>(null);
@@ -220,15 +236,17 @@ export function VocabTab() {
     });
   }, [words, selectedLevel, selectedStatusFilter, search]);
 
-  // Flashcards collection
+  // Flashcards collection (re-filtered by selectedLevel / activeLevel)
   const flashcardWords = React.useMemo(() => {
     return words.filter((w) => {
+      const matchLevel = selectedLevel === 'ALL' || w.courseLevel === selectedLevel;
+      if (!matchLevel) return false;
       if (flashcardFilter === 'ALL') return !!w.flashcardStatus;
       if (flashcardFilter === 'LEARNING') return w.flashcardStatus === 'LEARNING';
       if (flashcardFilter === 'MASTERED') return w.flashcardStatus === 'MASTERED';
       return false;
     });
-  }, [words, flashcardFilter]);
+  }, [words, flashcardFilter, selectedLevel]);
 
   const currentFlashcard = flashcardWords[currentCardIndex] || null;
 

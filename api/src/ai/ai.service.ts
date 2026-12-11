@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { KaiwaMessageDto } from './dto/kaiwa.dto';
 import { ExplainMistakeDto } from './dto/explain.dto';
 import { GenerateDokkaiDto } from './dto/dokkai.dto';
+import { COIN_ECONOMY, applyCoinMultiplier } from '../shop/coin-economy';
 
 export interface TranslateResult {
   translation: string;
@@ -281,7 +282,7 @@ TALABLAR:
 - accuracyPercent: 80 dan 100 gacha son
 - wordsUsedCount: ishlatilgan yangi so'zlar soni (1 dan 6 gacha)
 - feedback: O'zbek tilida talabaning umumiy darsdagi harakatiga 1-2 gaplik chiroyli xulosa
-- rewardCoins: 20`
+- rewardCoins: 8`
         : `Bu oraliq qadam (${dto.step}/5). Suhbatni mantiqiy davom ettirish uchun keyingi qisqa savolni bering. "isCompleted": false bo'lsin.`
     }
 
@@ -299,7 +300,7 @@ JAVOBNI FAQAT SHU JSON FORMATIDA QAYTARING:
     "accuracyPercent": 90,
     "wordsUsedCount": 4,
     "feedback": "Darsdagi iboralarni juda yaxshi o'zlashtiribsiz!",
-    "rewardCoins": 20
+    "rewardCoins": 8
   }`
       : ''
   }
@@ -334,28 +335,9 @@ JAVOBNI FAQAT SHU JSON FORMATIDA QAYTARING:
       summary: parsed.summary || undefined,
     };
 
-    // Agar so'nggi qadam bo'lsa va foydalanuvchi tizimga kirgan bo'lsa, tanga berish va dars progressini saqlash
+    // Agar so'nggi qadam bo'lsa va foydalanuvchi tizimga kirgan bo'lsa, faqat birinchi marta shu dars uchun tanga berish
     if (response.isCompleted && userId) {
       try {
-        const rewardCoins = response.summary?.rewardCoins || 20;
-        const updatedUser = await this.prisma.user.update({
-          where: { id: userId },
-          data: {
-            coins: { increment: rewardCoins },
-          },
-          select: { coins: true },
-        });
-
-        await this.prisma.coinTransaction.create({
-          data: {
-            userId,
-            amount: rewardCoins,
-            type: 'KAIWA_REWARD',
-            description: `"${dto.lessonTitle || 'Dars'}" bo'yicha AI muloqotni muvaffaqiyatli yakunlaganlik uchun mukofot`,
-          },
-        });
-
-        // Dars progressiga 'kaiwa' bo'limini qo'shish
         const progress = await this.prisma.userLessonProgress.findUnique({
           where: {
             userId_lessonId: {
@@ -370,6 +352,30 @@ JAVOBNI FAQAT SHU JSON FORMATIDA QAYTARING:
           : [];
 
         if (!currentSections.includes('kaiwa')) {
+          const multiplied = await applyCoinMultiplier(
+            this.prisma,
+            userId,
+            COIN_ECONOMY.KAIWA_COMPLETE_COINS,
+          );
+          const rewardCoins = multiplied.amount;
+
+          const updatedUser = await this.prisma.user.update({
+            where: { id: userId },
+            data: {
+              coins: { increment: rewardCoins },
+            },
+            select: { coins: true },
+          });
+
+          await this.prisma.coinTransaction.create({
+            data: {
+              userId,
+              amount: rewardCoins,
+              type: 'KAIWA_REWARD',
+              description: `"${dto.lessonTitle || 'Dars'}" boʻyicha AI muloqotni yakunlaganlik uchun mukofot${multiplied.boosted ? ' [2x Booster]' : ''}`,
+            },
+          });
+
           const newSections = [...currentSections, 'kaiwa'];
           await this.prisma.userLessonProgress.upsert({
             where: {
@@ -387,10 +393,12 @@ JAVOBNI FAQAT SHU JSON FORMATIDA QAYTARING:
               completedSections: newSections,
             },
           });
-        }
 
-        response.coinsAwarded = rewardCoins;
-        response.newBalance = updatedUser.coins;
+          response.coinsAwarded = rewardCoins;
+          response.newBalance = updatedUser.coins;
+        } else {
+          response.coinsAwarded = 0;
+        }
       } catch (e) {
         this.logger.error('Failed to reward coins for kaiwa', e);
       }

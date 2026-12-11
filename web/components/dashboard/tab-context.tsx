@@ -40,6 +40,11 @@ interface DashboardTabContextType {
   setActiveLevel: (level: JlptLevel) => void;
   changeLevel: (level: JlptLevel) => Promise<void>;
   levelVersion: number;
+  vocabModeIntent: 'CATALOG' | 'FLASHCARDS';
+  openVocabReview: () => void;
+  clearVocabModeIntent: () => void;
+  coinsVersion: number;
+  refreshCoins: () => void;
 }
 
 const DashboardTabContext = React.createContext<DashboardTabContextType | undefined>(undefined);
@@ -75,6 +80,8 @@ export function DashboardTabProvider({ children }: { children: React.ReactNode }
   const [activeTab, setActiveTab] = React.useState<DashboardTabId>('home');
   const [activeLevel, setActiveLevel] = React.useState<JlptLevel>('N5');
   const [levelVersion, setLevelVersion] = React.useState(0);
+  const [vocabModeIntent, setVocabModeIntent] = React.useState<'CATALOG' | 'FLASHCARDS'>('CATALOG');
+  const [coinsVersion, setCoinsVersion] = React.useState(0);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -101,6 +108,19 @@ export function DashboardTabProvider({ children }: { children: React.ReactNode }
     setLevelVersion((v) => v + 1);
   }, []);
 
+  const openVocabReview = React.useCallback(() => {
+    setVocabModeIntent('FLASHCARDS');
+    setActiveTab('vocab');
+  }, []);
+
+  const clearVocabModeIntent = React.useCallback(() => {
+    setVocabModeIntent('CATALOG');
+  }, []);
+
+  const refreshCoins = React.useCallback(() => {
+    setCoinsVersion((v) => v + 1);
+  }, []);
+
   return (
     <DashboardTabContext.Provider
       value={{
@@ -110,6 +130,11 @@ export function DashboardTabProvider({ children }: { children: React.ReactNode }
         setActiveLevel,
         changeLevel,
         levelVersion,
+        vocabModeIntent,
+        openVocabReview,
+        clearVocabModeIntent,
+        coinsVersion,
+        refreshCoins,
       }}
     >
       <React.Suspense fallback={null}>

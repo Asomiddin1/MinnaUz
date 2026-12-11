@@ -17,12 +17,14 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
+import { useDashboardTab, type JlptLevel } from '@/components/dashboard/tab-context';
+import { LEVEL_HERO_META } from '@/lib/lesson-path-data';
 
 interface DokkaiStory {
   id: string;
   title: string;
   titleUz: string;
-  level: 'N5' | 'N4' | 'N3';
+  level: JlptLevel;
   readingTime: string;
   japaneseText: string;
   furiganaText: string;
@@ -79,7 +81,70 @@ const SAMPLE_STORIES: DokkaiStory[] = [
       prompt: '春に人々は何をしますか？ (Bahorda odamlar nima qilishadi?)',
       options: ['花見をします (Gul tomosha qiladi)', 'スキーをします (Changʻi uchadi)', '水泳をします (Suzadi)', '紅葉を見ます (Kuzgi yaproqlarni koʻradi)'],
       correctIndex: 0,
-      explanation: "Matnda '春には桜が咲いて、花見をします' deb ta'kidlangan.",
+      explanation: 'Matnda «春には桜が咲いて、花見をします» deb taʼkidlangan.',
+    },
+  },
+  {
+    id: 'dokkai-3',
+    title: '富士山の見える町',
+    titleUz: 'Fuji togʻi koʻrinadigan shahar',
+    level: 'N3',
+    readingTime: '5 daqiqa',
+    japaneseText: '先月、友達と河口湖へ旅行に行きました。朝早く起きると、湖の向こうに雪をかぶった富士山がきれいに見えました。',
+    furiganaText: 'せんげつ、ともだちと かわぐちこへ りょこうに いきました。あさ はやく おきると、みずうみの むこうに ゆきを かぶった ふじさんが きれいに みえました。',
+    uzbekTranslation: 'Oʻtgan oy doʻstim bilan Kawaguchiko koʻliga sayohatga bordik. Ertalab barvaqt uygʻonganimizda, koʻl ortidan qor bilan qoplangan Fuji togʻi chiroyli koʻrinib turardi.',
+    vocabulary: [
+      { word: '河口湖 (かわぐちこ)', meaning: 'Kawaguchiko koʻli' },
+      { word: '旅行 (りょこう)', meaning: 'Sayohat' },
+      { word: '湖 (みずうみ)', meaning: 'Koʻl' },
+    ],
+    question: {
+      prompt: '富士山はいつきれいに見えましたか？',
+      options: ['朝早く起きたとき (Ertalab barvaqt turganda)', '夜遅く (Kechasi)', '昼ご飯のあと (Tushlikdan keyin)', '雨が降ったとき (Yomgʻir yogʻganda)'],
+      correctIndex: 0,
+      explanation: 'Matnda «朝早く起きると... 富士山がきれいに見えました» deyilgan.',
+    },
+  },
+  {
+    id: 'dokkai-4',
+    title: '新幹線と地方の旅',
+    titleUz: 'Shinkansen va hududlar sayohati',
+    level: 'N2',
+    readingTime: '6 daqiqa',
+    japaneseText: '新幹線を利用すれば、東京から九州まで短時間で移動できます。現地の食文化に触れることで、日本への理解がいっそう深まります。',
+    furiganaText: 'しんかんせんを りようすれば、とうきょうから きゅうしゅうまで たんじかんで いどうできます。げんちの しょくぶんかに ふれることで、にほんへの りかいが いっそう ふかまります。',
+    uzbekTranslation: 'Tezyurar Shinkansen poyezdidan foydalanilsa, Tokiodan Kyushugacha qisqa vaqtda yetib borish mumkin. Mahalliy taom madaniyati bilan tanishish Yaponiyani yanada chuqurroq tushunishga yordam beradi.',
+    vocabulary: [
+      { word: '利用 (りよう)', meaning: 'Foydalanish' },
+      { word: '移動 (いどう)', meaning: 'Koʻchish, harakatlanish' },
+      { word: '理解 (りかい)', meaning: 'Tushunish' },
+    ],
+    question: {
+      prompt: '日本への理解が深まる理由は何ですか？',
+      options: ['現地の食文化に触れること (Mahalliy taom madaniyatiga shoʻngʻish)', '高いホテルに泊まること', '家で休むこと', '夜行バスに乗ること'],
+      correctIndex: 0,
+      explanation: '«現地の食文化に触れることで、日本への理解がいっそう深まります».',
+    },
+  },
+  {
+    id: 'dokkai-5',
+    title: '北海道の冬と暮らし',
+    titleUz: 'Hokkaydo qishi va turmush tarzi',
+    level: 'N1',
+    readingTime: '7 daqiqa',
+    japaneseText: '厳しい寒さが続く北海道では、雪と共生するための工夫が街の随所に見られます。寒冷地ならではの知恵が、豊かな生活を支えています。',
+    furiganaText: 'きびしい さむさが つづく ほっかいどうでは、ゆきと きょうせいするための くふうが まちの ずいしょに みられます。かんれいちならではの ちえが、ゆたかな せいかつを ささえています。',
+    uzbekTranslation: 'Qattiq sovuq davom etadigan Hokkaydoda qor bilan uygʻun yashashga qaratilgan ixtirolarni shaharning har yerida uchratish mumkin. Sovuq iqlimga xos donishmandlik farovon hayotni taʼminlab kelmoqda.',
+    vocabulary: [
+      { word: '共生 (きょうせい)', meaning: 'Birga uygʻun yashash' },
+      { word: '工夫 (くふう)', meaning: 'Ijodiy yechim, ixtiro' },
+      { word: '知恵 (ちえ)', meaning: 'Donishmandlik, tajriba' },
+    ],
+    question: {
+      prompt: '北海道の豊かな生活を支えているものは何ですか？',
+      options: ['寒冷地ならではの知恵 (Sovuq iqlimga xos donishmandlik)', '夏の祭り', '観光バス', '温暖な気候'],
+      correctIndex: 0,
+      explanation: 'Matn oxirida «寒冷地ならではの知恵が、豊かな生活を支えています» deb yozilgan.',
     },
   },
 ];
@@ -94,8 +159,16 @@ const SUGGESTED_TOPICS = [
 
 export function DokkayTab() {
   const { lang, t } = useLang();
+  const { activeLevel } = useDashboardTab();
+  const regionMeta = LEVEL_HERO_META[activeLevel];
   const [stories, setStories] = React.useState<DokkaiStory[]>(SAMPLE_STORIES);
-  const [selectedStory, setSelectedStory] = React.useState<DokkaiStory>(SAMPLE_STORIES[0]);
+  const levelStories = React.useMemo(
+    () => stories.filter((s) => s.level === activeLevel),
+    [stories, activeLevel],
+  );
+  const [selectedStory, setSelectedStory] = React.useState<DokkaiStory>(
+    () => SAMPLE_STORIES.find((s) => s.level === activeLevel) || SAMPLE_STORIES[0],
+  );
   const [showFurigana, setShowFurigana] = React.useState(true);
   const [showTranslation, setShowTranslation] = React.useState(false);
   const [selectedOption, setSelectedOption] = React.useState<number | null>(null);
@@ -103,10 +176,25 @@ export function DokkayTab() {
 
   // AI Generator state
   const [isGenModalOpen, setIsGenModalOpen] = React.useState(false);
-  const [genLevel, setGenLevel] = React.useState<'N5' | 'N4' | 'N3'>('N5');
+  const [genLevel, setGenLevel] = React.useState<'N5' | 'N4' | 'N3'>(
+    activeLevel === 'N4' || activeLevel === 'N3' ? activeLevel : 'N5',
+  );
   const [genTopic, setGenTopic] = React.useState('');
   const [isGenerating, setIsGenerating] = React.useState(false);
   const [genError, setGenError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    const match = stories.find((s) => s.level === activeLevel) || stories[0];
+    if (match) {
+      setSelectedStory(match);
+      setSelectedOption(null);
+      setIsAnswerSubmitted(false);
+      setShowTranslation(false);
+    }
+    if (activeLevel === 'N5' || activeLevel === 'N4' || activeLevel === 'N3') {
+      setGenLevel(activeLevel);
+    }
+  }, [activeLevel, stories]);
 
   const handleSelectStory = (story: DokkaiStory) => {
     setSelectedStory(story);
@@ -174,14 +262,14 @@ export function DokkayTab() {
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/10 px-3 py-1 text-xs font-semibold text-purple-600 dark:text-purple-400">
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>AI Generator</span>
+                <span>{activeLevel} · {regionMeta.regionName}</span>
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
               {t?.dokkai?.subtitle || 'Yapon tilida matn oʻqish va tahlil'}
             </h1>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              JLPT imtihonida eng koʻp ball beruvchi qism — Dokkay. Tayyor hikoyalarni oʻqing yoki AI yordamida oʻzingiz qiziqqan mavzuda cheksiz yangi matnlar yarating.
+              {activeLevel} ({regionMeta.regionName}) uchun {levelStories.length} ta tayyor hikoya va AI yordamida cheksiz oʻqish mashqlari.
             </p>
           </div>
 

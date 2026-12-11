@@ -60,6 +60,34 @@ export class CoursesController {
     return this.coursesService.logStudyTime(userId, dto.minutes ?? 1);
   }
 
+  @Get('user/daily-quests')
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('read:progress')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Kunlik vazifalar va ularning bajarilish holati' })
+  async getDailyQuests(@CurrentUser('id') userId: string) {
+    return this.coursesService.getDailyQuests(userId);
+  }
+
+  @Post('user/daily-quests/:questId/claim')
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Bajarilgan kunlik vazifa mukofotini olish' })
+  async claimDailyQuest(
+    @CurrentUser('id') userId: string,
+    @Param('questId') questId: string,
+  ) {
+    return this.coursesService.claimDailyQuest(userId, questId);
+  }
+
+  @Get('leaderboard/weekly')
+  @UseGuards(OptionalUnifiedJwtAuthGuard)
+  @ApiOperation({ summary: 'Haftalik reyting (Top 5 va joriy oʻquvchi oʻrni)' })
+  async getWeeklyLeaderboard(@CurrentUser('id') userId?: string) {
+    return this.coursesService.getWeeklyLeaderboard(userId);
+  }
+
   @Get('user/study-plan')
   @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
   @McpScopes('read:profile')

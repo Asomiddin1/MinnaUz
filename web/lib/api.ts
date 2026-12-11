@@ -284,6 +284,31 @@ export interface CreateNotificationDto {
   bannerImage?: string;
 }
 
+export interface DailyQuestItem {
+  id: string;
+  title: string;
+  current: number;
+  target: number;
+  rewardCoins: number;
+  claimed: boolean;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  level: string;
+  xp: number;
+  isCurrentUser: boolean;
+}
+
+export interface WeeklyLeaderboardResponse {
+  top: LeaderboardEntry[];
+  currentUser: LeaderboardEntry | null;
+  totalParticipants: number;
+}
+
 export interface UserDashboardStats {
   streakDays: number;
   wordsLearned: number;
@@ -656,6 +681,43 @@ export interface UserCoinsState {
   streakFrozen: boolean;
   avatarFrame?: string | null;
   claimedSocials?: string[];
+  todayBonusClaimed?: boolean;
+  activeBoost?: { active: boolean; expiresAt: string | null };
+  vipMockTickets?: number;
+  aiKaiwaExpiresAt?: string | null;
+  proExpiresAt?: string | null;
+  economy?: {
+    cheapestItemCoins: number;
+    dailyLadder: number[];
+    monthlyBonus: number;
+    socialReward: number;
+    dailyQuestTotal: number;
+    lessonReward: number;
+    lessonPerfectBonus: number;
+    kaiwaReward: number;
+    testPassReward: number;
+    testExcellentReward: number;
+  };
+}
+
+export interface StoreDiagnosticsResponse {
+  totalTestsAnalyzed: number;
+  avgPercentage: number;
+  breakdown: {
+    section: string;
+    correct: number;
+    total: number;
+    accuracy: number;
+  }[];
+  recentMistakes: {
+    testTitle: string;
+    section: string;
+    questionText: string;
+    selectedAnswer: string | null;
+    correctAnswer: string;
+    explanation: string | null;
+  }[];
+  recommendation: string;
 }
 
 export interface SocialRewardResponse {
@@ -679,6 +741,9 @@ export interface PurchaseResponse {
   success: boolean;
   message: string;
   remainingCoins: number;
+  streakDays?: number;
+  streakFrozen?: boolean;
+  avatarFrame?: string | null;
   inventoryItem: UserInventoryItem;
 }
 
@@ -774,6 +839,31 @@ export interface RenshuuItem {
   correctAnswer: string;
   explanation?: string;
   order: number;
+}
+
+export interface DailyQuestItem {
+  id: string;
+  title: string;
+  current: number;
+  target: number;
+  rewardCoins: number;
+  claimed: boolean;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  level: string;
+  xp: number;
+  isCurrentUser: boolean;
+}
+
+export interface WeeklyLeaderboardResponse {
+  top: LeaderboardEntry[];
+  currentUser: LeaderboardEntry | null;
+  totalParticipants: number;
 }
 
 export interface UserDashboardStats {
@@ -1111,6 +1201,25 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({ courseId }),
     });
+  }
+
+  async getDailyQuests() {
+    return this.request<DailyQuestItem[]>('/courses/user/daily-quests');
+  }
+
+  async claimDailyQuest(questId: string) {
+    return this.request<{
+      alreadyClaimed: boolean;
+      earnedCoins: number;
+      coins?: number;
+      quest: DailyQuestItem;
+    }>(`/courses/user/daily-quests/${questId}/claim`, {
+      method: 'POST',
+    });
+  }
+
+  async getWeeklyLeaderboard() {
+    return this.request<WeeklyLeaderboardResponse>('/courses/leaderboard/weekly');
   }
 
   // === BANNERS API ===
@@ -1753,6 +1862,10 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({ frameKey }),
     });
+  }
+
+  async getStoreDiagnostics() {
+    return this.request<StoreDiagnosticsResponse>('/shop/diagnostics');
   }
 
   async getUserCoins() {

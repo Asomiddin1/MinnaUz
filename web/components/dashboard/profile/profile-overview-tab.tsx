@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   BookOpen,
@@ -12,11 +13,20 @@ import {
   Edit3,
   Target,
 } from 'lucide-react';
-import type {
-  MySubscriptionResponse,
-  UserDashboardStats,
-  UserStudyPlan,
+import {
+  api,
+  type DailyQuestItem,
+  type MySubscriptionResponse,
+  type UserDashboardStats,
+  type UserStudyPlan,
+  type WeeklyLeaderboardResponse,
 } from '@/lib/api';
+import {
+  DailyQuests,
+  ReviewCard,
+  Leaderboard,
+} from '@/components/dashboard/dashboard-right-rail';
+import { isJlptLevel, useDashboardTab, type JlptLevel } from '@/components/dashboard/tab-context';
 
 interface ProfileOverviewTabProps {
   lang: string;
@@ -37,14 +47,103 @@ export function ProfileOverviewTab({
   examInfo,
   onOpenPlanModal,
 }: ProfileOverviewTabProps) {
-  const targetLevel = studyPlan?.targetLevel || 'N5';
+  const router = useRouter();
+  const { openVocabReview, refreshCoins } = useDashboardTab();
+
+  const targetLevel: JlptLevel = isJlptLevel(studyPlan?.targetLevel)
+    ? studyPlan.targetLevel
+    : 'N5';
   const weeklyHours = studyPlan?.weeklyGoalHours || 4;
   const dailyMinutes = studyPlan?.dailyMinutes || 35;
   const targetMonths = studyPlan?.targetMonths || 6;
   const progressPercent = dashboardStats?.n5ProgressPercent ?? 0;
   const recentLessons = dashboardStats?.recentLessons?.slice(0, 3) ?? [];
+  const todayMinutes = dashboardStats?.studyTime?.todayMinutes ?? 0;
+
+  const [quests, setQuests] = React.useState<DailyQuestItem[]>([
+    {
+      id: 'study-15',
+      title: 'Bugun 15 daqiqa shugʻullaning',
+      current: Math.min(15, todayMinutes),
+      target: 15,
+      rewardCoins: 15,
+      claimed: false,
+    },
+    {
+      id: 'vocab-10',
+      title: '10 ta soʻz yoki kanji takrorlang',
+      current: 0,
+      target: 10,
+      rewardCoins: 20,
+      claimed: false,
+    },
+    {
+      id: 'lesson-1',
+      title: '1 ta dars yoki test mashqini bajaring',
+      current: 0,
+      target: 1,
+      rewardCoins: 25,
+      claimed: false,
+    },
+  ]);
+  const [claimingId, setClaimingId] = React.useState<string | null>(null);
+  const [dueReviewCount, setDueReviewCount] = React.useState<number>(0);
+  const [leaderboard, setLeaderboard] = React.useState<WeeklyLeaderboardResponse | null>(null);
+  const [widgetsLoading, setWidgetsLoading] = React.useState(true);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      api.getDailyQuests().catch(() => null),
+      api.getAllVocab().catch(() => null),
+      api.getWeeklyLeaderboard().catch(() => null),
+    ])
+      .then(([questsRes, vocabRes, lbRes]) => {
+        if (cancelled) return;
+        if (questsRes && Array.isArray(questsRes) && questsRes.length > 0) {
+          setQuests(questsRes);
+        }
+        if (vocabRes?.words) {
+          const levelWords = vocabRes.words.filter((w) => w.courseLevel === targetLevel);
+          const pool = levelWords.length > 0 ? levelWords : vocabRes.words;
+          const learningCount = pool.filter((w) => w.flashcardStatus === 'LEARNING').length;
+          const unlearnedCount = pool.filter((w) => !w.flashcardStatus).length;
+          setDueReviewCount(learningCount > 0 ? learningCount : Math.min(20, unlearnedCount));
+        }
+        if (lbRes) {
+          setLeaderboard(lbRes);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setWidgetsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [targetLevel]);
+
+  const handleClaimQuest = async (questId: string) => {
+    try {
+      setClaimingId(questId);
+      const res = await api.claimDailyQuest(questId);
+      setQuests((prev) => prev.map((q) => (q.id === questId ? res.quest : q)));
+      if (res.earnedCoins > 0) {
+        refreshCoins();
+      }
+    } catch {
+      // ignore
+    } finally {
+      setClaimingId(null);
+    }
+  };
+
+  const handleStartReview = () => {
+    openVocabReview();
+    router.push(`/${lang}/dashboard?tab=vocab`);
+  };
 
   return (
+    <div className="space-y-6">
     <div className="grid gap-4 md:grid-cols-3">
       {/* Card 1: Study Plan */}
       <div className="rounded-2xl border border-border/70 bg-card p-5 sm:p-6 flex flex-col justify-between gap-5 shadow-xs">
@@ -222,6 +321,19 @@ export function ProfileOverviewTab({
           <ArrowRight className="h-3.5 w-3.5 text-primary" />
         </Link>
       </div>
+    </div>
+
+    {/* Kunlik vazifalar, Takrorlash va Haftalik reyting (moved from home to Profile) */}
+    <div className="grid gap-4 md:grid-cols-3">
+      <DailyQuests quests={quests} claimingId={claimingId} onClaim={handleClaimQuest} />
+      <ReviewCard
+        level={targetLevel}
+        dueCount={dueReviewCount}
+        loading={widgetsLoading}
+        onStartReview={handleStartReview}
+      />
+      <Leaderboard data={leaderboard} loading={widgetsLoading} />
+    </div>
     </div>
   );
 }

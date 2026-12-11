@@ -13,6 +13,7 @@ import {
   CreateQuestionDto,
   UpdateQuestionDto,
 } from './dto/admin-test.dto';
+import { COIN_ECONOMY, applyCoinMultiplier } from '../shop/coin-economy';
 
 @Injectable()
 export class TestsService {
@@ -182,20 +183,31 @@ export class TestsService {
     }
 
     if (test.isPremium) {
-      let isPro = false;
+      let hasAccess = false;
       if (userId) {
-        const sub = await this.prisma.userSubscription.findFirst({
-          where: {
-            userId,
-            status: 'ACTIVE',
-            endDate: { gt: new Date() },
-          },
-        });
-        isPro = !!sub;
+        const now = new Date();
+        const [sub, vipTicket] = await Promise.all([
+          this.prisma.userSubscription.findFirst({
+            where: {
+              userId,
+              status: 'ACTIVE',
+              endDate: { gt: now },
+            },
+          }),
+          this.prisma.userInventoryItem.findFirst({
+            where: {
+              userId,
+              isUsed: false,
+              OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+              item: { actionKey: 'VIP_MOCK_TICKET' },
+            },
+          }),
+        ]);
+        hasAccess = Boolean(sub || vipTicket);
       }
-      if (!isPro) {
+      if (!hasAccess) {
         throw new BadRequestException(
-          'Ushbu test faqat Pro obunachilar uchun ochiq. Iltimos, Pro tarifiga obuna boʻling.',
+          'Ushbu test faqat Pro obunachilar yoki VIP Mock Chiptasi egalari uchun ochiq.',
         );
       }
     }
@@ -274,6 +286,14 @@ export class TestsService {
 
     const isPassed = scaledScore >= targetPassScore;
 
+    // Check previous attempts on this test before saving so each test awards coins without infinite farming
+    const previousAttempts = await this.prisma.userTestResult.findMany({
+      where: { userId, testId: test.id },
+      select: { isPassed: true, percentage: true },
+    });
+    const alreadyPassed = previousAttempts.some((a) => a.isPassed);
+    const alreadyHadExcellent = previousAttempts.some((a) => a.percentage >= 90);
+
     // Save test result
     const result = await this.prisma.userTestResult.create({
       data: {
@@ -287,25 +307,74 @@ export class TestsService {
       },
     });
 
-    // Award coins for completing / passing test
-    const coinReward = percentage >= 90 ? 80 : isPassed ? 50 : 15;
-    try {
-      await this.prisma.$transaction([
-        this.prisma.user.update({
-          where: { id: userId },
-          data: { coins: { increment: coinReward } },
-        }),
-        this.prisma.coinTransaction.create({
-          data: {
+    // If test is premium and user is not Pro, consume 1 VIP_MOCK_TICKET
+    if (test.isPremium) {
+      const now = new Date();
+      const activeSub = await this.prisma.userSubscription.findFirst({
+        where: { userId, status: 'ACTIVE', endDate: { gt: now } },
+        select: { id: true },
+      });
+      if (!activeSub) {
+        const ticket = await this.prisma.userInventoryItem.findFirst({
+          where: {
             userId,
-            amount: coinReward,
-            type: 'MOCK_PASSED',
-            description: `${test.title} (${percentage}%) uchun mukofot tangalari`,
+            isUsed: false,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+            item: { actionKey: 'VIP_MOCK_TICKET' },
           },
-        }),
-      ]);
-    } catch (err) {
-      this.logger.warn(`Failed to award test coins: ${err}`);
+          orderBy: { purchasedAt: 'asc' },
+          select: { id: true },
+        });
+        if (ticket) {
+          await this.prisma.userInventoryItem.update({
+            where: { id: ticket.id },
+            data: { isUsed: true },
+          });
+        }
+      }
+    }
+
+    // Award balanced coins only on passing (0 on fail, 20 on first pass, 30 on >=90% or +10 upgrade)
+    let baseCoinReward: number = COIN_ECONOMY.TEST_FAIL_COINS;
+    if (isPassed) {
+      if (percentage >= 90) {
+        baseCoinReward = alreadyHadExcellent
+          ? 0
+          : alreadyPassed
+            ? COIN_ECONOMY.TEST_EXCELLENT_UPGRADE_COINS
+            : COIN_ECONOMY.TEST_EXCELLENT_COINS;
+      } else {
+        baseCoinReward = alreadyPassed ? 0 : COIN_ECONOMY.TEST_PASS_COINS;
+      }
+    }
+
+    let coinReward = 0;
+    if (baseCoinReward > 0) {
+      try {
+        const multiplied = await applyCoinMultiplier(
+          this.prisma,
+          userId,
+          baseCoinReward,
+        );
+        coinReward = multiplied.amount;
+
+        await this.prisma.$transaction([
+          this.prisma.user.update({
+            where: { id: userId },
+            data: { coins: { increment: coinReward } },
+          }),
+          this.prisma.coinTransaction.create({
+            data: {
+              userId,
+              amount: coinReward,
+              type: 'MOCK_PASSED',
+              description: `${test.title} (${percentage}%)${multiplied.boosted ? ' [2x Booster]' : ''} uchun mukofot tangalari`,
+            },
+          }),
+        ]);
+      } catch (err) {
+        this.logger.warn(`Failed to award test coins: ${err}`);
+      }
     }
 
     // Automatically log study time in user_study_activities
@@ -343,6 +412,7 @@ export class TestsService {
       isPassed,
       timeSpentSeconds: result.timeSpentSeconds,
       completedAt: result.completedAt,
+      coinsEarned: coinReward,
       answers: evaluatedAnswers,
     };
   }

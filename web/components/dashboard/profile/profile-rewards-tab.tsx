@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Coins } from 'lucide-react';
+import { ArrowDownLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
+import { CoinIcon } from '@/components/shared/coin-icon';
 import { ProfileFramesCard } from './profile-frames-card';
 import type { CoinTransaction, UserCoinsState } from '@/lib/api';
 
@@ -28,8 +29,8 @@ export function ProfileRewardsTab({
       <div className="rounded-3xl border border-border/70 bg-card p-6 sm:p-7 shadow-xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/50">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
-              <Coins className="h-5 w-5" />
+            <div className="h-10 w-10 rounded-xl bg-amber-500/15 flex items-center justify-center shrink-0">
+              <CoinIcon size={22} />
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-bold text-foreground">

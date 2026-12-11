@@ -17,7 +17,6 @@ import {
   Crown,
   GraduationCap,
   Search,
-  BookA,
 } from 'lucide-react';
 
 import { useLang } from '@/lib/i18n';
@@ -32,6 +31,8 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
+export const Sidebar = DashboardSidebar;
+
 export function DashboardSidebar({
   mobileOpen = false,
   onMobileClose,
@@ -41,7 +42,7 @@ export function DashboardSidebar({
   onMobileClose?: () => void;
   onSearchOpen?: () => void;
 }) {
-  const { lang, t } = useLang();
+  const { lang } = useLang();
   const { user, logout } = useAuth();
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = React.useState(false);
@@ -71,16 +72,17 @@ export function DashboardSidebar({
     });
   };
 
+  // Global navigation items (never changes with JLPT level)
   const navItems: NavItem[] = [
     {
       label: 'Bosh sahifa',
-      shortLabel: 'Bosh',
+      shortLabel: 'Bosh sahifa',
       href: `/${lang}/dashboard`,
       icon: LayoutDashboard,
     },
     {
       label: 'Videolar',
-      shortLabel: 'Video',
+      shortLabel: 'Videolar',
       href: `/${lang}/dashboard/videos`,
       icon: Video,
     },
@@ -104,14 +106,6 @@ export function DashboardSidebar({
     },
   ];
 
-  const mobileBottomItems: NavItem[] = [
-    navItems[0],
-    navItems[1],
-    { label: 'Lugʻat', shortLabel: 'Lugʻat', href: `/${lang}/dashboard?tab=vocab`, icon: BookA },
-    navItems[2],
-    navItems[4],
-  ];
-
   const isActive = (href: string) => {
     if (href === `/${lang}/dashboard`) {
       return pathname === `/${lang}/dashboard`;
@@ -119,9 +113,13 @@ export function DashboardSidebar({
     return pathname.startsWith(href);
   };
 
+  const canAccessAdmin = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  const canAccessTeacher =
+    user?.role === 'TEACHER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+
   const renderNavContent = (isMobileDrawer = false) => (
     <div
-      className={`flex h-full flex-col justify-between bg-card border-r border-border transition-all duration-300 ease-in-out ${
+      className={`flex h-full flex-col justify-between bg-[#111827] border-r border-white/[0.06] transition-all duration-300 ease-in-out ${
         !isMobileDrawer && isCollapsed ? 'p-2.5 items-center' : 'p-4'
       }`}
     >
@@ -134,9 +132,13 @@ export function DashboardSidebar({
         >
           {isMobileDrawer || !isCollapsed ? (
             <>
-              <Link href={`/${lang}/dashboard`} onClick={onMobileClose} className="flex items-center gap-2.5">
+              <Link
+                href={`/${lang}/dashboard`}
+                onClick={onMobileClose}
+                className="flex items-center gap-2.5"
+              >
                 <LogoMark className="h-9 w-9" />
-                <span className="text-[18px] font-bold tracking-tight text-foreground">
+                <span className="text-[18px] font-bold tracking-tight text-[#F1F5F9]">
                   MinnaUz
                 </span>
               </Link>
@@ -145,9 +147,9 @@ export function DashboardSidebar({
                   <button
                     type="button"
                     onClick={toggleCollapse}
-                    title={t?.sidebar?.collapse || 'Panelni yigʻish'}
+                    title="Panelni yigʻish"
                     aria-label="Panelni yigʻish"
-                    className="hidden md:grid h-8 w-8 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer"
+                    className="hidden md:grid h-8 w-8 place-items-center rounded-xl text-[#94A3B8] transition-colors hover:bg-[#151D2E] hover:text-[#F1F5F9] cursor-pointer"
                   >
                     <PanelLeftClose className="h-4 w-4" />
                   </button>
@@ -155,7 +157,7 @@ export function DashboardSidebar({
                   <button
                     type="button"
                     onClick={onMobileClose}
-                    className="grid h-8 w-8 place-items-center rounded-full border border-border text-foreground hover:bg-secondary cursor-pointer"
+                    className="grid h-8 w-8 place-items-center rounded-full border border-white/[0.06] text-[#F1F5F9] hover:bg-[#151D2E] cursor-pointer"
                     aria-label="Menyuni yopish"
                   >
                     <X className="h-4 w-4" />
@@ -171,9 +173,9 @@ export function DashboardSidebar({
               <button
                 type="button"
                 onClick={toggleCollapse}
-                title={t?.sidebar?.expand || 'Panelni kengaytirish'}
+                title="Panelni kengaytirish"
                 aria-label="Panelni kengaytirish"
-                className="hidden md:grid h-8 w-8 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer"
+                className="hidden md:grid h-8 w-8 place-items-center rounded-xl text-[#94A3B8] transition-colors hover:bg-[#151D2E] hover:text-[#F1F5F9] cursor-pointer"
               >
                 <PanelLeft className="h-4 w-4" />
               </button>
@@ -188,14 +190,14 @@ export function DashboardSidebar({
               onMobileClose?.();
               onSearchOpen?.();
             }}
-            className="flex h-10 w-full items-center gap-2 rounded-xl border border-border bg-secondary px-3 text-left text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+            className="flex h-10 w-full items-center gap-2 rounded-xl border border-white/[0.06] bg-[#151D2E] px-3 text-left text-xs text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
           >
             <Search className="h-4 w-4 shrink-0" />
             <span>Qidirish...</span>
           </button>
         )}
 
-        {/* 5 Primary Navigation items */}
+        {/* 5 Global Navigation items (Active: white text + 2px orange indicator + 10% orange tint) */}
         <nav className="space-y-1 pt-1" aria-label="Asosiy navigatsiya">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -207,19 +209,25 @@ export function DashboardSidebar({
                 href={item.href}
                 title={!isMobileDrawer && isCollapsed ? item.label : undefined}
                 onClick={onMobileClose}
-                className={`group flex items-center rounded-2xl text-[14px] font-semibold transition-all duration-200 ${
+                className={`relative group flex items-center rounded-[14px] text-[14px] font-semibold transition-all duration-200 ${
                   !isMobileDrawer && isCollapsed
                     ? 'h-11 w-11 justify-center mx-auto'
                     : 'justify-start gap-3 px-3.5 py-2.5'
                 } ${
                   active
-                    ? 'bg-[#FF5A1F] text-white shadow-[0_0_24px_-6px_rgba(255,90,31,0.55),inset_0_1px_0_rgba(255,255,255,0.22)]'
-                    : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                    ? 'bg-[#FF5A1F]/10 text-[#F1F5F9]'
+                    : 'text-[#94A3B8] hover:bg-[#151D2E] hover:text-[#F1F5F9]'
                 }`}
               >
+                {active && (
+                  <span
+                    aria-hidden
+                    className="absolute left-0 top-1/2 -translate-y-1/2 h-6 w-[2px] rounded-full bg-[#FF5A1F]"
+                  />
+                )}
                 <Icon
                   className={`h-[18px] w-[18px] shrink-0 transition-colors ${
-                    active ? 'text-white' : 'text-muted-foreground group-hover:text-foreground'
+                    active ? 'text-[#FF5A1F]' : 'text-[#94A3B8] group-hover:text-[#F1F5F9]'
                   }`}
                 />
                 {(isMobileDrawer || !isCollapsed) && <span>{item.label}</span>}
@@ -229,14 +237,14 @@ export function DashboardSidebar({
         </nav>
       </div>
 
-      {/* Bottom: Role Panels + User + Logout */}
-      <div className="w-full pt-4 border-t border-border space-y-2 shrink-0">
-        {(user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN') && (
+      {/* Bottom: Role Panels (only for matching roles) + User Card + Chiqish */}
+      <div className="w-full pt-4 border-t border-white/[0.06] space-y-2 shrink-0">
+        {canAccessAdmin && (
           <Link
             href={`/${lang}/admin`}
             onClick={onMobileClose}
             title={!isMobileDrawer && isCollapsed ? 'Admin paneli' : undefined}
-            className={`flex items-center rounded-xl text-[13px] font-semibold text-purple-600 dark:text-purple-400 bg-purple-500/10 hover:bg-purple-500/20 transition-colors ${
+            className={`flex items-center rounded-xl text-[13px] font-semibold text-purple-400 bg-purple-500/10 hover:bg-purple-500/20 transition-colors ${
               !isMobileDrawer && isCollapsed ? 'h-10 w-10 justify-center mx-auto' : 'gap-2.5 px-3 py-2'
             }`}
           >
@@ -245,12 +253,12 @@ export function DashboardSidebar({
           </Link>
         )}
 
-        {(user?.role === 'TEACHER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN') && (
+        {canAccessTeacher && (
           <Link
             href={`/${lang}/teacher`}
             onClick={onMobileClose}
             title={!isMobileDrawer && isCollapsed ? 'Oʻqituvchi paneli' : undefined}
-            className={`flex items-center rounded-xl text-[13px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors ${
+            className={`flex items-center rounded-xl text-[13px] font-semibold text-[#22C55E] bg-[#22C55E]/10 hover:bg-[#22C55E]/20 transition-colors ${
               !isMobileDrawer && isCollapsed ? 'h-10 w-10 justify-center mx-auto' : 'gap-2.5 px-3 py-2'
             }`}
           >
@@ -264,26 +272,26 @@ export function DashboardSidebar({
             <Link
               href={`/${lang}/dashboard/profile`}
               onClick={onMobileClose}
-              className="flex items-center gap-3 p-2 rounded-xl transition-colors hover:bg-secondary group"
+              className="flex items-center gap-3 p-2 rounded-xl transition-colors hover:bg-[#151D2E] group"
             >
               <UserAvatar user={user} size="md" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <p className="truncate text-[13px] font-semibold text-foreground group-hover:text-[#FF5A1F] transition-colors">
+                  <p className="truncate text-[13px] font-semibold text-[#F1F5F9] group-hover:text-[#FF5A1F] transition-colors">
                     {user?.fullName || user?.email?.split('@')[0] || 'Foydalanuvchi'}
                   </p>
                   {user?.isPro ? (
-                    <span className="shrink-0 inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-600 dark:text-[#F5B942]">
+                    <span className="shrink-0 inline-flex items-center gap-1 rounded-md bg-[#F5B942]/15 px-1.5 py-0.5 text-[9px] font-bold text-[#F5B942]">
                       <Crown className="h-3 w-3" />
                       <span>PRO</span>
                     </span>
                   ) : (
-                    <span className="shrink-0 inline-flex items-center rounded-md bg-secondary px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground">
+                    <span className="shrink-0 inline-flex items-center rounded-md bg-[#151D2E] px-1.5 py-0.5 text-[9px] font-semibold text-[#94A3B8]">
                       FREE
                     </span>
                   )}
                 </div>
-                <p className="truncate text-[11px] text-muted-foreground">
+                <p className="truncate text-[11px] text-[#94A3B8]">
                   {user?.email || 'user@example.com'}
                 </p>
               </div>
@@ -292,7 +300,7 @@ export function DashboardSidebar({
             <button
               type="button"
               onClick={logout}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:bg-rose-500/10 cursor-pointer"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold text-rose-400 transition-colors hover:bg-rose-500/10 cursor-pointer"
             >
               <LogOut className="h-4 w-4" />
               <span>Chiqish</span>
@@ -340,30 +348,36 @@ export function DashboardSidebar({
 
       <aside
         className={`hidden h-screen shrink-0 md:sticky md:top-0 md:block transition-all duration-300 ease-in-out ${
-          isCollapsed ? 'w-[72px]' : 'w-64'
+          isCollapsed ? 'w-[72px]' : 'w-60'
         }`}
       >
         {renderNavContent(false)}
       </aside>
 
-      {/* Mobile Bottom Tab Bar (5 items) */}
+      {/* Mobile Bottom Tab Bar (5 global items) */}
       <nav
         aria-label="Mobil navigatsiya"
-        className="fixed bottom-0 inset-x-0 z-40 md:hidden border-t border-border bg-background/95 backdrop-blur-xl px-2 py-1.5 safe-area-bottom"
+        className="fixed bottom-0 inset-x-0 z-40 md:hidden border-t border-white/[0.06] bg-[#0A0F1C]/95 backdrop-blur-xl px-2 py-1.5 safe-area-bottom"
       >
         <div className="grid grid-cols-5 gap-1">
-          {mobileBottomItems.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition-colors ${
-                  active ? 'text-[#FF5A1F]' : 'text-muted-foreground'
+                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition-colors ${
+                  active ? 'bg-[#FF5A1F]/10 text-[#F1F5F9]' : 'text-[#94A3B8]'
                 }`}
               >
-                <Icon className="h-4 w-4" />
+                {active && (
+                  <span
+                    aria-hidden
+                    className="absolute top-0 left-1/2 -translate-x-1/2 h-[2px] w-7 rounded-full bg-[#FF5A1F]"
+                  />
+                )}
+                <Icon className={`h-4 w-4 ${active ? 'text-[#FF5A1F]' : ''}`} />
                 <span className="truncate max-w-full">{item.shortLabel || item.label}</span>
               </Link>
             );
