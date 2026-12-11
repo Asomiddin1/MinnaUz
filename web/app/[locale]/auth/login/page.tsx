@@ -21,7 +21,7 @@ import {
 import { LanguageSwitcher } from '@/components/shared/language-switcher'
 import Logo from '@/components/intro/Logo'
 import { useLang } from '@/lib/i18n'
-import { useThemeCtx } from '@/lib/theme'
+import { useAnimatedTheme } from '@/lib/theme'
 import { useAuth } from '@/lib/auth-context'
 
 type Step = 'email' | 'code' | 'done'
@@ -155,7 +155,7 @@ function MinnaScene({ line }: { line: string }) {
 
 function LoginForm() {
   const { t, lang } = useLang()
-  const { theme, toggle } = useThemeCtx()
+  const { theme, ref: themeBtnRef, toggleSwitchTheme } = useAnimatedTheme()
   const { isAuthenticated, user, sendOtp, loginWithOtp, loginWithGoogle } = useAuth()
   const router = useRouter()
 
@@ -382,10 +382,11 @@ function LoginForm() {
           <LanguageSwitcher />
 
           <button
+            ref={themeBtnRef}
             type="button"
-            onClick={toggle}
+            onClick={() => void toggleSwitchTheme()}
             aria-label={!mounted ? 'Toggle theme' : theme === 'dark' ? 'Light mode' : 'Dark mode'}
-            className="grid h-9 w-9 place-items-center rounded-full border border-border bg-card/70 text-foreground transition-colors duration-300 hover:bg-secondary"
+            className="grid h-9 w-9 place-items-center rounded-full border border-border bg-card/70 text-foreground transition-colors duration-300 hover:bg-secondary cursor-pointer"
           >
             {!mounted ? (
               <span className="h-[18px] w-[18px]" />
