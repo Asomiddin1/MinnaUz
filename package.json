@@ -1,4 +1,11 @@
 {
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "heroku-postbuild": "npm ci --prefix api --include=dev && npm run build --prefix api",
+    "start": "npm --prefix api run start:prod"
+  },
   "dependencies": {
     "framer-motion": "^15.0.2"
   }
