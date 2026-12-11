@@ -1089,12 +1089,13 @@ export class CoursesService {
       currentSections = Array.from(merged);
     }
 
-    const isCompleted =
-      dto.isCompleted !== undefined
-        ? dto.isCompleted
-        : (dto.quizScore !== undefined && dto.quizScore >= 70) ||
-          existing?.isCompleted ||
-          false;
+    // A lesson can never be "un-completed": passing the test (>=70%) or an
+    // explicit isCompleted flag marks it done, while section-only updates
+    // leave the flag untouched. This also avoids a race where a section
+    // update that was sent before the quiz result could reset completion.
+    const shouldComplete =
+      dto.isCompleted === true ||
+      (dto.quizScore !== undefined && dto.quizScore >= 70);
 
     const progress = await this.prisma.userLessonProgress.upsert({
       where: {
@@ -1105,9 +1106,8 @@ export class CoursesService {
       },
       update: {
         completedSections: currentSections,
-        quizScore:
-          dto.quizScore !== undefined ? dto.quizScore : existing?.quizScore,
-        isCompleted,
+        ...(dto.quizScore !== undefined ? { quizScore: dto.quizScore } : {}),
+        ...(shouldComplete ? { isCompleted: true } : {}),
         lastStudiedAt: new Date(),
       },
       create: {
@@ -1115,14 +1115,14 @@ export class CoursesService {
         lessonId,
         completedSections: currentSections,
         quizScore: dto.quizScore ?? null,
-        isCompleted,
+        isCompleted: shouldComplete,
         lastStudiedAt: new Date(),
       },
     });
 
     // Automatically record study activity time (5 mins per section progress / 10 mins if completed)
     try {
-      const minsToAdd = isCompleted ? 10 : 5;
+      const minsToAdd = progress.isCompleted ? 10 : 5;
       await this.logStudyTime(userId, minsToAdd);
     } catch {
       // ignore
@@ -1130,7 +1130,7 @@ export class CoursesService {
 
     // Award real coins on first-time lesson completion (8 coins + 4 extra if 100% quiz, x2 if Booster active)
     let earnedCoins = 0;
-    if (isCompleted && !existing?.isCompleted) {
+    if (progress.isCompleted && !existing?.isCompleted) {
       let baseCoins = COIN_ECONOMY.LESSON_COMPLETE_BASE_COINS;
       if (dto.quizScore === 100) {
         baseCoins += COIN_ECONOMY.LESSON_COMPLETE_PERFECT_BONUS;

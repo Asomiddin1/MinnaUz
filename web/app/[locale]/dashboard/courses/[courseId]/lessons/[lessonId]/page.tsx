@@ -28,6 +28,9 @@ import {
   Menu,
   Lock,
   Crown,
+  Trophy,
+  Target,
+  RotateCcw,
 } from 'lucide-react';
 import { api, API_ORIGIN, LessonDetailsResponse } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
@@ -61,6 +64,16 @@ export default function LessonPlayerPage() {
   const [quizAnswers, setQuizAnswers] = React.useState<Record<number, string>>({});
   const [quizSubmitted, setQuizSubmitted] = React.useState(false);
   const [quizScore, setQuizScore] = React.useState<number | null>(null);
+  const [quizResult, setQuizResult] = React.useState<{
+    score: number | null;
+    correct: number | null;
+    total: number | null;
+    passed: boolean;
+    perfect: boolean;
+    earnedCoins?: number;
+  } | null>(null);
+  const [resultModalOpen, setResultModalOpen] = React.useState(false);
+  const quizResultRef = React.useRef<HTMLDivElement | null>(null);
 
   // AI Kaiwa State (5-step bounded speaking practice)
   const [kaiwaStarted, setKaiwaStarted] = React.useState(false);
@@ -150,34 +163,91 @@ export default function LessonPlayerPage() {
     setQuizAnswers((prev) => ({ ...prev, [qIdx]: option }));
   };
 
+  // Javobni solishtirishda ortiqcha boʻshliqlar, registr va "A"/"1" kabi
+  // variant belgilariga ham tolerant boʻlamiz.
+  const isQuizAnswerCorrect = (
+    given: string | undefined,
+    q: { correctAnswer?: string | null; options?: unknown },
+  ): boolean => {
+    if (given === undefined || given === null) return false;
+    const normalize = (v: unknown) =>
+      String(v ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+    const g = normalize(given);
+    const c = normalize(q.correctAnswer);
+    if (!g || !c) return false;
+    if (g === c) return true;
+
+    const options: string[] = Array.isArray(q.options)
+      ? (q.options as string[])
+      : [];
+    const correctIdx = options.findIndex((o) => normalize(o) === c);
+    if (correctIdx >= 0) {
+      // correctAnswer "B" yoki "2" koʻrinishida saqlangan boʻlsa
+      if (/^[a-d]$/.test(g) && g === String.fromCharCode(97 + correctIdx)) return true;
+      if (/^\d+$/.test(g) && Number(g) === correctIdx + 1) return true;
+    }
+    return false;
+  };
+
   const submitQuiz = async () => {
     if (!lesson) return;
-    const questions = lesson.content.renshuu;
+    const questions = lesson.content.renshuu || [];
+    const total = questions.length;
     let correctCount = 0;
     questions.forEach((q, idx) => {
-      if (quizAnswers[idx] === q.correctAnswer) {
+      if (isQuizAnswerCorrect(quizAnswers[idx], q)) {
         correctCount++;
       }
     });
 
-    const score = Math.round((correctCount / questions.length) * 100);
+    // Savollar boʻlmasa test avtomatik oʻtgan hisoblanadi (NaN bilan qulflanib qolmasin)
+    const score = total === 0 ? 100 : Math.round((correctCount / total) * 100);
+    const passed = score >= 70;
+    const perfect = total > 0 && correctCount === total;
+
     setQuizScore(score);
     setQuizSubmitted(true);
+    setQuizResult({ score, correct: correctCount, total, passed, perfect });
+    setResultModalOpen(true);
 
     const updated = Array.from(new Set([...completedSections, 'renshuu']));
     setCompletedSections(updated);
-    setIsCompleted(score >= 70);
+    if (passed) setIsCompleted(true);
 
     try {
-      await api.updateLessonProgress(courseId, lessonId, {
+      const res = await api.updateLessonProgress(courseId, lessonId, {
         completedSections: updated,
         quizScore: score,
-        isCompleted: score >= 70,
+        ...(passed ? { isCompleted: true } : {}),
       });
+      if (res && typeof res.earnedCoins === 'number' && res.earnedCoins > 0) {
+        setQuizResult((prev) =>
+          prev ? { ...prev, earnedCoins: res.earnedCoins } : prev,
+        );
+      }
     } catch (e) {
       console.error(e);
     }
   };
+
+  const retakeQuiz = () => {
+    setQuizSubmitted(false);
+    setQuizAnswers({});
+    setQuizResult(null);
+    setQuizScore(null);
+    setResultModalOpen(false);
+  };
+
+  React.useEffect(() => {
+    if (!quizSubmitted) return;
+    const id = window.setTimeout(() => {
+      quizResultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return () => window.clearTimeout(id);
+  }, [quizSubmitted]);
 
   const handleAskAiExplainer = async (
     qIdx: number,
@@ -313,10 +383,19 @@ export default function LessonPlayerPage() {
     setCompletedSections(allSections);
     setIsCompleted(true);
     try {
-      await api.updateLessonProgress(courseId, lessonId, {
+      const res = await api.updateLessonProgress(courseId, lessonId, {
         isCompleted: true,
         completedSections: allSections,
       });
+      setQuizResult({
+        score: quizScore,
+        correct: null,
+        total: null,
+        passed: true,
+        perfect: false,
+        earnedCoins: res?.earnedCoins,
+      });
+      setResultModalOpen(true);
     } catch (e) {
       console.error('Progress update error:', e);
     } finally {
@@ -494,6 +573,17 @@ export default function LessonPlayerPage() {
   };
 
   const nextTabKey = getNextTabKey();
+
+  const answeredQuizCount = Object.values(quizAnswers).filter(
+    (v) => String(v ?? '').trim() !== '',
+  ).length;
+
+  const nextLessonHref = lesson.navigation.nextLesson
+    ? `/${lang}/dashboard/courses/${courseId}/lessons/${lesson.navigation.nextLesson.id}`
+    : `/${lang}/dashboard`;
+  const nextLessonLabel = lesson.navigation.nextLesson
+    ? 'Keyingi darsga oʻtish'
+    : 'Darslikni yakunlash';
 
   return (
     <div className={`space-y-6 animate-in fade-in duration-500 pb-28 ${theaterMode ? 'max-w-7xl' : 'max-w-[1240px]'} mx-auto transition-all`}>
@@ -1003,10 +1093,27 @@ export default function LessonPlayerPage() {
                   )}
                 </div>
 
+                {lesson.content.renshuu.length === 0 && !quizSubmitted && (
+                  <div className="rounded-2xl border border-border bg-secondary/50 p-4 text-[13px] text-muted-foreground leading-relaxed">
+                    Bu darsda test savollari kiritilmagan. Quyidagi tugma bilan darsni yakunlashda davom eting.
+                  </div>
+                )}
+
+                {quizSubmitted && quizResult && (
+                  <div ref={quizResultRef} className="scroll-mt-24">
+                    <QuizResultCard
+                      result={quizResult}
+                      passedHref={nextLessonHref}
+                      passedLabel={nextLessonLabel}
+                      onRetry={retakeQuiz}
+                    />
+                  </div>
+                )}
+
                 <div className="space-y-8">
                   {lesson.content.renshuu.map((q, qIdx) => {
                     const selected = quizAnswers[qIdx];
-                    const isCorrect = selected === q.correctAnswer;
+                    const isCorrect = isQuizAnswerCorrect(selected, q);
 
                     return (
                       <div key={q.id} className="space-y-3">
@@ -1030,8 +1137,9 @@ export default function LessonPlayerPage() {
                           )}
                         </div>
 
+                        {q.options && Array.isArray(q.options) && q.options.length > 0 ? (
                         <div className="grid gap-2 pl-8">
-                          {q.options && Array.isArray(q.options) && q.options.map((opt: string, optIdx: number) => {
+                          {q.options.map((opt: string, optIdx: number) => {
                             const isThisSelected = selected === opt;
                             const showFeedback = quizSubmitted;
                             const isThisCorrect = opt === q.correctAnswer;
@@ -1067,6 +1175,32 @@ export default function LessonPlayerPage() {
                             );
                           })}
                         </div>
+                        ) : (
+                          <div className="pl-8">
+                            <input
+                              type="text"
+                              value={selected ?? ''}
+                              disabled={quizSubmitted}
+                              onChange={(e) => handleQuizOptionSelect(qIdx, e.target.value)}
+                              placeholder="Javobingizni yozing..."
+                              className={`w-full rounded-xl border px-3 py-2.5 text-[14px] bg-secondary/40 text-foreground outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/10 ${
+                                quizSubmitted
+                                  ? isCorrect
+                                    ? 'border-emerald-500 bg-emerald-500/10'
+                                    : 'border-destructive bg-destructive/10'
+                                  : 'border-border'
+                              }`}
+                            />
+                            {quizSubmitted && q.correctAnswer && (
+                              <p className="mt-1.5 text-[12px] text-muted-foreground">
+                                Toʻgʻri javob:{' '}
+                                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                                  {q.correctAnswer}
+                                </span>
+                              </p>
+                            )}
+                          </div>
+                        )}
 
                         {quizSubmitted && q.explanation && (
                           <div className="ml-8 p-3 rounded-xl bg-secondary/70 text-[12px] text-muted-foreground leading-relaxed">
@@ -1075,7 +1209,7 @@ export default function LessonPlayerPage() {
                         )}
 
                         {/* AI Explainer button when answer is wrong */}
-                        {quizSubmitted && selected && selected !== q.correctAnswer && (
+                        {quizSubmitted && selected && !isCorrect && (
                           <div className="ml-8 space-y-2">
                             {!aiExplanations[qIdx] ? (
                               <button
@@ -1132,10 +1266,7 @@ export default function LessonPlayerPage() {
                   {quizSubmitted ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setQuizSubmitted(false);
-                        setQuizAnswers({});
-                      }}
+                      onClick={retakeQuiz}
                       className="px-4 py-2.5 rounded-xl border border-border text-[13px] font-semibold text-foreground hover:bg-secondary cursor-pointer"
                     >
                       Qayta topshirish
@@ -1143,7 +1274,7 @@ export default function LessonPlayerPage() {
                   ) : (
                     <button
                       type="button"
-                      disabled={Object.keys(quizAnswers).length < lesson.content.renshuu.length}
+                      disabled={answeredQuizCount < lesson.content.renshuu.length}
                       onClick={submitQuiz}
                       className="w-full py-3 rounded-2xl bg-[#0071e3] text-white font-bold text-[14px] shadow-lg hover:bg-[#0077ed] disabled:opacity-50 transition-all cursor-pointer"
                     >
@@ -1467,22 +1598,29 @@ export default function LessonPlayerPage() {
                   <span>Keyingisi ({sidebarTabs.find((t) => t.key === nextTabKey)?.label})</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
-              ) : lesson.navigation.nextLesson ? (
-                <Link
-                  href={`/${lang}/dashboard/courses/${courseId}/lessons/${lesson.navigation.nextLesson.id}`}
-                  className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-emerald-600 text-white font-bold text-[14px] shadow-lg hover:bg-emerald-700 transition-all cursor-pointer"
-                >
-                  <span>Keyingi darsga oʻtish</span>
-                  <ChevronRight className="h-4 w-4" />
-                </Link>
+              ) : isCompleted ? (
+                lesson.navigation.nextLesson ? (
+                  <Link
+                    href={`/${lang}/dashboard/courses/${courseId}/lessons/${lesson.navigation.nextLesson.id}`}
+                    className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-emerald-600 text-white font-bold text-[14px] shadow-lg hover:bg-emerald-700 transition-all cursor-pointer"
+                  >
+                    <span>Keyingi darsga oʻtish</span>
+                    <ChevronRight className="h-4 w-4" />
+                  </Link>
+                ) : (
+                  <Link
+                    href={`/${lang}/dashboard`}
+                    className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-primary text-white font-bold text-[14px] shadow-lg hover:bg-primary/90 transition-all cursor-pointer"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>Darslikni yakunlash</span>
+                  </Link>
+                )
               ) : (
-                <Link
-                  href={`/${lang}/dashboard`}
-                  className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-primary text-white font-bold text-[14px] shadow-lg hover:bg-primary/90 transition-all cursor-pointer"
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>Darslikni yakunlash</span>
-                </Link>
+                <div className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-secondary text-muted-foreground text-[13px] font-semibold border border-border/60">
+                  <Lock className="h-4 w-4" />
+                  <span>Keyingi dars uchun testdan 70%+ ball oling</span>
+                </div>
               )}
             </div>
           </div>
@@ -1558,6 +1696,438 @@ export default function LessonPlayerPage() {
             </div>
           </div>
         </aside>
+      </div>
+
+      {resultModalOpen && quizResult && (
+        <QuizResultModal
+          result={quizResult}
+          nextHref={nextLessonHref}
+          nextLabel={nextLessonLabel}
+          onRetry={retakeQuiz}
+          onClose={() => setResultModalOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ============================================================
+// RENSHUU NATIJASI: bayram effekti, ball halqasi va natija kartasi
+// ============================================================
+
+const CONFETTI_COLORS = ['#FF5A1F', '#F5B942', '#22C55E', '#38BDF8', '#E879F9', '#F43F5E'];
+
+// Deterministik "tasodifiy" qiymat: SSR va klient renderi bir xil boʻlishi uchun
+const seededRandom = (seed: number) => {
+  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+function ConfettiBurst() {
+  const pieces = React.useMemo(
+    () =>
+      Array.from({ length: 60 }, (_, i) => ({
+        left: `${(i * 37 + 11) % 100}%`,
+        delay: `${(i % 10) * 0.11}s`,
+        duration: `${2.1 + (i % 5) * 0.3}s`,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        drift: `${((i % 7) - 3) * 16}px`,
+        spin: `${180 + ((i * 73) % 540)}deg`,
+        width: i % 3 === 0 ? 6 : 8,
+        height: i % 4 === 0 ? 12 : 8,
+        round: i % 5 === 0,
+      })),
+    [],
+  );
+
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      {pieces.map((p, i) => (
+        <span
+          key={i}
+          className="confetti-piece"
+          style={
+            {
+              left: p.left,
+              width: p.width,
+              height: p.height,
+              backgroundColor: p.color,
+              borderRadius: p.round ? '9999px' : '2px',
+              animationDelay: p.delay,
+              animationDuration: p.duration,
+              '--drift': p.drift,
+              '--spin': p.spin,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+// Ekran boʻylab tepadan pastga quyiladigan uzluksiz konfetti yomgʻiri
+function ConfettiRain() {
+  const pieces = React.useMemo(
+    () =>
+      Array.from({ length: 140 }, (_, i) => {
+        const r1 = seededRandom(i + 1);
+        const r2 = seededRandom(i + 101);
+        const r3 = seededRandom(i + 201);
+        const r4 = seededRandom(i + 301);
+        const r5 = seededRandom(i + 401);
+        return {
+          left: `${r1 * 100}%`,
+          delay: `${r2 * 3.5}s`,
+          duration: `${2.8 + r3 * 3.4}s`,
+          color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+          drift: `${(r4 - 0.5) * 260}px`,
+          spin: `${360 + r5 * 900}deg`,
+          width: 5 + Math.round(r2 * 6),
+          height: 8 + Math.round(r3 * 10),
+          round: i % 6 === 0,
+        };
+      }),
+    [],
+  );
+
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      {pieces.map((p, i) => (
+        <span
+          key={i}
+          className="confetti-piece confetti-continuous"
+          style={
+            {
+              left: p.left,
+              width: p.width,
+              height: p.height,
+              backgroundColor: p.color,
+              borderRadius: p.round ? '9999px' : '2px',
+              animationDelay: p.delay,
+              animationDuration: p.duration,
+              '--drift': p.drift,
+              '--spin': p.spin,
+              '--fall': '105vh',
+            } as React.CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+function ScoreRing({
+  score,
+  tone,
+}: {
+  score: number;
+  tone: 'perfect' | 'passed' | 'failed';
+}) {
+  const [progress, setProgress] = React.useState(0);
+
+  React.useEffect(() => {
+    const frame = requestAnimationFrame(() => setProgress(score));
+    return () => cancelAnimationFrame(frame);
+  }, [score]);
+
+  const radius = 52;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (circumference * progress) / 100;
+  const stroke =
+    tone === 'perfect'
+      ? 'stroke-amber-300'
+      : tone === 'passed'
+        ? 'stroke-emerald-300'
+        : 'stroke-rose-300';
+
+  return (
+    <div className="relative grid h-36 w-36 shrink-0 place-items-center">
+      <svg viewBox="0 0 120 120" className="h-36 w-36 -rotate-90">
+        <circle cx="60" cy="60" r={radius} fill="none" strokeWidth="9" className="stroke-white/20" />
+        <circle
+          cx="60"
+          cy="60"
+          r={radius}
+          fill="none"
+          strokeWidth="9"
+          strokeLinecap="round"
+          className={stroke}
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          style={{ transition: 'stroke-dashoffset 1.1s cubic-bezier(0.16, 1, 0.3, 1)' }}
+        />
+      </svg>
+      <div className="absolute inset-0 grid place-items-center text-center">
+        <div>
+          <div className="text-[34px] font-black leading-none text-white">{score}%</div>
+          <div className="mt-1 text-[10px] font-bold uppercase tracking-widest text-white/70">Natija</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function QuizResultCard({
+  result,
+  passedHref,
+  passedLabel,
+  onRetry,
+}: {
+  result: {
+    score: number | null;
+    correct: number | null;
+    total: number | null;
+    passed: boolean;
+    perfect: boolean;
+    earnedCoins?: number;
+  };
+  passedHref: string;
+  passedLabel: string;
+  onRetry: () => void;
+}) {
+  const { passed, perfect, earnedCoins } = result;
+  const score = result.score ?? 0;
+  const total = result.total ?? 0;
+  const correct = result.correct ?? 0;
+  const wrong = Math.max(0, total - correct);
+  const hasQuestions = total > 0;
+
+  return (
+    <div
+      className={`relative overflow-hidden rounded-3xl border p-6 sm:p-8 text-white shadow-xl animate-in fade-in zoom-in-95 duration-500 ${
+        perfect
+          ? 'border-amber-300/40 bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500'
+          : passed
+            ? 'border-emerald-300/40 bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600'
+            : 'border-rose-300/40 bg-gradient-to-br from-rose-500 via-pink-500 to-purple-600'
+      }`}
+    >
+      {perfect && <ConfettiBurst />}
+
+      <div className="relative flex flex-col sm:flex-row items-center gap-6">
+        <ScoreRing score={score} tone={perfect ? 'perfect' : passed ? 'passed' : 'failed'} />
+
+        <div className="flex-1 space-y-2 text-center sm:text-left">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider backdrop-blur">
+            {perfect ? (
+              <Trophy className="h-3.5 w-3.5" />
+            ) : passed ? (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            ) : (
+              <Target className="h-3.5 w-3.5" />
+            )}
+            <span>{perfect ? 'Mukammal natija' : passed ? 'Test topshirildi' : 'Qayta urinib koʻring'}</span>
+          </div>
+
+          <h3 className="text-2xl sm:text-3xl font-black leading-tight">
+            {perfect ? 'Tabriklaymiz! 🎉' : passed ? 'Dars muvaffaqiyatli yakunlandi!' : 'Hali yetarli emas'}
+          </h3>
+
+          {perfect && (
+            <p className="font-japanese text-[15px] text-white/90">おめでとうございます！</p>
+          )}
+
+          <p className="text-sm text-white/85 leading-relaxed">
+            {perfect
+              ? `Barcha ${total} ta savolga toʻgʻri javob berdingiz. Zoʻr natija, davom eting!`
+              : !hasQuestions
+                ? 'Dars muvaffaqiyatli yakunlandi. Keyingi darsga oʻtishingiz mumkin.'
+                : passed
+                  ? `${total} ta savoldan ${correct} tasiga toʻgʻri javob berdingiz. Keyingi darsga oʻtishingiz mumkin.`
+                  : `${total} ta savoldan ${correct} tasiga toʻgʻri javob berdingiz. Darsni yakunlash uchun kamida 70% ball kerak.`}
+          </p>
+
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1 text-[11px] font-bold">
+            {hasQuestions && (
+              <>
+                <span className="rounded-lg bg-white/15 px-2.5 py-1">✓ {correct} toʻgʻri</span>
+                {wrong > 0 && <span className="rounded-lg bg-white/15 px-2.5 py-1">✕ {wrong} xato</span>}
+                <span className="rounded-lg bg-white/15 px-2.5 py-1">{total} savol</span>
+              </>
+            )}
+            {typeof earnedCoins === 'number' && earnedCoins > 0 && (
+              <span className="rounded-lg bg-amber-300/25 px-2.5 py-1 text-amber-100">
+                +{earnedCoins} 🪙 tanga
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="relative flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 pt-5 mt-5 border-t border-white/20">
+        {!passed && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-5 py-2.5 text-[13px] font-bold text-slate-900 shadow-md hover:bg-white/90 active:scale-95 transition-all cursor-pointer"
+          >
+            <RotateCcw className="h-4 w-4" />
+            <span>Qayta topshirish</span>
+          </button>
+        )}
+        {passed && (
+          <Link
+            href={passedHref}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-5 py-2.5 text-[13px] font-bold text-slate-900 shadow-md hover:bg-white/90 active:scale-95 transition-all cursor-pointer"
+          >
+            <span>{passedLabel}</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Test yakunlanganda chiqadigan natija modali (oʻtilgan yoki oʻtilmagan)
+function QuizResultModal({
+  result,
+  nextHref,
+  nextLabel,
+  onRetry,
+  onClose,
+}: {
+  result: {
+    score: number | null;
+    correct: number | null;
+    total: number | null;
+    passed: boolean;
+    perfect: boolean;
+    earnedCoins?: number;
+  };
+  nextHref: string;
+  nextLabel: string;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  React.useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onClose]);
+
+  const { passed, perfect, earnedCoins } = result;
+  const score = result.score;
+  const correct = result.correct;
+  const total = result.total;
+  const hasQuestions = total !== null && total > 0 && correct !== null;
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
+      <div
+        className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-300"
+        onClick={onClose}
+      />
+      {passed && <ConfettiRain />}
+
+      <div className="relative w-full max-w-md overflow-hidden rounded-[28px] border border-border bg-card p-6 sm:p-8 text-center shadow-2xl animate-in fade-in zoom-in-95 duration-300">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Yopish"
+          className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+        >
+          <X className="h-4 w-4" />
+        </button>
+
+        <div
+          className={`mx-auto grid h-20 w-20 place-items-center rounded-3xl text-white shadow-lg ${
+            perfect
+              ? 'bg-gradient-to-br from-amber-400 to-orange-500 shadow-amber-500/30'
+              : passed
+                ? 'bg-gradient-to-br from-emerald-400 to-teal-600 shadow-emerald-500/30'
+                : 'bg-gradient-to-br from-rose-400 to-purple-600 shadow-rose-500/30'
+          }`}
+        >
+          {perfect ? (
+            <Trophy className="h-10 w-10" />
+          ) : passed ? (
+            <CheckCircle2 className="h-10 w-10" />
+          ) : (
+            <Target className="h-10 w-10" />
+          )}
+        </div>
+
+        <h3 className="mt-4 text-2xl font-black text-foreground">
+          {perfect ? 'Mukammal natija! 🎉' : passed ? 'Dars yakunlandi! 🎉' : 'Test yakunlandi'}
+        </h3>
+        {passed ? (
+          <p className="mt-1 font-japanese text-[15px] text-primary">おめでとうございます！</p>
+        ) : (
+          <p className="mt-1 text-[13px] font-semibold text-destructive">
+            Ball yetarli emas — yana bir urinib koʻring!
+          </p>
+        )}
+
+        <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
+          {perfect
+            ? `Barcha ${total ?? 0} ta savolga toʻgʻri javob berdingiz. Siz haqiqiy senseisiz!`
+            : passed
+              ? hasQuestions
+                ? `${total} ta savoldan ${correct} tasiga toʻgʻri javob berdingiz. Keyingi dars sizni kutmoqda!`
+                : 'Dars muvaffaqiyatli yakunlandi. Keyingi dars sizni kutmoqda!'
+              : `${total ?? 0} ta savoldan ${correct ?? 0} tasiga toʻgʻri javob berdingiz. Darsni yakunlash uchun kamida 70% kerak.`}
+        </p>
+
+        <div className="mt-4 flex items-center justify-center gap-2">
+          {score !== null && (
+            <div
+              className={`rounded-2xl border px-4 py-2 ${
+                passed
+                  ? 'bg-emerald-500/10 border-emerald-500/20'
+                  : 'bg-rose-500/10 border-rose-500/20'
+              }`}
+            >
+              <span
+                className={`text-xl font-black ${
+                  passed ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                {score}%
+              </span>
+            </div>
+          )}
+          {typeof earnedCoins === 'number' && earnedCoins > 0 && (
+            <div className="rounded-2xl bg-amber-500/10 border border-amber-500/20 px-4 py-2 text-lg font-black text-amber-600 dark:text-amber-400">
+              +{earnedCoins} 🪙
+            </div>
+          )}
+        </div>
+
+        <div className="mt-6 space-y-2">
+          {passed ? (
+            <Link
+              href={nextHref}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-bold text-white shadow-lg hover:bg-primary/90 active:scale-[0.98] transition-all"
+            >
+              <span>{nextLabel}</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-bold text-white shadow-lg hover:bg-primary/90 active:scale-[0.98] transition-all cursor-pointer"
+            >
+              <RotateCcw className="h-4 w-4" />
+              <span>Qayta topshirish</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full rounded-2xl px-5 py-2.5 text-[13px] font-semibold text-muted-foreground hover:bg-secondary transition-colors cursor-pointer"
+          >
+            {passed ? 'Shu darsda qolish' : 'Xatolarni koʻrish'}
+          </button>
+        </div>
       </div>
     </div>
   );

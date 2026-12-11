@@ -274,6 +274,30 @@
     display: none;
   }
 
+  .confetti-piece {
+    position: absolute;
+    top: 0;
+    opacity: 0;
+    animation-name: confettiFall;
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+    animation-fill-mode: forwards;
+  }
+
+  .confetti-continuous {
+    animation-iteration-count: infinite;
+  }
+
+  @keyframes confettiFall {
+    0% {
+      opacity: 1;
+      transform: translate3d(0, -12px, 0) rotate(0deg);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(var(--drift, 0px), var(--fall, 340px), 0) rotate(var(--spin, 540deg));
+    }
+  }
+
   @keyframes floatSlow {
     0%, 100% {
       transform: translateY(0px);
