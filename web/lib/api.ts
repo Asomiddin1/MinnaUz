@@ -1327,7 +1327,7 @@ class ApiClient {
     lessonId: string,
     data: { completedSections?: string[]; quizScore?: number; isCompleted?: boolean },
   ) {
-    return this.request<{ success: boolean; progress: any }>(
+    return this.request<{ success: boolean; earnedCoins?: number; progress: any }>(
       `/courses/${courseId}/lessons/${lessonId}/progress`,
       {
         method: 'POST',
