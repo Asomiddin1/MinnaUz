@@ -38,6 +38,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -100,22 +102,43 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Verify HEROKU_API_KEY secret
+      - name: Verify HEROKU_API_KEY secret and app access
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
         run: |
+          set -euo pipefail
           if [ -z "${HEROKU_API_KEY}" ]; then
             echo '::error::HEROKU_API_KEY is not configured. Add it in GitHub repository Settings -> Secrets and variables -> Actions.'
             exit 1
           fi
+          # Read-only check: proves the token exists and can access this app only.
+          code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 \
+            -H 'Accept: application/vnd.heroku+json; version=3' \
+            -H "Authorization: Bearer ${HEROKU_API_KEY}" \
+            'https://api.heroku.com/apps/minnauz-mcp' || true)"
+          if [ "$code" != '200' ]; then
+            echo "::error::HEROKU_API_KEY cannot read Heroku app minnauz-mcp (HTTP ${code:-000}). Check the token and its app access."
+            exit 1
+          fi
 
-      - name: Deploy only the mcp-server/ subtree to Heroku
+      - name: Deploy only the mcp-server/ subtree and wait for the Heroku release
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
         run: |
           set -euo pipefail
           umask 077
+          APP='minnauz-mcp'
+          API='https://api.heroku.com'
+
+          heroku_api() {
+            curl -sS --fail --max-time 20 \
+              -H 'Accept: application/vnd.heroku+json; version=3' \
+              -H "Authorization: Bearer ${HEROKU_API_KEY}" \
+              "$1"
+          }
+
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           printf 'machine git.heroku.com\n  login heroku\n  password %s\n' "$HEROKU_API_KEY" > "$HOME/.netrc"
@@ -140,7 +163,57 @@ jobs:
             exit 1
           fi
 
-          GIT_TERMINAL_PROMPT=0 git push https://git.heroku.com/minnauz-mcp.git "$SPLIT_SHA:refs/heads/main" --force
+          # Record the highest successful release so the wait below cannot be
+          # satisfied by the currently running (old) release.
+          BEFORE="$(heroku_api "$API/apps/$APP/releases" \
+            | jq -r '[.[] | select(.status == "succeeded") | .version] | max // 0')"
+          echo "Current successful release before deploy: v${BEFORE}"
+
+          set +e
+          PUSH_OUT="$(GIT_TERMINAL_PROMPT=0 git push https://git.heroku.com/${APP}.git "$SPLIT_SHA:refs/heads/main" --force 2>&1)"
+          PUSH_RC=$?
+          set -e
+          printf '%s\n' "$PUSH_OUT"
+          if [ "$PUSH_RC" -ne 0 ]; then
+            echo '::error::git push to the Heroku app failed'
+            exit "$PUSH_RC"
+          fi
+
+          if printf '%s\n' "$PUSH_OUT" | grep -q 'Everything up-to-date'; then
+            echo '::error::Heroku already has this exact subtree; no new release was created and nothing was deployed. Use Dashboard -> Activity -> Rebuild only if a deliberate rebuild is needed.'
+            exit 1
+          fi
+
+          # Heroku builds asynchronously. Wait (bounded) for the release created
+          # by this push to finish, so a crash is reported instead of being
+          # masked by the old healthy release.
+          for attempt in $(seq 1 72); do
+            RELEASES="$(heroku_api "$API/apps/$APP/releases" || true)"
+            NEW_VERSION="$(printf '%s' "$RELEASES" \
+              | jq -r --argjson before "$BEFORE" \
+                  '[.[] | select(.version > $before)] | max_by(.version) | .version // empty' 2>/dev/null || true)"
+            if [ -n "$NEW_VERSION" ]; then
+              STATUS="$(printf '%s' "$RELEASES" \
+                | jq -r --argjson v "$NEW_VERSION" '.[] | select(.version == $v) | .status' 2>/dev/null || true)"
+              echo "Heroku release v${NEW_VERSION} status: ${STATUS:-unknown} (attempt ${attempt}/72)"
+              case "$STATUS" in
+                succeeded)
+                  echo "Heroku release v${NEW_VERSION} succeeded."
+                  exit 0
+                  ;;
+                failed)
+                  echo "::error::Heroku release v${NEW_VERSION} failed. Inspect: https://dashboard.heroku.com/apps/${APP}/activity"
+                  exit 1
+                  ;;
+              esac
+            else
+              echo "Waiting for a new Heroku release (attempt ${attempt}/72)..."
+            fi
+            sleep 10
+          done
+
+          echo "::error::Timed out waiting for a new Heroku release. Inspect: https://dashboard.heroku.com/apps/${APP}/activity"
+          exit 1
 
       - name: Verify production MCP health
         run: |
@@ -149,13 +222,14 @@ jobs:
             local name="$1"
             local url="$2"
             local code=""
-            for attempt in 1 2 3 4 5 6 7 8; do
-              code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$url" || true)"
+            for attempt in $(seq 1 12); do
+              code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
+                -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' "$url" || true)"
               echo "$name attempt $attempt: HTTP ${code:-000}"
               if [ "$code" = '200' ]; then
                 return 0
               fi
-              sleep 5
+              sleep 10
             done
             echo "::error::$name did not return HTTP 200 (last status: ${code:-000})"
             return 1

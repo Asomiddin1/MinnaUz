@@ -22,7 +22,10 @@ phase. The MCP `Procfile` contains only `web: npm start`, so the MCP app never
 runs API migrations.
 
 Vercel remains the sole Web deployment mechanism. `web-ci.yml` only validates
-the production build; it does not deploy.
+the production build; it never calls Vercel or the Vercel CLI. A merge that
+touches `web/**` therefore produces exactly one deployment (by Vercel) plus one
+validation build on GitHub Actions. There is no duplicate deployment, and the
+Actions job has no Vercel credentials.
 
 ## 2. Triggers
 
@@ -54,15 +57,21 @@ Change-detection paths:
 | `api/**` | API validation and deployment |
 | `mcp-server/**` | MCP validation and deployment |
 | `web/**` | Web validation only |
-| root `package.json`, `package-lock.json`, `Procfile` | API workflow (legacy root-Heroku config) |
 | `.github/workflows/*.yml` | Pull-request validation only; never a push deployment by itself |
 
 Each application owns its lockfile (`api/package-lock.json`,
 `mcp-server/package-lock.json`, `web/package-lock.json`), so dependency changes
 are covered by that application's `paths` entry. There is no shared root
-dependency graph used by the app builds. The root `package.json`,
-`package-lock.json`, and `Procfile` are legacy root-Heroku files and are not part
-of either subtree; they are kept only until Automatic Deploys are disabled.
+dependency graph used by the app builds.
+
+The root `package.json`, `package-lock.json`, and `Procfile` are legacy
+root-Heroku files. They are deliberately **not** in any `push` path filter:
+they are not part of either subtree, so changing them cannot change an API or
+MCP build. Watching them would only start no-op Heroku builds and waste build
+quota.
+
+Likewise, a change that only edits a workflow file is validated on a pull
+request but never starts a production deployment on push.
 
 ### Manual deployment
 
@@ -82,8 +91,13 @@ repeatedly after a failure; inspect the first failure.
   the queue instead of starting a conflicting Heroku build.
 - Pull request runs are cancelled when the PR is updated.
 - Deployments run only after validation succeeds.
-- There are no automatic retry loops.
+- There are no automatic retry loops. A failed workflow stays failed until a
+  human investigates; GitHub Actions does not retry it.
+- Waits are bounded: at most 12 minutes for a new Heroku release, then at most
+  about 2 minutes for the health checks.
 - Dependency installs use `npm ci` with the app lockfile and `setup-node` cache.
+- A push whose subtree already matches what Heroku has creates no build; the
+  workflow reports this as an error instead of silently pretending to deploy.
 
 ## 4. Required GitHub secret
 
@@ -94,10 +108,13 @@ secrets → New repository secret**
 
 | Secret | Purpose |
 |---|---|
-| `HEROKU_API_KEY` | Heroku API key used to push the API and MCP subtrees |
+| `HEROKU_API_KEY` | Heroku API key used to read release status and push the API and MCP subtrees |
 
-No database, JWT, OAuth, R2, or other production `.env` value is required in
-GitHub Actions. The workflows never print the Heroku key.
+The token must be able to access **both** `minna-uz` and `minnauz-mcp` (an
+account-level token, or a token scoped to both apps). Before deploying, each
+workflow performs a read-only access check against its own app. No database,
+JWT, OAuth, R2, or other production `.env` value is required in GitHub Actions.
+The workflows never print the Heroku key.
 
 ## 5. Required manual Heroku Dashboard changes
 
@@ -122,20 +139,38 @@ The MCP app must not receive a build from the monorepo root. A root build uses
 the root `Procfile`, which runs `cd api && npx prisma migrate deploy`; the MCP
 app has no `DATABASE_URL`, so that release fails.
 
-## 6. Post-deployment health checks
+## 6. Post-deployment verification
 
-GitHub Actions verifies production after each deployment with bounded retries
-(8 attempts, 5 seconds apart, 10-second request timeout):
+A health check alone cannot prove that the commit just pushed was actually
+released: while a new build is pending — and even after a build fails — the
+previous release can still answer `200`, so a naive check could hide a broken
+deploy. The workflows therefore query the Heroku Platform API before and after
+the push:
 
-- API:
-  - `GET https://api.minna.uz/api` → `200`
-  - `GET https://api.minna.uz/.well-known/oauth-authorization-server` → `200`
-- MCP:
-  - `GET https://mcp.minna.uz/health` → `200`
-  - `GET https://mcp.minna.uz/.well-known/oauth-protected-resource/mcp` → `200`
+1. Record the highest successful release version.
+2. Push the subtree.
+3. Poll `GET /apps/{app}/releases` (bounded, up to 12 minutes) until a release
+   newer than the recorded version appears.
+   - `status: succeeded` → continue to health checks.
+   - `status: failed` → fail the workflow immediately with a link to the
+     Heroku Activity page.
+4. Run bounded health checks (12 attempts, 10 seconds apart, 10-second request
+   timeout, cache-busting headers):
 
-A failed health check fails the workflow. It does not trigger an automatic
-redeploy.
+   - API:
+     - `GET https://api.minna.uz/api` → `200`
+     - `GET https://api.minna.uz/.well-known/oauth-authorization-server` → `200`
+   - MCP:
+     - `GET https://mcp.minna.uz/health` → `200`
+     - `GET https://mcp.minna.uz/.well-known/oauth-protected-resource/mcp` → `200`
+
+A failed release or health check fails the workflow. It does **not** trigger an
+automatic redeploy, and it does not roll back automatically. Inspect the release
+log and, if needed, roll back manually from the Heroku Dashboard.
+
+If the pushed subtree is byte-for-byte identical to what Heroku already has,
+Heroku starts no build. The workflow reports this as an error ("nothing was
+deployed") rather than reporting a false success.
 
 ## 7. First production deployment
 
@@ -163,6 +198,6 @@ Heroku app.
 
 The repository root still contains `Procfile`, `package.json`, and
 `package-lock.json` from the previous API-at-root Heroku deployment. They are
-not used by the subtree deployments. They are kept only to avoid breaking
-anything until Heroku Automatic Deploys are disabled; they should not be copied
-into either Heroku app.
+not used by the subtree deployments and are not watched by any `push` path
+filter. They are kept only to avoid breaking anything until Heroku Automatic
+Deploys are disabled; they should not be copied into either Heroku app.
