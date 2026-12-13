@@ -139,8 +139,8 @@ export async function createHttpApp(
   );
   const baseToolMetadata = getRegisteredToolMetadata(baseServer);
 
-  // Basic Middleware
-  app.use(express.json({ limit: '2mb' }));
+  // Basic Middleware (6mb accommodates <=3MB raw base64 images + JSON envelope)
+  app.use(express.json({ limit: '6mb' }));
   app.use(
     cors({
       origin: env.CORS_ORIGINS === '*' ? '*' : env.CORS_ORIGINS.split(',').map((o) => o.trim()),

@@ -20,9 +20,12 @@ import {
   Layers,
   BookOpen,
   Check,
+  Image as ImageIcon,
+  UploadCloud,
 } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import { api } from '@/lib/api';
+import { getMediaUrl } from '@/components/shared/user-avatar';
 
 export default function TeacherTestQuestionsPage() {
   const { lang } = useLang();
@@ -46,6 +49,8 @@ export default function TeacherTestQuestionsPage() {
   const [editingQuestion, setEditingQuestion] = React.useState<any | null>(null);
   const [modalLoading, setModalLoading] = React.useState(false);
   const [modalError, setModalError] = React.useState<string | null>(null);
+  const [isUploadingImage, setIsUploadingImage] = React.useState(false);
+  const imageInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Form fields
   const [formData, setFormData] = React.useState({
@@ -54,11 +59,13 @@ export default function TeacherTestQuestionsPage() {
     questionNumber: 1,
     questionText: '',
     contextText: '',
+    imageUrls: [] as string[],
     options: ['', '', '', ''],
     correctAnswerIndex: 0,
     explanation: '',
     points: 2,
   });
+  const [newImageUrlInput, setNewImageUrlInput] = React.useState('');
 
   const [feedbackMsg, setFeedbackMsg] = React.useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -127,11 +134,13 @@ export default function TeacherTestQuestionsPage() {
       questionNumber: nextNumber,
       questionText: '',
       contextText: '',
+      imageUrls: [],
       options: ['', '', '', ''],
       correctAnswerIndex: 0,
       explanation: '',
       points: 2,
     });
+    setNewImageUrlInput('');
     setModalError(null);
     setQuestionModalOpen(true);
   };
@@ -141,6 +150,12 @@ export default function TeacherTestQuestionsPage() {
     const opts = (q.options as string[]) || [];
     const normalizedOptions = opts.length === 4 ? opts : [...opts, '', '', '', ''].slice(0, 4);
     const correctIdx = normalizedOptions.indexOf(q.correctAnswer);
+    const existingImgs =
+      Array.isArray(q.imageUrls) && q.imageUrls.length > 0
+        ? q.imageUrls
+        : q.imageUrl
+          ? [q.imageUrl]
+          : [];
 
     setFormData({
       section: q.section || 'MODULE_1_VOCAB',
@@ -148,13 +163,54 @@ export default function TeacherTestQuestionsPage() {
       questionNumber: q.questionNumber || 1,
       questionText: q.questionText || '',
       contextText: q.contextText || '',
+      imageUrls: existingImgs,
       options: normalizedOptions,
       correctAnswerIndex: correctIdx >= 0 ? correctIdx : 0,
       explanation: q.explanation || '',
       points: q.points || 2,
     });
+    setNewImageUrlInput('');
     setModalError(null);
     setQuestionModalOpen(true);
+  };
+
+  const handleTeacherImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    if (formData.imageUrls.length + files.length > 10) {
+      setModalError('Bitta savolga maksimal 10 ta rasm biriktirish mumkin');
+      return;
+    }
+    for (const file of files) {
+      if (file.size > 10 * 1024 * 1024) {
+        setModalError(`Rasm hajmi 10 MB dan oshmasligi kerak: ${file.name}`);
+        return;
+      }
+      if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
+        setModalError('SVG fayllarga ruxsat berilmaydi (PNG/JPEG/WebP/GIF yuklang)');
+        return;
+      }
+    }
+    setIsUploadingImage(true);
+    setModalError(null);
+    try {
+      const uploaded: string[] = [];
+      for (const file of files) {
+        const res = await api.uploadImage(file);
+        if (res.url) uploaded.push(res.url);
+      }
+      if (uploaded.length > 0) {
+        setFormData((prev) => ({
+          ...prev,
+          imageUrls: Array.from(new Set([...prev.imageUrls, ...uploaded])).slice(0, 10),
+        }));
+      }
+    } catch (err: any) {
+      setModalError(err?.message || 'Rasm yuklashda xatolik');
+    } finally {
+      setIsUploadingImage(false);
+      if (imageInputRef.current) imageInputRef.current.value = '';
+    }
   };
 
   const handleOptionChange = (idx: number, val: string) => {
@@ -189,12 +245,15 @@ export default function TeacherTestQuestionsPage() {
     setModalError(null);
 
     try {
+      const nextImgs = formData.imageUrls.map((u) => u.trim()).filter(Boolean);
       const data = {
         section: formData.section,
         mondaiTitle: formData.mondaiTitle.trim() || undefined,
         questionNumber: Number(formData.questionNumber) || 1,
         questionText: formData.questionText.trim(),
         contextText: formData.contextText.trim() || undefined,
+        imageUrl: nextImgs[0] || null,
+        imageUrls: nextImgs,
         options: filledOptions,
         correctAnswer,
         explanation: formData.explanation.trim() || undefined,
@@ -497,6 +556,32 @@ export default function TeacherTestQuestionsPage() {
                         {q.contextText}
                       </p>
                     )}
+
+                    {(() => {
+                      const imgs =
+                        Array.isArray(q.imageUrls) && q.imageUrls.length > 0
+                          ? q.imageUrls
+                          : q.imageUrl
+                            ? [q.imageUrl]
+                            : [];
+                      if (imgs.length === 0) return null;
+                      return (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {imgs.map((imgSrc: string, imgIdx: number) => (
+                            <div
+                              key={imgIdx}
+                              className="rounded-xl border border-border/60 bg-secondary/10 p-1.5 inline-block"
+                            >
+                              <img
+                                src={getMediaUrl(imgSrc)}
+                                alt={`Savol ${q.questionNumber} rasmi ${imgs.length > 1 ? imgIdx + 1 : ''}`}
+                                className="max-h-40 rounded-lg object-contain"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
@@ -642,6 +727,92 @@ export default function TeacherTestQuestionsPage() {
                   placeholder="Oʻqish matni yoki tinglash dialogi skripti..."
                   className="w-full p-3 rounded-xl border border-border/60 bg-secondary/20 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
                 />
+              </div>
+
+              {/* Teacher Question Images */}
+              <div className="space-y-2 p-3 rounded-2xl border border-border/60 bg-secondary/10">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                    <ImageIcon className="h-3.5 w-3.5 text-primary" />
+                    <span>Savol rasmlari (ixtiyoriy — PNG/JPG/WebP/GIF)</span>
+                  </span>
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    multiple
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    onChange={handleTeacherImageUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => imageInputRef.current?.click()}
+                    disabled={isUploadingImage || formData.imageUrls.length >= 10}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 text-primary text-[11px] font-bold hover:bg-primary/20 cursor-pointer disabled:opacity-50"
+                  >
+                    {isUploadingImage ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <UploadCloud className="h-3 w-3" />
+                    )}
+                    <span>{isUploadingImage ? 'Yuklanmoqda...' : 'Rasm yuklash'}</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newImageUrlInput}
+                    onChange={(e) => setNewImageUrlInput(e.target.value)}
+                    placeholder="https://... rasm havolasi"
+                    className="flex-1 h-9 px-3 rounded-xl border border-border/60 bg-card text-xs font-mono text-foreground"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const trimmed = newImageUrlInput.trim();
+                      if (!trimmed) return;
+                      setFormData((prev) => ({
+                        ...prev,
+                        imageUrls: Array.from(new Set([...prev.imageUrls, trimmed])).slice(0, 10),
+                      }));
+                      setNewImageUrlInput('');
+                    }}
+                    disabled={!newImageUrlInput.trim()}
+                    className="h-9 px-3 rounded-xl border border-border/60 bg-card hover:bg-secondary text-xs font-bold cursor-pointer disabled:opacity-40"
+                  >
+                    Qoʻshish
+                  </button>
+                </div>
+
+                {formData.imageUrls.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {formData.imageUrls.map((imgUrl, idx) => (
+                      <div
+                        key={idx}
+                        className="relative inline-block rounded-xl overflow-hidden border border-border/60 bg-card p-1"
+                      >
+                        <img
+                          src={getMediaUrl(imgUrl)}
+                          alt={`Savol rasmi ${idx + 1}`}
+                          className="h-20 max-w-[140px] rounded-lg object-contain"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              imageUrls: prev.imageUrls.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="absolute top-1 right-1 h-5 w-5 rounded-full bg-destructive text-white flex items-center justify-center text-[10px] cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="space-y-1">

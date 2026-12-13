@@ -1139,4 +1139,154 @@ export class MinnaUzApiClient {
       this.handleError(error, `deleting test question ${questionId}`);
     }
   }
+
+  async adminUploadTestImage(
+    dto: {
+      filename: string;
+      base64Data?: string;
+      sourceUrl?: string;
+      mimeType?: string;
+      importSessionId?: string;
+    },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath('/upload/image-from-source'),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `uploading test image ${dto.filename}`);
+    }
+  }
+
+  async adminCreateImageUploadTickets(
+    dto: {
+      importSessionId: string;
+      files: Array<{ filename: string; mimetype: string; size: number }>;
+    },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath('/upload/test-image-tickets'),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `creating image upload tickets for session ${dto.importSessionId}`);
+    }
+  }
+
+  async adminCompleteImageTicket(
+    dto: { fileId: string; importSessionId?: string },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath('/upload/test-image-tickets/complete'),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `completing image upload ${dto.fileId}`);
+    }
+  }
+
+  async adminGetTestImportStatus(testId: string, sessionId: string | undefined, token: string) {
+    try {
+      const response = await this.client.get(
+        resolveApiPath(`/admin/tests/${testId}/import-status`),
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          params: sessionId ? { sessionId } : undefined,
+        }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `fetching import status for test ${testId}`);
+    }
+  }
+
+  async adminStartTestImportSession(
+    testId: string,
+    dto: { mode?: 'merge' | 'replace'; totalBatches?: number; expectedQuestions?: number },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath(`/admin/tests/${testId}/import-sessions`),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `starting import session for test ${testId}`);
+    }
+  }
+
+  async adminStageTestImportBatch(
+    testId: string,
+    sessionId: string,
+    dto: { batchNumber: number; questions: unknown[] },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath(`/admin/tests/${testId}/import-sessions/${sessionId}/batches`),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `staging batch ${dto.batchNumber} for session ${sessionId}`);
+    }
+  }
+
+  async adminValidateImportSession(testId: string, sessionId: string, token: string) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath(`/admin/tests/${testId}/import-sessions/${sessionId}/validate`),
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `validating import session ${sessionId}`);
+    }
+  }
+
+  async adminCommitImportSession(
+    testId: string,
+    sessionId: string,
+    dto: { approveUnverifiedImport?: boolean },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath(`/admin/tests/${testId}/import-sessions/${sessionId}/commit`),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `committing import session ${sessionId}`);
+    }
+  }
+
+  async adminCancelImportSession(testId: string, sessionId: string, token: string) {
+    try {
+      const response = await this.client.delete(
+        resolveApiPath(`/admin/tests/${testId}/import-sessions/${sessionId}`),
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `cancelling import session ${sessionId}`);
+    }
+  }
 }

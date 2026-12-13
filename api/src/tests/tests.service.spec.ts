@@ -2,7 +2,12 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { TestsService } from './tests.service';
-import { BulkTestQuestionsDto, CreateQuestionDto } from './dto/admin-test.dto';
+import {
+  BulkTestQuestionsDto,
+  CreateQuestionDto,
+  StartImportSessionDto,
+} from './dto/admin-test.dto';
+import { stableJsonHash } from './question-normalization';
 
 describe('TestsService — Admin CRUD & Bulk Questions', () => {
   let service: TestsService;
@@ -32,6 +37,24 @@ describe('TestsService — Admin CRUD & Bulk Questions', () => {
       course: {
         findUnique: jest.fn(),
       },
+      testImportSession: {
+        create: jest.fn(),
+        findUnique: jest.fn(),
+        findFirst: jest.fn(),
+        update: jest.fn(),
+      },
+      testImportBatch: {
+        upsert: jest.fn(),
+        findMany: jest.fn(),
+        update: jest.fn(),
+      },
+      storedFile: {
+        findMany: jest.fn().mockResolvedValue([]),
+        update: jest.fn(),
+      },
+      mcpAuditLog: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       $transaction: jest.fn(),
     };
 
@@ -44,6 +67,7 @@ describe('TestsService — Admin CRUD & Bulk Questions', () => {
 
     storage = {
       createPresignedDownloadUrl: jest.fn().mockResolvedValue('https://signed.r2/audio.mp3'),
+      delete: jest.fn().mockResolvedValue(undefined),
     };
 
     service = new TestsService(prisma, storage);
@@ -341,5 +365,264 @@ describe('TestsService — Admin CRUD & Bulk Questions', () => {
       forbidNonWhitelisted: true,
     });
     expect(bulkErrors).toHaveLength(0);
+
+    const sessDto = plainToInstance(StartImportSessionDto, {
+      mode: 'replace',
+      totalBatches: 2,
+    });
+    const sessErrors = await validate(sessDto, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+    expect(sessErrors).toHaveLength(0);
+  });
+
+  it('supports multi-image imageUrls backward-compatibly and includes images in submitTest', async () => {
+    prisma.jlptTest.findUnique.mockResolvedValue({ id: 'test-1' });
+    prisma.jlptQuestion.create.mockResolvedValue({
+      id: 'q-multi',
+      imageUrl: 'https://img/1.png',
+      imageUrls: ['https://img/1.png', 'https://img/2.png'],
+    });
+
+    await service.adminCreateQuestion('test-1', {
+      section: 'MODULE_2_GRAMMAR_READING',
+      questionNumber: 1,
+      questionText: 'Read both notices.',
+      imageUrls: ['https://img/1.png', 'https://img/2.png', 'https://img/1.png'],
+      options: ['A', 'B'],
+      correctAnswer: 'A',
+    });
+
+    expect(prisma.jlptQuestion.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          imageUrl: 'https://img/1.png',
+          imageUrls: ['https://img/1.png', 'https://img/2.png'],
+        }),
+      }),
+    );
+
+    prisma.jlptTest.findUnique.mockResolvedValue({
+      id: 'test-1',
+      title: 'Mock',
+      totalScore: 180,
+      passingScore: 80,
+      level: 'N5',
+      isPremium: false,
+      questions: [
+        {
+          id: 'q-multi',
+          section: 'MODULE_2_GRAMMAR_READING',
+          questionNumber: 1,
+          questionText: 'Read',
+          contextText: 'Passage',
+          imageUrl: 'https://img/1.png',
+          imageUrls: ['https://img/1.png', 'https://img/2.png'],
+          options: ['A', 'B'],
+          correctAnswer: 'A',
+          explanation: 'Exp',
+          points: 5,
+        },
+      ],
+    });
+    prisma.userTestResult = {
+      findMany: jest.fn().mockResolvedValue([]),
+      create: jest.fn().mockResolvedValue({
+        id: 'res-1',
+        timeSpentSeconds: 30,
+        completedAt: new Date(),
+      }),
+    };
+
+    const submitted = await service.submitTest('test-1', 'user-1', {
+      answers: [{ questionId: 'q-multi', selectedAnswer: 'A' }],
+      timeSpentSeconds: 30,
+    });
+    expect(submitted.answers[0]).toEqual(
+      expect.objectContaining({
+        contextText: 'Passage',
+        imageUrl: 'https://img/1.png',
+        imageUrls: ['https://img/1.png', 'https://img/2.png'],
+      }),
+    );
+  });
+
+  it('prevents partial replace data loss when a batch is missing or invalid and enforces needsReview approval', async () => {
+    const future = new Date(Date.now() + 60_000);
+    // Case 1: Batch 2 missing in a 2-batch REPLACE session
+    prisma.testImportSession.findUnique.mockResolvedValue({
+      id: 'sess-1',
+      testId: 'test-1',
+      createdById: 'admin-1',
+      mode: 'REPLACE',
+      totalBatches: 2,
+      status: 'STAGING',
+      expiresAt: future,
+      batches: [
+        {
+          id: 'b-1',
+          batchNumber: 1,
+          totalCount: 1,
+          validCount: 1,
+          rejectedCount: 0,
+          needsReviewCount: 0,
+          validationErrors: [],
+          questions: [
+            {
+              section: 'MODULE_1_VOCAB',
+              questionNumber: 1,
+              questionText: 'Q1',
+              options: ['A', 'B'],
+              correctAnswer: 'A',
+              needsReview: false,
+              needsImageUpload: false,
+            },
+          ],
+        },
+      ],
+    });
+
+    await expect(
+      service.commitImportSession(
+        'test-1',
+        'sess-1',
+        { id: 'admin-1', role: 'ADMIN' },
+        {},
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.jlptQuestion.deleteMany).not.toHaveBeenCalled();
+
+    // Case 2: All batches present, but 1 needsReview question without approveUnverifiedImport
+    prisma.testImportSession.findUnique.mockResolvedValue({
+      id: 'sess-2',
+      testId: 'test-1',
+      createdById: 'admin-1',
+      mode: 'REPLACE',
+      totalBatches: 1,
+      status: 'STAGING',
+      expiresAt: future,
+      batches: [
+        {
+          id: 'b-1',
+          batchNumber: 1,
+          totalCount: 1,
+          validCount: 1,
+          rejectedCount: 0,
+          needsReviewCount: 1,
+          validationErrors: [],
+          questions: [
+            {
+              section: 'MODULE_3_LISTENING',
+              questionNumber: 1,
+              questionText: 'Listen',
+              imageUrl: null,
+              imageUrls: [],
+              needsReview: true,
+              needsImageUpload: true,
+              pendingImageAssets: ['pdf:page-4-img-1'],
+              reviewNote: 'Original image needs upload in Admin Panel',
+              options: ['1', '2'],
+              correctAnswer: '1',
+              points: 3,
+              order: 1,
+            },
+          ],
+        },
+      ],
+    });
+
+    await expect(
+      service.commitImportSession(
+        'test-1',
+        'sess-2',
+        { id: 'admin-1', role: 'ADMIN' },
+        { approveUnverifiedImport: false },
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.jlptQuestion.deleteMany).not.toHaveBeenCalled();
+
+    // Case 3: With explicit approveUnverifiedImport=true, commits atomically and keeps needsReview=true in DB
+    prisma.jlptQuestion.create.mockResolvedValue({ id: 'q-unverified-1' });
+    const report: any = await service.commitImportSession(
+      'test-1',
+      'sess-2',
+      { id: 'admin-1', role: 'ADMIN' },
+      { approveUnverifiedImport: true },
+    );
+    expect(prisma.jlptQuestion.deleteMany).toHaveBeenCalledWith({
+      where: { testId: 'test-1' },
+    });
+    expect(prisma.jlptQuestion.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          needsReview: true,
+          needsImageUpload: true,
+          pendingImageAssets: ['pdf:page-4-img-1'],
+        }),
+      }),
+    );
+    expect(report.unverifiedCount).toBe(1);
+    expect(report.needsImageUploadCount).toBe(1);
+    expect(report.importedCount).toBe(1);
+  });
+
+  it('replays staged batch and completed commit idempotently', async () => {
+    const questions = [
+      {
+        section: 'MODULE_1_VOCAB',
+        questionNumber: 1,
+        questionText: '毎朝',
+        options: ['まいあさ', 'まいばん'],
+        correctAnswer: 'まいあさ',
+      },
+    ];
+    prisma.testImportSession.findUnique.mockResolvedValueOnce({
+      id: 'sess-idem',
+      testId: 'test-1',
+      createdById: 'admin-1',
+      totalBatches: 1,
+      status: 'STAGING',
+      expiresAt: new Date(Date.now() + 60_000),
+      batches: [
+        {
+          batchNumber: 1,
+          payloadHash: stableJsonHash(questions),
+          status: 'STAGED',
+          totalCount: 1,
+          validCount: 1,
+          rejectedCount: 0,
+          needsReviewCount: 0,
+          validationErrors: [],
+        },
+      ],
+    });
+
+    const stageReplay = await service.stageImportBatch(
+      'test-1',
+      'sess-idem',
+      { id: 'admin-1', role: 'ADMIN' },
+      { batchNumber: 1, questions },
+    );
+    expect(stageReplay.idempotentReplay).toBe(true);
+    expect(prisma.testImportBatch.upsert).not.toHaveBeenCalled();
+
+    prisma.testImportSession.findUnique.mockResolvedValueOnce({
+      id: 'sess-idem',
+      testId: 'test-1',
+      createdById: 'admin-1',
+      status: 'COMPLETED',
+      report: { sessionId: 'sess-idem', importedCount: 1, status: 'COMPLETED' },
+      batches: [],
+    });
+    const commitReplay: any = await service.commitImportSession(
+      'test-1',
+      'sess-idem',
+      { id: 'admin-1', role: 'ADMIN' },
+      {},
+    );
+    expect(commitReplay.idempotentReplay).toBe(true);
+    expect(commitReplay.importedCount).toBe(1);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

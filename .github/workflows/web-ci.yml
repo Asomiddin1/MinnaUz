@@ -1,0 +1,54 @@
+name: Web CI (Vercel)
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'web/**'
+      - '.github/workflows/web-ci.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'web/**'
+  workflow_dispatch: {}
+
+concurrency:
+  group: web-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CI: true
+
+jobs:
+  validate:
+    name: Typecheck and build Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies (lockfile)
+        working-directory: web
+        run: npm ci
+
+      # `next build` performs the production TypeScript check as part of the build.
+      # Vercel remains the only deployment mechanism for the Web app.
+      - name: Production build check
+        working-directory: web
+        env:
+          NEXT_PUBLIC_API_URL: https://api.minna.uz/api
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: npm run build

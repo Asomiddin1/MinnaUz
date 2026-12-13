@@ -1,0 +1,268 @@
+name: API CI/CD (minna-uz)
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'api/**'
+      - '.github/workflows/api-ci-cd.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'api/**'
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: 'Deploy to Heroku minna-uz (only when run on main)'
+        required: true
+        type: boolean
+        default: false
+
+concurrency:
+  group: api-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CI: true
+
+jobs:
+  validate:
+    name: Validate API
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: api/package-lock.json
+
+      - name: Install dependencies (lockfile)
+        working-directory: api
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/minnauz_ci?schema=public
+        run: npm ci
+
+      - name: Generate Prisma Client and validate schema
+        working-directory: api
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/minnauz_ci?schema=public
+        run: |
+          set -euo pipefail
+          npx prisma generate
+          npx prisma validate
+          # Static schema/migration sanity check without touching any database.
+          npx prisma migrate diff \
+            --from-empty \
+            --to-schema-datamodel prisma/schema.prisma \
+            --script > /dev/null
+
+      - name: Verify migrations and Procfile isolation
+        working-directory: api
+        run: |
+          set -euo pipefail
+          test -f Procfile
+          PROCFILE="$(tr -d '\r' < Procfile)"
+          printf '%s\n' "$PROCFILE" | grep -qxE 'release:[[:space:]]*npx prisma migrate deploy'
+          printf '%s\n' "$PROCFILE" | grep -qxE 'web:[[:space:]]*npm start'
+          if printf '%s\n' "$PROCFILE" | grep -qiE 'mcp-server|mcp'; then
+            echo '::error::api/Procfile must not reference the MCP application'
+            exit 1
+          fi
+
+          shopt -s nullglob
+          migrations=(prisma/migrations/*/)
+          if [ "${#migrations[@]}" -eq 0 ]; then
+            echo '::error::No Prisma migrations found'
+            exit 1
+          fi
+          for dir in "${migrations[@]}"; do
+            if [ ! -s "${dir}migration.sql" ]; then
+              echo "::error::Missing or empty migration.sql in ${dir}"
+              exit 1
+            fi
+          done
+
+      - name: Build API (production)
+        working-directory: api
+        run: npm run build
+
+      - name: Verify production start target
+        working-directory: api
+        run: |
+          set -euo pipefail
+          test -f dist/main.js
+          node -e '
+            const pkg = require("./package.json");
+            if (pkg.scripts?.start !== "node dist/main") {
+              throw new Error("Unexpected API start script: " + pkg.scripts?.start);
+            }
+            if (pkg.engines?.node !== "22.x") {
+              throw new Error("Unexpected API Node engine: " + pkg.engines?.node);
+            }
+          '
+
+      - name: Run API tests
+        working-directory: api
+        run: npm test -- --runInBand
+
+  deploy:
+    name: Deploy API to Heroku (minna-uz)
+    needs: validate
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.confirm_deploy == true)
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout full history for subtree split
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify HEROKU_API_KEY secret and app access
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${HEROKU_API_KEY}" ]; then
+            echo '::error::HEROKU_API_KEY is not configured. Add it in GitHub repository Settings -> Secrets and variables -> Actions.'
+            exit 1
+          fi
+          # Read-only check: proves the token exists and can access this app only.
+          code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 \
+            -H 'Accept: application/vnd.heroku+json; version=3' \
+            -H "Authorization: Bearer ${HEROKU_API_KEY}" \
+            'https://api.heroku.com/apps/minna-uz' || true)"
+          if [ "$code" != '200' ]; then
+            echo "::error::HEROKU_API_KEY cannot read Heroku app minna-uz (HTTP ${code:-000}). Check the token and its app access."
+            exit 1
+          fi
+
+      - name: Deploy only the api/ subtree and wait for the Heroku release
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          APP='minna-uz'
+          API='https://api.heroku.com'
+
+          heroku_api() {
+            curl -sS --fail --max-time 20 \
+              -H 'Accept: application/vnd.heroku+json; version=3' \
+              -H "Authorization: Bearer ${HEROKU_API_KEY}" \
+              "$1"
+          }
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          printf 'machine git.heroku.com\n  login heroku\n  password %s\n' "$HEROKU_API_KEY" > "$HOME/.netrc"
+          trap 'rm -f "$HOME/.netrc"' EXIT
+
+          SPLIT_SHA="$(git subtree split --prefix=api HEAD)"
+          test -n "$SPLIT_SHA"
+
+          ENTRIES="$(git ls-tree --name-only "$SPLIT_SHA")"
+          printf '%s\n' "$ENTRIES"
+          if printf '%s\n' "$ENTRIES" | grep -qxE 'mcp-server|web|mobile'; then
+            echo '::error::api/ subtree contains non-API directories'
+            exit 1
+          fi
+          for path in Procfile package.json package-lock.json prisma/schema.prisma src/main.ts; do
+            git cat-file -e "$SPLIT_SHA:$path"
+          done
+          SUBTREE_PROCFILE="$(git show "$SPLIT_SHA:Procfile" | tr -d '\r')"
+          printf '%s\n' "$SUBTREE_PROCFILE" | grep -qxE 'release:[[:space:]]*npx prisma migrate deploy'
+          printf '%s\n' "$SUBTREE_PROCFILE" | grep -qxE 'web:[[:space:]]*npm start'
+
+          # Record the highest release version (including failed releases) so
+          # the wait below cannot be satisfied by any release that already
+          # existed before this push.
+          BEFORE="$(heroku_api "$API/apps/$APP/releases" \
+            | jq -r 'max_by(.version) | .version // 0')"
+          echo "Highest Heroku release before deploy: v${BEFORE}"
+
+          set +e
+          PUSH_OUT="$(GIT_TERMINAL_PROMPT=0 git push https://git.heroku.com/${APP}.git "$SPLIT_SHA:refs/heads/main" --force 2>&1)"
+          PUSH_RC=$?
+          set -e
+          printf '%s\n' "$PUSH_OUT"
+          if [ "$PUSH_RC" -ne 0 ]; then
+            echo '::error::git push to the Heroku app failed'
+            exit "$PUSH_RC"
+          fi
+
+          if printf '%s\n' "$PUSH_OUT" | grep -q 'Everything up-to-date'; then
+            echo '::error::Heroku already has this exact subtree; no new release was created and nothing was deployed. Use Dashboard -> Activity -> Rebuild only if a deliberate rebuild is needed.'
+            exit 1
+          fi
+
+          # Wait (bounded) for the release created by this push to finish, so a
+          # crash or a failed release phase is reported instead of being masked
+          # by the previous healthy release.
+          for attempt in $(seq 1 72); do
+            RELEASES="$(heroku_api "$API/apps/$APP/releases" || true)"
+            NEW_VERSION="$(printf '%s' "$RELEASES" \
+              | jq -r --argjson before "$BEFORE" \
+                  '[.[] | select(.version > $before)] | max_by(.version) | .version // empty' 2>/dev/null || true)"
+            if [ -n "$NEW_VERSION" ]; then
+              STATUS="$(printf '%s' "$RELEASES" \
+                | jq -r --argjson v "$NEW_VERSION" '.[] | select(.version == $v) | .status' 2>/dev/null || true)"
+              echo "Heroku release v${NEW_VERSION} status: ${STATUS:-unknown} (attempt ${attempt}/72)"
+              case "$STATUS" in
+                succeeded)
+                  echo "Heroku release v${NEW_VERSION} succeeded."
+                  exit 0
+                  ;;
+                failed)
+                  echo "::error::Heroku release v${NEW_VERSION} failed. Inspect: https://dashboard.heroku.com/apps/${APP}/activity"
+                  exit 1
+                  ;;
+              esac
+            else
+              echo "Waiting for a new Heroku release (attempt ${attempt}/72)..."
+            fi
+            sleep 10
+          done
+
+          echo "::error::Timed out waiting for a new Heroku release. Inspect: https://dashboard.heroku.com/apps/${APP}/activity"
+          exit 1
+
+      - name: Verify production API health
+        run: |
+          set -euo pipefail
+          check() {
+            local name="$1"
+            local url="$2"
+            local code=""
+            for attempt in $(seq 1 12); do
+              code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
+                -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' "$url" || true)"
+              echo "$name attempt $attempt: HTTP ${code:-000}"
+              if [ "$code" = '200' ]; then
+                return 0
+              fi
+              sleep 10
+            done
+            echo "::error::$name did not return HTTP 200 (last status: ${code:-000})"
+            return 1
+          }
+          check 'API root' 'https://api.minna.uz/api'
+          check 'API OAuth discovery' 'https://api.minna.uz/.well-known/oauth-authorization-server'

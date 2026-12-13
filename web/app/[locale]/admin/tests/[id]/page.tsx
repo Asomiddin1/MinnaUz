@@ -49,6 +49,9 @@ const BULK_TEMPLATE = JSON.stringify(
         questionText: '毎朝、しんぶんを 読みます。',
         contextText: null,
         imageUrl: null,
+        imageUrls: [],
+        needsReview: false,
+        reviewNote: null,
         options: ['まいあさ', 'まいばん', 'まいあざ', 'まいしゅう'],
         correctAnswer: 'まいあさ',
         explanation: '「毎朝」soʻzi "まいあさ" (har kuni ertalab) deb oʻqiladi.',
@@ -99,12 +102,19 @@ export default function AdminTestQuestionsPage() {
     questionText: '',
     contextText: '',
     imageUrl: '',
+    imageUrls: [] as string[],
+    needsReview: false,
+    reviewNote: '',
+    needsImageUpload: false,
     options: ['', '', '', ''],
     correctAnswerIndex: 0,
     explanation: '',
     points: 3,
     order: 1,
   });
+  const [newImageUrlInput, setNewImageUrlInput] = React.useState('');
+  const [inlineUploadingQId, setInlineUploadingQId] = React.useState<string | null>(null);
+  const [verifyingQId, setVerifyingQId] = React.useState<string | null>(null);
 
   // Test Edit Modal state
   const [testModalOpen, setTestModalOpen] = React.useState(false);
@@ -261,18 +271,23 @@ export default function AdminTestQuestionsPage() {
     setEditingQuestion(null);
     const nextNumber = (test?.questions?.length || 0) + 1;
     setFormData({
-      section: activeModule !== 'ALL' ? activeModule : 'MODULE_1_VOCAB',
+      section: activeModule !== 'ALL' && activeModule !== 'NEEDS_REVIEW' ? activeModule : 'MODULE_1_VOCAB',
       mondaiTitle: '',
       questionNumber: nextNumber,
       questionText: '',
       contextText: '',
       imageUrl: '',
+      imageUrls: [],
+      needsReview: false,
+      reviewNote: '',
+      needsImageUpload: false,
       options: ['', '', '', ''],
       correctAnswerIndex: 0,
       explanation: '',
       points: 3,
-      order: nextNumber,
+      order: 1,
     });
+    setNewImageUrlInput('');
     setModalError(null);
     setIsModalOpen(true);
   };
@@ -282,25 +297,42 @@ export default function AdminTestQuestionsPage() {
     const opts = Array.isArray(q.options) ? q.options : [];
     const normalized = opts.length >= 4 ? opts.slice(0, 4) : [...opts, '', '', '', ''].slice(0, 4);
     const correctIdx = normalized.indexOf(q.correctAnswer);
+    const existingImgs =
+      q.imageUrls && q.imageUrls.length > 0
+        ? q.imageUrls
+        : q.imageUrl
+          ? [q.imageUrl]
+          : [];
     setFormData({
       section: q.section,
       mondaiTitle: q.mondaiTitle || '',
       questionNumber: q.questionNumber,
       questionText: q.questionText,
       contextText: q.contextText || '',
-      imageUrl: q.imageUrl || '',
+      imageUrl: existingImgs[0] || '',
+      imageUrls: existingImgs,
+      needsReview: Boolean(q.needsReview),
+      reviewNote: q.reviewNote || '',
+      needsImageUpload: Boolean(q.needsImageUpload),
       options: normalized,
       correctAnswerIndex: correctIdx >= 0 ? correctIdx : 0,
       explanation: q.explanation || '',
       points: q.points || 3,
       order: q.order || q.questionNumber,
     });
+    setNewImageUrlInput('');
     setModalError(null);
     setIsModalOpen(true);
   };
 
   const handleDuplicateQuestion = async (q: AdminJlptQuestionItem) => {
     const nextNum = (test?.questions?.length || 0) + 1;
+    const existingImgs =
+      q.imageUrls && q.imageUrls.length > 0
+        ? q.imageUrls
+        : q.imageUrl
+          ? [q.imageUrl]
+          : [];
     try {
       await api.adminAddQuestion(testId, {
         section: q.section,
@@ -308,7 +340,8 @@ export default function AdminTestQuestionsPage() {
         questionNumber: nextNum,
         questionText: `${q.questionText} (Nusxa)`,
         contextText: q.contextText || undefined,
-        imageUrl: q.imageUrl || undefined,
+        imageUrl: existingImgs[0] || undefined,
+        imageUrls: existingImgs,
         options: q.options,
         correctAnswer: q.correctAnswer,
         explanation: q.explanation || undefined,
@@ -323,24 +356,131 @@ export default function AdminTestQuestionsPage() {
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 20 * 1024 * 1024) {
-      setModalError('Rasm hajmi 20 MB dan oshmasligi kerak');
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    if (formData.imageUrls.length + files.length > 10) {
+      setModalError('Bitta savolga maksimal 10 ta rasm biriktirish mumkin');
       return;
+    }
+    for (const file of files) {
+      if (file.size > 10 * 1024 * 1024) {
+        setModalError(`Rasm hajmi 10 MB dan oshmasligi kerak: ${file.name}`);
+        return;
+      }
+      if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
+        setModalError('SVG fayllarga xavfsizlik sababli ruxsat berilmaydi (PNG/JPEG/WebP/GIF yuklang)');
+        return;
+      }
     }
     setIsUploadingImage(true);
     setModalError(null);
     try {
-      const res = await api.uploadImage(file);
-      if (res.url) {
-        setFormData((prev) => ({ ...prev, imageUrl: res.url }));
+      const uploadedUrls: string[] = [];
+      for (const file of files) {
+        const res = await api.uploadImage(file);
+        if (res.url) uploadedUrls.push(res.url);
+      }
+      if (uploadedUrls.length > 0) {
+        setFormData((prev) => {
+          const next = Array.from(new Set([...prev.imageUrls, ...uploadedUrls])).slice(0, 10);
+          return {
+            ...prev,
+            imageUrls: next,
+            imageUrl: next[0] || '',
+            needsImageUpload: false,
+          };
+        });
       }
     } catch (err: any) {
       setModalError(err?.message || 'Rasm yuklashda xatolik');
     } finally {
       setIsUploadingImage(false);
       if (imageInputRef.current) imageInputRef.current.value = '';
+    }
+  };
+
+  const handleAddImageUrl = () => {
+    const trimmed = newImageUrlInput.trim();
+    if (!trimmed) return;
+    if (formData.imageUrls.length >= 10) {
+      setModalError('Maksimal 10 ta rasm qoʻshish mumkin');
+      return;
+    }
+    setFormData((prev) => {
+      const next = Array.from(new Set([...prev.imageUrls, trimmed])).slice(0, 10);
+      return {
+        ...prev,
+        imageUrls: next,
+        imageUrl: next[0] || '',
+        needsImageUpload: false,
+      };
+    });
+    setNewImageUrlInput('');
+  };
+
+  const handleRemoveImage = (idx: number) => {
+    setFormData((prev) => {
+      const next = prev.imageUrls.filter((_, i) => i !== idx);
+      return { ...prev, imageUrls: next, imageUrl: next[0] || '' };
+    });
+  };
+
+  const handleInlineImageUpload = async (
+    q: AdminJlptQuestionItem,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setBannerMsg({ type: 'error', text: 'Rasm hajmi 10 MB dan oshmasligi kerak' });
+      return;
+    }
+    if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
+      setBannerMsg({ type: 'error', text: 'SVG fayllarga ruxsat berilmaydi' });
+      return;
+    }
+    setInlineUploadingQId(q.id);
+    try {
+      const res = await api.uploadImage(file);
+      if (res.url) {
+        const existingImgs =
+          q.imageUrls && q.imageUrls.length > 0
+            ? q.imageUrls
+            : q.imageUrl
+              ? [q.imageUrl]
+              : [];
+        const nextImgs = Array.from(new Set([...existingImgs, res.url])).slice(0, 10);
+        await api.adminUpdateQuestion(q.id, {
+          imageUrl: nextImgs[0],
+          imageUrls: nextImgs,
+          needsImageUpload: false,
+          pendingImageAssets: [],
+        });
+        setBannerMsg({ type: 'success', text: `№${q.questionNumber} savolga rasm biriktirildi!` });
+        await loadTest();
+      }
+    } catch (err: any) {
+      setBannerMsg({ type: 'error', text: err?.message || 'Rasm yuklashda xatolik' });
+    } finally {
+      setInlineUploadingQId(null);
+    }
+  };
+
+  const handleVerifyQuestion = async (qId: string) => {
+    setVerifyingQId(qId);
+    try {
+      await api.adminVerifyQuestion(qId, {
+        needsReview: false,
+        needsImageUpload: false,
+        reviewNote: null,
+      });
+      setBannerMsg({ type: 'success', text: 'Savol tekshirildi va tasdiqlandi!' });
+      await loadTest();
+    } catch (err: any) {
+      setBannerMsg({ type: 'error', text: err?.message || 'Tasdiqlashda xatolik' });
+    } finally {
+      setVerifyingQId(null);
     }
   };
 
@@ -376,13 +516,18 @@ export default function AdminTestQuestionsPage() {
     setModalError(null);
 
     try {
+      const nextImages = formData.imageUrls.map((u) => u.trim()).filter(Boolean);
       const payload = {
         section: formData.section,
         mondaiTitle: formData.mondaiTitle.trim() || null,
         questionNumber: Number(formData.questionNumber) || 1,
         questionText: formData.questionText.trim(),
         contextText: formData.contextText.trim() || null,
-        imageUrl: formData.imageUrl.trim() || null,
+        imageUrl: nextImages[0] || null,
+        imageUrls: nextImages,
+        needsReview: formData.needsReview,
+        reviewNote: formData.reviewNote.trim() || null,
+        needsImageUpload: nextImages.length > 0 ? false : formData.needsImageUpload,
         options: filledOptions,
         correctAnswer: selectedOption,
         explanation: formData.explanation.trim() || null,
@@ -518,10 +663,12 @@ export default function AdminTestQuestionsPage() {
   };
 
   const moduleCounts = React.useMemo(() => {
-    if (!test?.questions) return { m1: 0, m2: 0, m3: 0 };
+    if (!test?.questions) return { m1: 0, m2: 0, m3: 0, needsReview: 0, needsImage: 0 };
     let m1 = 0,
       m2 = 0,
-      m3 = 0;
+      m3 = 0,
+      needsReview = 0,
+      needsImage = 0;
     for (const q of test.questions) {
       if (q.section === 'MODULE_1_VOCAB' || q.section === 'KOTOBA') m1++;
       else if (
@@ -531,13 +678,18 @@ export default function AdminTestQuestionsPage() {
       )
         m2++;
       else if (q.section === 'MODULE_3_LISTENING' || q.section === 'CHOUKAI') m3++;
+      if (q.needsReview || q.needsImageUpload) needsReview++;
+      if (q.needsImageUpload) needsImage++;
     }
-    return { m1, m2, m3 };
+    return { m1, m2, m3, needsReview, needsImage };
   }, [test?.questions]);
 
   const filteredQuestions = React.useMemo(() => {
     if (!test?.questions) return [];
     if (activeModule === 'ALL') return test.questions;
+    if (activeModule === 'NEEDS_REVIEW') {
+      return test.questions.filter((q) => q.needsReview || q.needsImageUpload);
+    }
     return test.questions.filter((q) => {
       if (activeModule === 'MODULE_1_VOCAB')
         return q.section === 'MODULE_1_VOCAB' || q.section === 'KOTOBA';
@@ -796,6 +948,21 @@ export default function AdminTestQuestionsPage() {
           <Headphones className="h-3.5 w-3.5" />
           <span>3-Modul: 聴解 Audio ({moduleCounts.m3})</span>
         </button>
+
+        {moduleCounts.needsReview > 0 && (
+          <button
+            type="button"
+            onClick={() => setActiveModule('NEEDS_REVIEW')}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 shadow-xs ${
+              activeModule === 'NEEDS_REVIEW'
+                ? 'bg-amber-600 text-white shadow-md'
+                : 'border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400'
+            }`}
+          >
+            <AlertCircle className="h-3.5 w-3.5" />
+            <span>Tekshirish kerak ({moduleCounts.needsReview})</span>
+          </button>
+        )}
       </div>
 
       {/* Questions List */}
@@ -909,6 +1076,60 @@ export default function AdminTestQuestionsPage() {
                   </div>
                 </div>
 
+                {/* Review / Pending Image Warning */}
+                {(q.needsReview || q.needsImageUpload) && (
+                  <div className="p-3.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1 text-xs">
+                      <div className="flex items-center gap-1.5 font-bold text-amber-600 dark:text-amber-400">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        <span>
+                          {q.needsImageUpload
+                            ? 'Asl rasm yuklanishi kutilmoqda (AI mijoz fayl baytlarini uzata olmagan)'
+                            : 'Admin tekshiruvi talab etiladi (Javob kaliti noaniq)'}
+                        </span>
+                      </div>
+                      {q.reviewNote && (
+                        <p className="text-muted-foreground">{q.reviewNote}</p>
+                      )}
+                      {q.pendingImageAssets && q.pendingImageAssets.length > 0 && (
+                        <p className="text-[11px] font-mono text-amber-700 dark:text-amber-300">
+                          Kutilayotgan fayl(lar): {q.pendingImageAssets.join(', ')}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-card border border-border/60 hover:bg-secondary text-xs font-bold text-foreground cursor-pointer">
+                        {inlineUploadingQId === q.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <UploadCloud className="h-3.5 w-3.5 text-primary" />
+                        )}
+                        <span>Rasm yuklash</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          onChange={(e) => handleInlineImageUpload(q, e)}
+                          disabled={inlineUploadingQId === q.id}
+                          className="hidden"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => handleVerifyQuestion(q.id)}
+                        disabled={verifyingQId === q.id}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {verifyingQId === q.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Check className="h-3.5 w-3.5" />
+                        )}
+                        <span>Tasdiqlash</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Context if available */}
                 {q.contextText && (
                   <div className="p-3.5 rounded-2xl bg-secondary/20 border border-border/40 text-xs font-medium text-foreground whitespace-pre-line leading-relaxed">
@@ -916,16 +1137,32 @@ export default function AdminTestQuestionsPage() {
                   </div>
                 )}
 
-                {/* Question Image if available */}
-                {q.imageUrl && (
-                  <div className="rounded-2xl border border-border/60 bg-secondary/10 p-2 inline-block max-w-md">
-                    <img
-                      src={getMediaUrl(q.imageUrl)}
-                      alt={`Savol ${q.questionNumber} rasmi`}
-                      className="max-h-56 rounded-xl object-contain"
-                    />
-                  </div>
-                )}
+                {/* Question Image(s) if available */}
+                {(() => {
+                  const imgs =
+                    q.imageUrls && q.imageUrls.length > 0
+                      ? q.imageUrls
+                      : q.imageUrl
+                        ? [q.imageUrl]
+                        : [];
+                  if (imgs.length === 0) return null;
+                  return (
+                    <div className="flex flex-wrap gap-2.5">
+                      {imgs.map((imgSrc, imgIdx) => (
+                        <div
+                          key={imgIdx}
+                          className="rounded-2xl border border-border/60 bg-secondary/10 p-2 inline-block max-w-md"
+                        >
+                          <img
+                            src={getMediaUrl(imgSrc)}
+                            alt={`Savol ${q.questionNumber} rasmi ${imgs.length > 1 ? imgIdx + 1 : ''}`}
+                            className="max-h-56 rounded-xl object-contain"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
 
                 {/* Question Text */}
                 <p className="text-sm sm:text-base font-bold text-foreground leading-relaxed">
@@ -1079,24 +1316,25 @@ export default function AdminTestQuestionsPage() {
                 />
               </div>
 
-              {/* Image Upload / URL for Question */}
-              <div className="space-y-2 p-3 rounded-2xl border border-border/60 bg-secondary/10">
+              {/* Multi-Image Upload / URL for Question */}
+              <div className="space-y-2.5 p-3 rounded-2xl border border-border/60 bg-secondary/10">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                     <ImageIcon className="h-3.5 w-3.5 text-primary" />
-                    <span>Savol rasmi (ixtiyoriy — Choukai / Dokkai uchun)</span>
+                    <span>Savol rasmlari (ixtiyoriy — maksimal 10 ta, PNG/JPG/WebP/GIF)</span>
                   </span>
                   <input
                     ref={imageInputRef}
                     type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                    multiple
+                    accept="image/png,image/jpeg,image/webp,image/gif"
                     onChange={handleImageUpload}
                     className="hidden"
                   />
                   <button
                     type="button"
                     onClick={() => imageInputRef.current?.click()}
-                    disabled={isUploadingImage}
+                    disabled={isUploadingImage || formData.imageUrls.length >= 10}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 text-primary text-[11px] font-bold hover:bg-primary/20 cursor-pointer disabled:opacity-50"
                   >
                     {isUploadingImage ? (
@@ -1108,30 +1346,76 @@ export default function AdminTestQuestionsPage() {
                   </button>
                 </div>
 
-                <input
-                  type="text"
-                  value={formData.imageUrl}
-                  onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                  placeholder="https://... (yoki yuqoridan rasm yuklang)"
-                  className="w-full h-9 px-3 rounded-xl border border-border/60 bg-card text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newImageUrlInput}
+                    onChange={(e) => setNewImageUrlInput(e.target.value)}
+                    placeholder="https://... (yoki yuqoridan fayl yuklang)"
+                    className="flex-1 h-9 px-3 rounded-xl border border-border/60 bg-card text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddImageUrl}
+                    disabled={!newImageUrlInput.trim()}
+                    className="h-9 px-3 rounded-xl border border-border/60 bg-card hover:bg-secondary text-xs font-bold text-foreground cursor-pointer disabled:opacity-40"
+                  >
+                    Qoʻshish
+                  </button>
+                </div>
 
-                {formData.imageUrl && (
-                  <div className="relative inline-block rounded-xl overflow-hidden border border-border/60 bg-card p-1.5">
-                    <img
-                      src={getMediaUrl(formData.imageUrl)}
-                      alt="Savol rasmi preview"
-                      className="max-h-36 rounded-lg object-contain"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setFormData({ ...formData, imageUrl: '' })}
-                      className="absolute top-2 right-2 h-6 w-6 rounded-full bg-destructive text-white flex items-center justify-center text-xs shadow cursor-pointer"
-                      title="Rasmni olib tashlash"
-                    >
-                      ✕
-                    </button>
+                {formData.imageUrls.length > 0 && (
+                  <div className="flex flex-wrap gap-2.5 pt-1">
+                    {formData.imageUrls.map((imgUrl, idx) => (
+                      <div
+                        key={idx}
+                        className="relative inline-block rounded-xl overflow-hidden border border-border/60 bg-card p-1.5"
+                      >
+                        <img
+                          src={getMediaUrl(imgUrl)}
+                          alt={`Savol rasmi ${idx + 1}`}
+                          className="h-24 max-w-[160px] rounded-lg object-contain"
+                        />
+                        {idx === 0 && (
+                          <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/70 text-white text-[9px] font-bold">
+                            Asosiy
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveImage(idx)}
+                          className="absolute top-1.5 right-1.5 h-5 w-5 rounded-full bg-destructive text-white flex items-center justify-center text-[10px] shadow cursor-pointer"
+                          title="Rasmni olib tashlash"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
                   </div>
+                )}
+              </div>
+
+              <div className="p-3 rounded-2xl border border-border/60 bg-secondary/10 space-y-2">
+                <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.needsReview}
+                    onChange={(e) =>
+                      setFormData({ ...formData, needsReview: e.target.checked })
+                    }
+                  />
+                  <span>Tekshirish kerak (needsReview) sifatida belgilash</span>
+                </label>
+                {formData.needsReview && (
+                  <input
+                    type="text"
+                    value={formData.reviewNote}
+                    onChange={(e) =>
+                      setFormData({ ...formData, reviewNote: e.target.value })
+                    }
+                    placeholder="Tekshirish sababi (masalan: PDF kaliti noaniq)..."
+                    className="w-full h-9 px-3 rounded-xl border border-border/60 bg-card text-xs text-foreground"
+                  />
                 )}
               </div>
 

@@ -104,6 +104,7 @@ model User {
   storedFiles       StoredFile[]
   oauthGrants       OAuthGrant[]
   oauthCodes        OAuthCode[]
+  testImportSessions TestImportSession[]
 
   @@map("users")
 }
@@ -486,29 +487,35 @@ model JlptTest {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  course          Course?        @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  course          Course?             @relation(fields: [courseId], references: [id], onDelete: SetNull)
   questions       JlptQuestion[]
   userResults     UserTestResult[]
+  importSessions  TestImportSession[]
 
   @@map("jlpt_tests")
 }
 
 model JlptQuestion {
-  id             String      @id @default(uuid())
-  testId         String
-  section        String      @default("KOTOBA") // KOTOBA, BUNPOU, DOKKAI, CHOUKAI
-  mondaiTitle    String?     // Masalan: "問題1: つぎの ぶんの の ことばは どう かきますか"
-  questionNumber Int         @default(1)
-  questionText   String
-  contextText    String?     // O'qish matni, dialog yoki kontekst
-  imageUrl       String?     // Rasmli savollar uchun
-  options        Json        // 4 ta variant (string[])
-  correctAnswer  String      // To'g'ri variant matni
-  explanation    String?     // O'zbek tilidagi batafsil tushuntirish
-  points         Int         @default(2)
-  order          Int         @default(1)
+  id                 String      @id @default(uuid())
+  testId             String
+  section            String      @default("KOTOBA") // KOTOBA, BUNPOU, DOKKAI, CHOUKAI
+  mondaiTitle        String?     // Masalan: "問題1: つぎの ぶんの の ことばは どう かきますか"
+  questionNumber     Int         @default(1)
+  questionText       String
+  contextText        String?     // O'qish matni, dialog yoki kontekst
+  imageUrl           String?     // Asosiy rasm (backward compatible)
+  imageUrls          String[]    @default([]) // Ko'p rasmli savollar uchun
+  needsReview        Boolean     @default(false) // AI javobga ishonchi past bo'lganda true
+  reviewNote         String?     // Nima uchun tekshirish kerakligi izohi
+  needsImageUpload   Boolean     @default(false) // Binary uzatish imkonsiz bo'lganda Admin Panelda rasm yuklash kerakligi
+  pendingImageAssets String[]    @default([]) // ZIP/PDF dagi kutilayotgan asl rasm nomlari/sahifalari
+  options            Json        // 4 ta variant (string[])
+  correctAnswer      String      // To'g'ri variant matni
+  explanation        String?     // O'zbek tilidagi batafsil tushuntirish
+  points             Int         @default(2)
+  order              Int         @default(1)
 
-  test           JlptTest    @relation(fields: [testId], references: [id], onDelete: Cascade)
+  test               JlptTest    @relation(fields: [testId], references: [id], onDelete: Cascade)
 
   @@map("jlpt_questions")
 }
@@ -884,4 +891,88 @@ model Voucher {
   @@index([isActive, expiresAt])
   @@map("vouchers")
 }
+
+// ==========================================
+// JLPT TEST IMPORT SESSIONS & BATCHES
+// ==========================================
+
+enum ImportMode {
+  MERGE
+  REPLACE
+}
+
+enum ImportSessionStatus {
+  STAGING
+  VALIDATED
+  COMMITTING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ImportBatchStatus {
+  STAGED
+  VALIDATED
+  INVALID
+  COMMITTED
+  FAILED
+}
+
+model TestImportSession {
+  id                  String              @id @default(uuid())
+  testId              String
+  createdById         String
+  grantId             String?
+  mode                ImportMode          @default(MERGE)
+  totalBatches        Int                 @default(1)
+  expectedQuestions   Int?
+  status              ImportSessionStatus @default(STAGING)
+  confirmedAt         DateTime?
+  approvedNeedsReview Boolean             @default(false)
+  stagedCount         Int                 @default(0)
+  validCount          Int                 @default(0)
+  rejectedCount       Int                 @default(0)
+  needsReviewCount    Int                 @default(0)
+  importedCount       Int                 @default(0)
+  importedQuestionIds String[]            @default([])
+  uploadedFileIds     String[]            @default([])
+  report              Json?
+  expiresAt           DateTime
+  completedAt         DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  test                JlptTest            @relation(fields: [testId], references: [id], onDelete: Cascade)
+  createdBy           User                @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  batches             TestImportBatch[]
+
+  @@index([testId, status])
+  @@index([createdById, status])
+  @@index([expiresAt])
+  @@map("test_import_sessions")
+}
+
+model TestImportBatch {
+  id                  String            @id @default(uuid())
+  sessionId           String
+  batchNumber         Int
+  payloadHash         String
+  status              ImportBatchStatus @default(STAGED)
+  questions           Json
+  totalCount          Int               @default(0)
+  validCount          Int               @default(0)
+  rejectedCount       Int               @default(0)
+  needsReviewCount    Int               @default(0)
+  validationErrors    Json?
+  importedQuestionIds String[]          @default([])
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  session             TestImportSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, batchNumber])
+  @@index([sessionId, status])
+  @@map("test_import_batches")
+}
+
 

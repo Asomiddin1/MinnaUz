@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { TestSubmitResponse } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
+import { getMediaUrl } from '@/components/shared/user-avatar';
 
 interface TestResultsViewProps {
   result: TestSubmitResponse;
@@ -303,6 +304,40 @@ export function TestResultsView({ result, onRetake }: TestResultsViewProps) {
                   )}
                 </span>
               </div>
+
+              {/* Context Text */}
+              {item.contextText && (
+                <div className="p-3.5 rounded-xl bg-secondary/20 border border-border/40 text-xs font-medium text-foreground whitespace-pre-line leading-relaxed">
+                  {item.contextText}
+                </div>
+              )}
+
+              {/* Question Image(s) */}
+              {(() => {
+                const imgs =
+                  item.imageUrls && item.imageUrls.length > 0
+                    ? item.imageUrls
+                    : item.imageUrl
+                      ? [item.imageUrl]
+                      : [];
+                if (imgs.length === 0) return null;
+                return (
+                  <div className="flex flex-wrap gap-3">
+                    {imgs.map((imgSrc, imgIdx) => (
+                      <div
+                        key={imgIdx}
+                        className="rounded-xl border border-border/60 bg-secondary/10 p-2 inline-block max-w-md"
+                      >
+                        <img
+                          src={getMediaUrl(imgSrc)}
+                          alt={`Savol ${item.questionNumber} rasmi ${imgs.length > 1 ? imgIdx + 1 : ''}`}
+                          className="max-h-56 rounded-lg object-contain"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {/* 4 Options Grid */}
               <div className="grid gap-2 sm:grid-cols-2 pt-1">

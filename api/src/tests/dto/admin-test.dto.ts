@@ -220,6 +220,41 @@ export class CreateQuestionDto {
   @MaxLength(2000)
   imageUrl?: string | null;
 
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Bir nechta rasm URL lari (maksimal 10 ta)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(2000, { each: true })
+  imageUrls?: string[];
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  needsReview?: boolean;
+
+  @ApiPropertyOptional({ example: 'Javob kaliti PDF da noaniq' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reviewNote?: string | null;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  needsImageUpload?: boolean;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(500, { each: true })
+  pendingImageAssets?: string[];
+
   @ApiProperty({ example: ['まいあさ', 'まいばん', 'まいあざ', 'まいしゅう'] })
   @IsArray()
   @ArrayMinSize(2)
@@ -289,6 +324,38 @@ export class UpdateQuestionDto {
   @IsString()
   @MaxLength(2000)
   imageUrl?: string | null;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(2000, { each: true })
+  imageUrls?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  needsReview?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reviewNote?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  needsImageUpload?: boolean;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(500, { each: true })
+  pendingImageAssets?: string[];
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -366,6 +433,38 @@ export class BulkQuestionItemDto {
   @MaxLength(2000)
   imageUrl?: string | null;
 
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(2000, { each: true })
+  imageUrls?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  needsReview?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reviewNote?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  needsImageUpload?: boolean;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(500, { each: true })
+  pendingImageAssets?: string[];
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsArray()
@@ -430,4 +529,67 @@ export class ReorderQuestionsDto {
   @ArrayMaxSize(500)
   @IsString({ each: true })
   questionIds: string[];
+}
+
+export class StartImportSessionDto {
+  @ApiPropertyOptional({ enum: ['merge', 'replace'], default: 'merge' })
+  @IsOptional()
+  @IsIn(['merge', 'replace'])
+  mode?: 'merge' | 'replace';
+
+  @ApiPropertyOptional({ example: 2, default: 1 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  totalBatches?: number;
+
+  @ApiPropertyOptional({ example: 120 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  expectedQuestions?: number;
+}
+
+export class StageImportBatchDto {
+  @ApiProperty({ example: 1 })
+  @IsInt()
+  @Min(1)
+  batchNumber: number;
+
+  @ApiProperty({ type: [BulkQuestionItemDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_BULK_QUESTIONS)
+  @ValidateNested({ each: true })
+  @Type(() => BulkQuestionItemDto)
+  questions: BulkQuestionItemDto[];
+}
+
+export class CommitImportSessionDto {
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'needsReview=true savollar boʻlsa ham ularni tekshirilmagan holatda saqlash uchun admin ochiq tasdigʻi',
+  })
+  @IsOptional()
+  @IsBoolean()
+  approveUnverifiedImport?: boolean;
+}
+
+export class VerifyQuestionDto {
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  needsReview?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reviewNote?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  needsImageUpload?: boolean;
 }

@@ -26,6 +26,15 @@ describe('Admin JLPT Tests MCP Tools', () => {
       'admin_import_test_questions',
       'admin_save_test_question',
       'admin_delete_test_question',
+      'admin_start_test_import_session',
+      'admin_upload_test_image',
+      'admin_create_image_upload_tickets',
+      'admin_complete_image_upload',
+      'admin_stage_test_import_batch',
+      'admin_validate_import_session',
+      'admin_commit_test_import_session',
+      'admin_cancel_test_import_session',
+      'admin_get_test_import_status',
     ];
 
     for (const name of expectedTools) {
@@ -210,5 +219,109 @@ describe('Admin JLPT Tests MCP Tools', () => {
     expect(mockDelete).toHaveBeenCalledWith('/admin/tests/questions/q1', {
       headers: { Authorization: 'Bearer tok' },
     });
+
+    await client.adminUploadTestImage(
+      { filename: 'q1.png', base64Data: 'iVBORw0KGgo=', importSessionId: 's1' },
+      'tok'
+    );
+    expect(mockPost).toHaveBeenCalledWith(
+      '/upload/image-from-source',
+      { filename: 'q1.png', base64Data: 'iVBORw0KGgo=', importSessionId: 's1' },
+      { headers: { Authorization: 'Bearer tok' } }
+    );
+
+    await client.adminGetTestImportStatus('t1', 's1', 'tok');
+    expect(mockGet).toHaveBeenCalledWith('/admin/tests/t1/import-status', {
+      headers: { Authorization: 'Bearer tok' },
+      params: { sessionId: 's1' },
+    });
+  });
+
+  it('supports single session confirmation for uploads and requires confirmation for session start & commit', async () => {
+    const mockApiClient = {
+      adminStartTestImportSession: vi.fn().mockResolvedValue({ sessionId: 's-1', status: 'STAGING' }),
+      adminUploadTestImage: vi.fn().mockResolvedValue({ success: true, url: 'https://media.minna.uz/images/1.png' }),
+      adminStageTestImportBatch: vi.fn().mockResolvedValue({ batchNumber: 1, structuralValid: true }),
+      adminValidateImportSession: vi.fn().mockResolvedValue({ structuralValid: true, needsReviewCount: 1 }),
+      adminCommitImportSession: vi.fn().mockResolvedValue({ status: 'COMPLETED', importedCount: 1, unverifiedCount: 1 }),
+    } as unknown as MinnaUzApiClient;
+
+    const { server } = createMinnaUzMcpServer(mockApiClient);
+    const tools = (server as any)._registeredTools;
+
+    const adminCtx = new SecurityContext({
+      requestId: 'admin-sess-req',
+      rawBearerToken: 'admin-tok',
+      user: { id: 'a1', email: 'admin@minna.uz', role: 'ADMIN', isPro: true },
+      scopes: ['admin:tests'],
+    });
+
+    await securityContextStorage.run(adminCtx, async () => {
+      // Starting import session requires confirm=true
+      await expect(
+        tools['admin_start_test_import_session'].handler({
+          testId: 't-1',
+          mode: 'replace',
+          totalBatches: 2,
+        })
+      ).rejects.toThrow(/confirmation/);
+
+      const started = await tools['admin_start_test_import_session'].handler({
+        testId: 't-1',
+        mode: 'replace',
+        totalBatches: 2,
+        confirm: true,
+      });
+      expect(JSON.parse(started.content[0].text).sessionId).toBe('s-1');
+
+      // Standalone image upload without session requires confirm=true
+      await expect(
+        tools['admin_upload_test_image'].handler({
+          filename: 'q1.png',
+          imageBase64: 'iVBORw0KGgo=',
+        })
+      ).rejects.toThrow(/importSessionId or explicit confirmation/);
+
+      // With confirmed importSessionId, image upload proceeds without repeated confirm=true
+      const uploaded = await tools['admin_upload_test_image'].handler({
+        filename: 'q1.png',
+        imageBase64: 'iVBORw0KGgo=',
+        importSessionId: 's-1',
+      });
+      expect(JSON.parse(uploaded.content[0].text).url).toContain('https://media.minna.uz/');
+
+      // Commit requires confirm=true
+      await expect(
+        tools['admin_commit_test_import_session'].handler({
+          testId: 't-1',
+          sessionId: 's-1',
+        })
+      ).rejects.toThrow(/confirmation/);
+
+      const committed = await tools['admin_commit_test_import_session'].handler({
+        testId: 't-1',
+        sessionId: 's-1',
+        approveUnverifiedImport: true,
+        confirm: true,
+      });
+      expect(JSON.parse(committed.content[0].text).unverifiedCount).toBe(1);
+    });
+  });
+
+  it('includes client-side ZIP/PDF workflow, needsReview, and honest image fallback in jlpt_test_author prompt', async () => {
+    const mockApiClient = {} as unknown as MinnaUzApiClient;
+    const { server } = createMinnaUzMcpServer(mockApiClient);
+    const prompt = (server as any)._registeredPrompts['jlpt_test_author'];
+    expect(prompt).toBeDefined();
+
+    const result = await prompt.callback({ level: 'N5', title: 'Mock #1' });
+    const text = result.messages[0].content.text;
+    expect(text).toContain('ZIP/PDF');
+    expect(text).toContain('needsReview');
+    expect(text).toContain('needsImageUpload');
+    expect(text).toContain('admin_start_test_import_session');
+    expect(text).toContain('admin_upload_test_image');
+    expect(text).toContain('admin_commit_test_import_session');
+    expect(text).toContain('admin_get_test_import_status');
   });
 });

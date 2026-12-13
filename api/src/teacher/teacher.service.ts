@@ -17,6 +17,10 @@ import {
   CreateQuestionDto,
   UpdateQuestionDto,
 } from '../tests/dto/admin-test.dto';
+import {
+  normalizeQuestionImages,
+  normalizeQuestionOptionsAndAnswer,
+} from '../tests/question-normalization';
 
 @Injectable()
 export class TeacherService {
@@ -1023,17 +1027,27 @@ export class TeacherService {
   ) {
     await this.getTestById(testId, teacherId);
 
+    const { options, correctAnswer } = normalizeQuestionOptionsAndAnswer(
+      dto.options,
+      dto.correctAnswer,
+    );
+    const imgs = normalizeQuestionImages(dto.imageUrl, dto.imageUrls);
+
     return this.prisma.jlptQuestion.create({
       data: {
         testId,
-        section: dto.section || 'KOTOBA',
-        mondaiTitle: dto.mondaiTitle,
-        questionText: dto.questionText,
-        options: dto.options,
-        correctAnswer: dto.correctAnswer,
-        explanation: dto.explanation,
+        section: dto.section?.trim() || 'MODULE_1_VOCAB',
+        mondaiTitle: dto.mondaiTitle?.trim() || null,
+        questionNumber: dto.questionNumber ?? 1,
+        questionText: dto.questionText.trim(),
+        contextText: dto.contextText?.trim() || null,
+        imageUrl: imgs.imageUrl,
+        imageUrls: imgs.imageUrls,
+        options,
+        correctAnswer,
+        explanation: dto.explanation?.trim() || null,
         points: dto.points || 2,
-        order: dto.order || 1,
+        order: dto.order || dto.questionNumber || 1,
       },
     });
   }
@@ -1043,7 +1057,7 @@ export class TeacherService {
     teacherId: string,
     dto: UpdateQuestionDto,
   ) {
-    const q = await this.prisma.jlptQuestion.findUnique({
+    const q: any = await this.prisma.jlptQuestion.findUnique({
       where: { id: questionId },
       include: { test: { include: { course: true } } },
     });
@@ -1055,9 +1069,60 @@ export class TeacherService {
       throw new ForbiddenException('Ushbu savolni tahrirlash huquqingiz yoʻq');
     }
 
+    const { options, correctAnswer } = normalizeQuestionOptionsAndAnswer(
+      dto.options !== undefined ? dto.options : q.options,
+      dto.correctAnswer !== undefined ? dto.correctAnswer : q.correctAnswer,
+    );
+
+    let nextImageUrl = q.imageUrl;
+    let nextImageUrls = Array.isArray(q.imageUrls)
+      ? q.imageUrls
+      : q.imageUrl
+        ? [q.imageUrl]
+        : [];
+    if (dto.imageUrls !== undefined) {
+      const imgs = normalizeQuestionImages(dto.imageUrl, dto.imageUrls);
+      nextImageUrl = imgs.imageUrl;
+      nextImageUrls = imgs.imageUrls;
+    } else if (dto.imageUrl !== undefined) {
+      if (dto.imageUrl === null || dto.imageUrl.trim() === '') {
+        nextImageUrl = null;
+        nextImageUrls = [];
+      } else {
+        const imgs = normalizeQuestionImages(dto.imageUrl, nextImageUrls);
+        nextImageUrl = imgs.imageUrl;
+        nextImageUrls = imgs.imageUrls;
+      }
+    }
+
     return this.prisma.jlptQuestion.update({
       where: { id: questionId },
-      data: dto as any,
+      data: {
+        section: dto.section !== undefined ? dto.section.trim() : q.section,
+        mondaiTitle:
+          dto.mondaiTitle !== undefined
+            ? dto.mondaiTitle?.trim() || null
+            : q.mondaiTitle,
+        questionNumber: dto.questionNumber ?? q.questionNumber,
+        questionText:
+          dto.questionText !== undefined
+            ? dto.questionText.trim()
+            : q.questionText,
+        contextText:
+          dto.contextText !== undefined
+            ? dto.contextText?.trim() || null
+            : q.contextText,
+        imageUrl: nextImageUrl,
+        imageUrls: nextImageUrls,
+        options,
+        correctAnswer,
+        explanation:
+          dto.explanation !== undefined
+            ? dto.explanation?.trim() || null
+            : q.explanation,
+        points: dto.points ?? q.points,
+        order: dto.order ?? q.order,
+      },
     });
   }
 
