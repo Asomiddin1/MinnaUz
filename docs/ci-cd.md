@@ -147,10 +147,12 @@ previous release can still answer `200`, so a naive check could hide a broken
 deploy. The workflows therefore query the Heroku Platform API before and after
 the push:
 
-1. Record the highest successful release version.
+1. Record the highest existing release version, **including failed releases**.
+   Using only successful releases would be wrong while the latest release is
+   failed (the current MCP state), because that failed release would look "new".
 2. Push the subtree.
 3. Poll `GET /apps/{app}/releases` (bounded, up to 12 minutes) until a release
-   newer than the recorded version appears.
+   strictly newer than the recorded version appears.
    - `status: succeeded` → continue to health checks.
    - `status: failed` → fail the workflow immediately with a link to the
      Heroku Activity page.

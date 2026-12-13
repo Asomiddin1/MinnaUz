@@ -163,11 +163,12 @@ jobs:
             exit 1
           fi
 
-          # Record the highest successful release so the wait below cannot be
-          # satisfied by the currently running (old) release.
+          # Record the highest release version (including failed releases) so
+          # the wait below cannot be satisfied by any release that already
+          # existed before this push.
           BEFORE="$(heroku_api "$API/apps/$APP/releases" \
-            | jq -r '[.[] | select(.status == "succeeded") | .version] | max // 0')"
-          echo "Current successful release before deploy: v${BEFORE}"
+            | jq -r 'max_by(.version) | .version // 0')"
+          echo "Highest Heroku release before deploy: v${BEFORE}"
 
           set +e
           PUSH_OUT="$(GIT_TERMINAL_PROMPT=0 git push https://git.heroku.com/${APP}.git "$SPLIT_SHA:refs/heads/main" --force 2>&1)"
