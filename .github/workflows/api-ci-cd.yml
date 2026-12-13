@@ -1,0 +1,199 @@
+name: API CI/CD (minna-uz)
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'api/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'Procfile'
+      - '.github/workflows/api-ci-cd.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'api/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'Procfile'
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: 'Deploy to Heroku minna-uz (only when run on main)'
+        required: true
+        type: boolean
+        default: false
+
+concurrency:
+  group: api-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CI: true
+
+jobs:
+  validate:
+    name: Validate API
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: api/package-lock.json
+
+      - name: Install dependencies (lockfile)
+        working-directory: api
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/minnauz_ci?schema=public
+        run: npm ci
+
+      - name: Generate Prisma Client and validate schema
+        working-directory: api
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/minnauz_ci?schema=public
+        run: |
+          set -euo pipefail
+          npx prisma generate
+          npx prisma validate
+          # Static schema/migration sanity check without touching any database.
+          npx prisma migrate diff \
+            --from-empty \
+            --to-schema-datamodel prisma/schema.prisma \
+            --script > /dev/null
+
+      - name: Verify migrations and Procfile isolation
+        working-directory: api
+        run: |
+          set -euo pipefail
+          test -f Procfile
+          PROCFILE="$(tr -d '\r' < Procfile)"
+          printf '%s\n' "$PROCFILE" | grep -qxE 'release:[[:space:]]*npx prisma migrate deploy'
+          printf '%s\n' "$PROCFILE" | grep -qxE 'web:[[:space:]]*npm start'
+          if printf '%s\n' "$PROCFILE" | grep -qiE 'mcp-server|mcp'; then
+            echo '::error::api/Procfile must not reference the MCP application'
+            exit 1
+          fi
+
+          shopt -s nullglob
+          migrations=(prisma/migrations/*/)
+          if [ "${#migrations[@]}" -eq 0 ]; then
+            echo '::error::No Prisma migrations found'
+            exit 1
+          fi
+          for dir in "${migrations[@]}"; do
+            if [ ! -s "${dir}migration.sql" ]; then
+              echo "::error::Missing or empty migration.sql in ${dir}"
+              exit 1
+            fi
+          done
+
+      - name: Build API (production)
+        working-directory: api
+        run: npm run build
+
+      - name: Verify production start target
+        working-directory: api
+        run: |
+          set -euo pipefail
+          test -f dist/main.js
+          node -e '
+            const pkg = require("./package.json");
+            if (pkg.scripts?.start !== "node dist/main") {
+              throw new Error("Unexpected API start script: " + pkg.scripts?.start);
+            }
+            if (pkg.engines?.node !== "22.x") {
+              throw new Error("Unexpected API Node engine: " + pkg.engines?.node);
+            }
+          '
+
+      - name: Run API tests
+        working-directory: api
+        run: npm test -- --runInBand
+
+  deploy:
+    name: Deploy API to Heroku (minna-uz)
+    needs: validate
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.confirm_deploy == true)
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout full history for subtree split
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify HEROKU_API_KEY secret
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: |
+          if [ -z "${HEROKU_API_KEY}" ]; then
+            echo '::error::HEROKU_API_KEY is not configured. Add it in GitHub repository Settings -> Secrets and variables -> Actions.'
+            exit 1
+          fi
+
+      - name: Deploy only the api/ subtree to Heroku
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          printf 'machine git.heroku.com\n  login heroku\n  password %s\n' "$HEROKU_API_KEY" > "$HOME/.netrc"
+          trap 'rm -f "$HOME/.netrc"' EXIT
+
+          SPLIT_SHA="$(git subtree split --prefix=api HEAD)"
+          test -n "$SPLIT_SHA"
+
+          ENTRIES="$(git ls-tree --name-only "$SPLIT_SHA")"
+          printf '%s\n' "$ENTRIES"
+          if printf '%s\n' "$ENTRIES" | grep -qxE 'mcp-server|web|mobile'; then
+            echo '::error::api/ subtree contains non-API directories'
+            exit 1
+          fi
+          for path in Procfile package.json package-lock.json prisma/schema.prisma src/main.ts; do
+            git cat-file -e "$SPLIT_SHA:$path"
+          done
+          SUBTREE_PROCFILE="$(git show "$SPLIT_SHA:Procfile" | tr -d '\r')"
+          printf '%s\n' "$SUBTREE_PROCFILE" | grep -qxE 'release:[[:space:]]*npx prisma migrate deploy'
+          printf '%s\n' "$SUBTREE_PROCFILE" | grep -qxE 'web:[[:space:]]*npm start'
+
+          GIT_TERMINAL_PROMPT=0 git push https://git.heroku.com/minna-uz.git "$SPLIT_SHA:refs/heads/main" --force
+
+      - name: Verify production API health
+        run: |
+          set -euo pipefail
+          check() {
+            local name="$1"
+            local url="$2"
+            local code=""
+            for attempt in 1 2 3 4 5 6 7 8; do
+              code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$url" || true)"
+              echo "$name attempt $attempt: HTTP ${code:-000}"
+              if [ "$code" = '200' ]; then
+                return 0
+              fi
+              sleep 5
+            done
+            echo "::error::$name did not return HTTP 200 (last status: ${code:-000})"
+            return 1
+          }
+          check 'API root' 'https://api.minna.uz/api'
+          check 'API OAuth discovery' 'https://api.minna.uz/.well-known/oauth-authorization-server'

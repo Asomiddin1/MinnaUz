@@ -1,0 +1,164 @@
+name: MCP CI/CD (minnauz-mcp)
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'mcp-server/**'
+      - '.github/workflows/mcp-ci-cd.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'mcp-server/**'
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: 'Deploy to Heroku minnauz-mcp (only when run on main)'
+        required: true
+        type: boolean
+        default: false
+
+concurrency:
+  group: mcp-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CI: true
+
+jobs:
+  validate:
+    name: Validate MCP Server
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: mcp-server/package-lock.json
+
+      - name: Install dependencies (lockfile)
+        working-directory: mcp-server
+        run: npm ci
+
+      # `tsc` is the typecheck and the production build in one pass.
+      - name: Build MCP production bundle
+        working-directory: mcp-server
+        run: npm run build
+
+      - name: Run MCP tests
+        working-directory: mcp-server
+        run: npm test
+
+      - name: Verify start script, entrypoint, engines and Procfile isolation
+        working-directory: mcp-server
+        run: |
+          set -euo pipefail
+          test -f dist/index.js
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
+            assert(pkg.scripts?.start === "node dist/index.js", "start must be `node dist/index.js`");
+            assert(pkg.main === "dist/index.js", "main must be dist/index.js");
+            assert(pkg.scripts?.["heroku-postbuild"] === "npm run build", "heroku-postbuild must run the build");
+            assert(pkg.engines?.node === "22.x", "engines.node must be 22.x");
+            assert(!pkg.dependencies?.prisma && !pkg.devDependencies?.prisma, "MCP must never depend on Prisma");
+          '
+
+          test -f Procfile
+          PROCFILE="$(tr -d '\r' < Procfile)"
+          printf '%s\n' "$PROCFILE" | grep -qxE 'web:[[:space:]]*npm start'
+          if printf '%s\n' "$PROCFILE" | grep -qiE 'prisma|release:|(^|[^a-z])api([^a-z]|$)'; then
+            echo '::error::mcp-server/Procfile must never reference Prisma, a release phase, or the API'
+            exit 1
+          fi
+
+  deploy:
+    name: Deploy MCP to Heroku (minnauz-mcp)
+    needs: validate
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.confirm_deploy == true)
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout full history for subtree split
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify HEROKU_API_KEY secret
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: |
+          if [ -z "${HEROKU_API_KEY}" ]; then
+            echo '::error::HEROKU_API_KEY is not configured. Add it in GitHub repository Settings -> Secrets and variables -> Actions.'
+            exit 1
+          fi
+
+      - name: Deploy only the mcp-server/ subtree to Heroku
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          printf 'machine git.heroku.com\n  login heroku\n  password %s\n' "$HEROKU_API_KEY" > "$HOME/.netrc"
+          trap 'rm -f "$HOME/.netrc"' EXIT
+
+          SPLIT_SHA="$(git subtree split --prefix=mcp-server HEAD)"
+          test -n "$SPLIT_SHA"
+
+          ENTRIES="$(git ls-tree --name-only "$SPLIT_SHA")"
+          printf '%s\n' "$ENTRIES"
+          if printf '%s\n' "$ENTRIES" | grep -qxE 'api|web|mobile'; then
+            echo '::error::mcp-server/ subtree contains non-MCP directories'
+            exit 1
+          fi
+          for path in Procfile package.json package-lock.json tsconfig.json src/index.ts; do
+            git cat-file -e "$SPLIT_SHA:$path"
+          done
+          SUBTREE_PROCFILE="$(git show "$SPLIT_SHA:Procfile" | tr -d '\r')"
+          printf '%s\n' "$SUBTREE_PROCFILE" | grep -qxE 'web:[[:space:]]*npm start'
+          if printf '%s\n' "$SUBTREE_PROCFILE" | grep -qiE 'prisma|release:|(^|[^a-z])api([^a-z]|$)'; then
+            echo '::error::Refusing to deploy: MCP Procfile references Prisma, a release phase, or the API'
+            exit 1
+          fi
+
+          GIT_TERMINAL_PROMPT=0 git push https://git.heroku.com/minnauz-mcp.git "$SPLIT_SHA:refs/heads/main" --force
+
+      - name: Verify production MCP health
+        run: |
+          set -euo pipefail
+          check() {
+            local name="$1"
+            local url="$2"
+            local code=""
+            for attempt in 1 2 3 4 5 6 7 8; do
+              code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$url" || true)"
+              echo "$name attempt $attempt: HTTP ${code:-000}"
+              if [ "$code" = '200' ]; then
+                return 0
+              fi
+              sleep 5
+            done
+            echo "::error::$name did not return HTTP 200 (last status: ${code:-000})"
+            return 1
+          }
+          check 'MCP health' 'https://mcp.minna.uz/health'
+          check 'MCP OAuth resource metadata' 'https://mcp.minna.uz/.well-known/oauth-protected-resource/mcp'
