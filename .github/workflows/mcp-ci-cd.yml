@@ -185,9 +185,9 @@ jobs:
             exit 1
           fi
 
-          # Heroku builds asynchronously. Wait (bounded) for the release created
-          # by this push to finish, so a crash is reported instead of being
-          # masked by the old healthy release.
+          # Wait (bounded) for the release created by this push to finish, so a
+          # crash is reported instead of being masked by the previous healthy
+          # release.
           for attempt in $(seq 1 72); do
             RELEASES="$(heroku_api "$API/apps/$APP/releases" || true)"
             NEW_VERSION="$(printf '%s' "$RELEASES" \
