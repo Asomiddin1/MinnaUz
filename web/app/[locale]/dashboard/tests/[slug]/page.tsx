@@ -646,16 +646,32 @@ export default function TestRunnerPage() {
                   </div>
                 )}
 
-                {/* Question Image */}
-                {q.imageUrl && (
-                  <div className="rounded-2xl border border-border/60 bg-secondary/10 p-2 inline-block max-w-lg">
-                    <img
-                      src={getMediaUrl(q.imageUrl)}
-                      alt={`Savol ${q.questionNumber} rasmi`}
-                      className="max-h-64 rounded-xl object-contain"
-                    />
-                  </div>
-                )}
+                {/* Question Image(s) */}
+                {(() => {
+                  const imgs =
+                    q.imageUrls && q.imageUrls.length > 0
+                      ? q.imageUrls
+                      : q.imageUrl
+                        ? [q.imageUrl]
+                        : [];
+                  if (imgs.length === 0) return null;
+                  return (
+                    <div className="flex flex-wrap gap-3">
+                      {imgs.map((imgSrc, imgIdx) => (
+                        <div
+                          key={imgIdx}
+                          className="rounded-2xl border border-border/60 bg-secondary/10 p-2 inline-block max-w-lg"
+                        >
+                          <img
+                            src={getMediaUrl(imgSrc)}
+                            alt={`Savol ${q.questionNumber} rasmi ${imgs.length > 1 ? imgIdx + 1 : ''}`}
+                            className="max-h-64 rounded-xl object-contain"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
 
                 {/* Question Text */}
                 <h2 className="text-base sm:text-lg font-bold text-foreground leading-relaxed">

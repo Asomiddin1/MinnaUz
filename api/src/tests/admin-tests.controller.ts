@@ -19,6 +19,10 @@ import {
   UpdateQuestionDto,
   BulkTestQuestionsDto,
   ReorderQuestionsDto,
+  StartImportSessionDto,
+  StageImportBatchDto,
+  CommitImportSessionDto,
+  VerifyQuestionDto,
 } from './dto/admin-test.dto';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -99,6 +103,96 @@ export class AdminTestsController {
     @Body() dto: BulkTestQuestionsDto,
   ) {
     return this.testsService.adminBulkSaveQuestions(id, dto);
+  }
+
+  @Get(':id/import-status')
+  @ApiOperation({
+    summary:
+      'Test savollari, rasmlar, needsReview va import sessiyasi holatini koʻrish',
+  })
+  async getImportStatus(
+    @Param('id') id: string,
+    @Query('sessionId') sessionId?: string,
+  ) {
+    return this.testsService.getImportStatus(id, sessionId);
+  }
+
+  @Post(':id/import-sessions')
+  @ApiOperation({
+    summary:
+      'Yangi koʻp batchli import sessiyasini boshlash (bir martalik admin tasdigʻi)',
+  })
+  async startImportSession(
+    @Param('id') id: string,
+    @Body() dto: StartImportSessionDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.testsService.startImportSession(id, user, dto);
+  }
+
+  @Post(':id/import-sessions/:sessionId/batches')
+  @ApiOperation({
+    summary:
+      'Import sessiyasiga idempotent savollar batchini yuklash (bazani oʻzgartirmaydi)',
+  })
+  async stageImportBatch(
+    @Param('id') id: string,
+    @Param('sessionId') sessionId: string,
+    @Body() dto: StageImportBatchDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.testsService.stageImportBatch(id, sessionId, user, dto);
+  }
+
+  @Post(':id/import-sessions/:sessionId/validate')
+  @ApiOperation({
+    summary:
+      'Sessiyadagi barcha batchlarni va cross-batch dublikatlarni tekshirish',
+  })
+  async validateImportSession(
+    @Param('id') id: string,
+    @Param('sessionId') sessionId: string,
+    @CurrentUser() user: any,
+  ) {
+    return this.testsService.validateImportSession(id, sessionId, user);
+  }
+
+  @Post(':id/import-sessions/:sessionId/commit')
+  @ApiOperation({
+    summary:
+      'Tekshirilgan import sessiyasini bitta tranzaksiyada bazaga yozish (needsReview tasdigʻi bilan)',
+  })
+  async commitImportSession(
+    @Param('id') id: string,
+    @Param('sessionId') sessionId: string,
+    @Body() dto: CommitImportSessionDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.testsService.commitImportSession(id, sessionId, user, dto);
+  }
+
+  @Delete(':id/import-sessions/:sessionId')
+  @ApiOperation({
+    summary:
+      'Import sessiyasini bekor qilish va bogʻlangan yetim R2 rasmlarini tozalash',
+  })
+  async cancelImportSession(
+    @Param('id') id: string,
+    @Param('sessionId') sessionId: string,
+    @CurrentUser() user: any,
+  ) {
+    return this.testsService.cancelImportSession(id, sessionId, user);
+  }
+
+  @Post('questions/:questionId/verify')
+  @ApiOperation({
+    summary: 'Savoldagi needsReview/needsImageUpload belgisini admin tomonidan tasdiqlash',
+  })
+  async verifyQuestion(
+    @Param('questionId') questionId: string,
+    @Body() dto: VerifyQuestionDto,
+  ) {
+    return this.testsService.verifyQuestion(questionId, dto);
   }
 
   @Patch(':id/questions/reorder')

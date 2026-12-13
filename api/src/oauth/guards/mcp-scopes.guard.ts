@@ -5,7 +5,10 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { MCP_SCOPES_KEY } from '../decorators/mcp-scopes.decorator';
+import {
+  MCP_ANY_SCOPES_KEY,
+  MCP_SCOPES_KEY,
+} from '../decorators/mcp-scopes.decorator';
 
 export interface McpAuthContext {
   isMcp: boolean;
@@ -23,8 +26,15 @@ export class McpScopesGuard implements CanActivate {
       MCP_SCOPES_KEY,
       [context.getHandler(), context.getClass()],
     );
+    const anyScopes = this.reflector.getAllAndOverride<string[]>(
+      MCP_ANY_SCOPES_KEY,
+      [context.getHandler(), context.getClass()],
+    );
 
-    if (!requiredScopes || requiredScopes.length === 0) {
+    if (
+      (!requiredScopes || requiredScopes.length === 0) &&
+      (!anyScopes || anyScopes.length === 0)
+    ) {
       return true;
     }
 
@@ -36,11 +46,22 @@ export class McpScopesGuard implements CanActivate {
       return true;
     }
 
-    const missing = requiredScopes.filter((s) => !authContext.scopes.has(s));
-    if (missing.length > 0) {
-      throw new ForbiddenException(
-        `Insufficient OAuth scope. Missing: ${missing.join(', ')}`,
-      );
+    if (requiredScopes && requiredScopes.length > 0) {
+      const missing = requiredScopes.filter((s) => !authContext.scopes.has(s));
+      if (missing.length > 0) {
+        throw new ForbiddenException(
+          `Insufficient OAuth scope. Missing: ${missing.join(', ')}`,
+        );
+      }
+    }
+
+    if (anyScopes && anyScopes.length > 0) {
+      const hasAny = anyScopes.some((s) => authContext.scopes.has(s));
+      if (!hasAny) {
+        throw new ForbiddenException(
+          `Insufficient OAuth scope. Requires one of: ${anyScopes.join(', ')}`,
+        );
+      }
     }
 
     return true;

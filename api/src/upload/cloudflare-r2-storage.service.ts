@@ -108,6 +108,7 @@ export class CloudflareR2StorageService implements IStorageService {
         Bucket: this.bucketName,
         Key: objectKey,
         ContentType: mimetype,
+        ...(isPublic ? { ContentDisposition: 'inline' } : {}),
       });
 
       const uploadUrl = await getSignedUrl(this.s3Client, command, {
@@ -159,6 +160,35 @@ export class CloudflareR2StorageService implements IStorageService {
     }
   }
 
+  async getObjectHeadBytes(objectKey: string, maxBytes = 64): Promise<Buffer> {
+    try {
+      const response = await this.s3Client.send(
+        new GetObjectCommand({
+          Bucket: this.bucketName,
+          Key: objectKey,
+          Range: `bytes=0-${Math.max(15, maxBytes - 1)}`,
+        }),
+      );
+      if (!response.Body) {
+        return Buffer.alloc(0);
+      }
+      const chunks: Uint8Array[] = [];
+      for await (const chunk of response.Body as AsyncIterable<Uint8Array>) {
+        chunks.push(chunk);
+        const currentLen = chunks.reduce((sum, c) => sum + c.byteLength, 0);
+        if (currentLen >= maxBytes) break;
+      }
+      return Buffer.concat(chunks.map((c) => Buffer.from(c))).subarray(
+        0,
+        maxBytes,
+      );
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`R2 head bytes o'qishda xatolik [${objectKey}]: ${msg}`);
+      return Buffer.alloc(0);
+    }
+  }
+
   getPublicUrl(objectKey: string): string {
     const cleanBase = this.publicBaseUrl.replace(/\/+$/, '');
     const cleanKey = objectKey.replace(/^\/+/, '');
@@ -207,6 +237,9 @@ export class CloudflareR2StorageService implements IStorageService {
           Key: objectKey,
           Body: buffer,
           ContentType: mimetype,
+          ...(this.isPublicCategory(category)
+            ? { ContentDisposition: 'inline' }
+            : {}),
         }),
       );
 

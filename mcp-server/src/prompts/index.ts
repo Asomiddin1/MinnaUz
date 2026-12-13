@@ -205,7 +205,7 @@ Requirements:
   // 5. jlpt_test_author
   server.prompt(
     'jlpt_test_author',
-    'Generate JLPT test questions as strict JSON compatible with admin_validate_test_questions and admin_import_test_questions.',
+    'Extract and import JLPT tests from admin-uploaded ZIP/PDF/image materials using MinnaUz MCP session, image upload, validation, and safe batch commit tools.',
     {
       level: z
         .enum(['N5', 'N4', 'N3', 'N2', 'N1'])
@@ -217,7 +217,7 @@ Requirements:
       questionCount: z
         .string()
         .optional()
-        .describe('Approximate number of questions (default 15)'),
+        .describe('Approximate number of questions (default: all questions found in materials)'),
     },
     ({ level, title, questionCount }) => ({
       messages: [
@@ -225,39 +225,67 @@ Requirements:
           role: 'user',
           content: {
             type: 'text',
-            text: `You are a JLPT Exam Author for MinnaUz writing for Uzbek learners at JLPT ${level} level.
+            text: `You are a JLPT Exam Extraction & Authoring Specialist for MinnaUz writing for Uzbek learners at JLPT ${level} level.
 
 Test title: "${title}"
-Target question count: ${questionCount || '15'}
+Target question count: ${questionCount || 'All questions found in provided materials'}
 
-Produce a JSON array under "questions" (valid JSON only, no markdown fences) using sections:
-- "MODULE_1_VOCAB" (文字・語彙)
-- "MODULE_2_GRAMMAR_READING" (文法・読解)
-- "MODULE_3_LISTENING" (聴解 — include dialogue script in contextText)
+MANDATORY CLIENT-SIDE WORKFLOW (All document & image understanding happens here using your own vision/file capabilities — NEVER assume the remote MCP server can read your local/chat ZIP or PDF attachments):
 
-Example shape:
+1. **Inspect all provided ZIP/PDF/image materials**:
+   - Read every relevant page, document, audio transcript, and answer-key sheet in the admin's uploaded ZIP/PDF files.
+2. **Extract questions & answer keys**:
+   - Identify sections accurately:
+     - "MODULE_1_VOCAB" (文字・語彙)
+     - "MODULE_2_GRAMMAR_READING" (文法・読解 — put reading passages in contextText)
+     - "MODULE_3_LISTENING" (聴解 — put dialogue scripts in contextText if available)
+   - Extract mondaiTitle, original questionNumber, questionText, 2–4 options, correctAnswer, points, and write natural Uzbek explanations.
+3. **Associate images with their original questions**:
+   - Track which question(s) depend on which original image(s). Multiple images per question are supported via "imageUrls" (with "imageUrl" set to the primary image).
+4. **Preserve original Japanese text and formatting**:
+   - Preserve Kanji, Hiragana, Katakana, blanks (e.g. （　） or ＿＿＿), underlined markers, and line breaks faithfully.
+5. **NEVER guess uncertain answers — mark needsReview=true**:
+   - If an answer key is missing, unreadable, or ambiguous, NEVER guess silently. Set "needsReview": true and explain clearly in "reviewNote" (e.g., "Answer key missing on PDF p.14; temporary candidate option marked for admin review").
+6. **Honest original image upload & fallback policy**:
+   - First ask the admin for ONE confirmation to start an import session via \`admin_start_test_import_session\` (confirm=true, totalBatches, mode="merge"|"replace"). That single confirmed session authorizes image uploads without per-image confirmation prompts.
+   - If your MCP client environment CAN transfer the **exact original binary bytes** from the ZIP/PDF attachment:
+     - For images <= 3 MB raw: upload via \`admin_upload_test_image\` (imageBase64 + importSessionId, PNG/JPEG/WebP/GIF only; SVG is rejected).
+     - For images 3–10 MB raw: use \`admin_create_image_upload_tickets\` -> direct PUT -> \`admin_complete_image_upload\`.
+     - Include the returned Cloudflare R2 public URLs in \`imageUrl\` / \`imageUrls\`.
+   - **CRITICAL HONESTY RULE**: If your AI client (e.g., sandboxed web chat) CANNOT transfer original raw binary bytes from the ZIP/PDF to MCP tools:
+     - **NEVER** redraw, screenshot-reconstruct, synthesize, or claim an original image was uploaded.
+     - Instead, set \`"needsImageUpload": true\`, \`"needsReview": true\`, \`"pendingImageAssets": ["<original filename or PDF page reference>"]\`, and \`"reviewNote": "Original image cannot be transferred by AI client; upload via Admin Panel"\`.
+7. **Stage and validate in batches (<= 200 questions per batch)**:
+   - Call \`admin_stage_test_import_batch\` for batchNumber 1..totalBatches, preserving original \`questionNumber\` and \`order\`. Retries with the same payload are idempotent.
+   - Call \`admin_validate_import_session\` to verify all batches and cross-batch uniqueness before any DB write happens (safe Replace guarantees old questions are untouched if any batch fails).
+8. **Explicit admin approval for commit & unverified items**:
+   - Show the validation summary (structuralValid vs needsReviewCount / needsImageUploadCount) to the admin.
+   - Only after admin approval, call \`admin_commit_test_import_session\` (confirm=true; pass \`approveUnverifiedImport: true\` ONLY if the admin explicitly approves importing \`needsReview: true\` items, which remain flagged \`needsReview=true\` in DB).
+9. **Verify and report final counts**:
+   - Call \`admin_get_test_import_status\` and report the exact counts of:
+     - **Imported** questions (created + updated)
+     - **Rejected** questions (if any validation errors occurred)
+     - **Unverified (needsReview)** questions & **Pending image uploads** (with direct note to review them in Admin Panel).
+
+Example question item shape:
 {
-  "questions": [
-    {
-      "section": "MODULE_1_VOCAB",
-      "mondaiTitle": "問題1: 漢字の 読み方",
-      "questionNumber": 1,
-      "questionText": "毎朝、しんぶんを 読みます。",
-      "contextText": null,
-      "options": ["まいあさ", "まいばん", "まいあざ", "まいしゅう"],
-      "correctAnswer": "まいあさ",
-      "explanation": "Oʻzbek tilidagi aniq izoh.",
-      "points": 3,
-      "order": 1
-    }
-  ]
+  "section": "MODULE_3_LISTENING",
+  "mondaiTitle": "問題1",
+  "questionNumber": 1,
+  "questionText": "男の人はこれから何をしますか。",
+  "contextText": null,
+  "imageUrl": "https://media.minna.uz/images/...",
+  "imageUrls": ["https://media.minna.uz/images/..."],
+  "needsReview": false,
+  "reviewNote": null,
+  "needsImageUpload": false,
+  "pendingImageAssets": [],
+  "options": ["1", "2", "3", "4"],
+  "correctAnswer": "2",
+  "explanation": "Oʻzbek tilidagi aniq izoh.",
+  "points": 3,
+  "order": 1
 }
-
-Rules:
-1. Every question must have 4 distinct options and correctAnswer must exactly match one of the options.
-2. Explanations must be clear and natural in Uzbek.
-3. Keep questionNumber unique per section in the batch.
-4. Validate first with admin_validate_test_questions, then save with admin_import_test_questions (confirm=true).
 `,
           },
         },

@@ -573,6 +573,7 @@ export interface JlptQuestionItem {
   questionText: string;
   contextText?: string | null;
   imageUrl?: string | null;
+  imageUrls?: string[];
   options: string[];
   points: number;
   order: number;
@@ -594,6 +595,9 @@ export interface EvaluatedAnswerItem {
   section: string;
   questionNumber: number;
   questionText: string;
+  contextText?: string | null;
+  imageUrl?: string | null;
+  imageUrls?: string[];
   options: string[];
   selectedAnswer: string | null;
   correctAnswer: string;
@@ -643,6 +647,10 @@ export interface AdminJlptTestItem extends JlptTestItem {
 export interface AdminJlptQuestionItem extends JlptQuestionItem {
   correctAnswer: string;
   explanation?: string | null;
+  needsReview?: boolean;
+  reviewNote?: string | null;
+  needsImageUpload?: boolean;
+  pendingImageAssets?: string[];
 }
 
 export interface AdminJlptTestDetail extends Omit<AdminJlptTestItem, 'questionCount'> {
@@ -1838,6 +1846,16 @@ class ApiClient {
   async adminDeleteQuestion(questionId: string) {
     return this.request<{ success: boolean; message: string }>(`/admin/tests/questions/${questionId}`, {
       method: 'DELETE',
+    });
+  }
+
+  async adminVerifyQuestion(
+    questionId: string,
+    data: { needsReview?: boolean; reviewNote?: string | null; needsImageUpload?: boolean }
+  ) {
+    return this.request<AdminJlptQuestionItem>(`/admin/tests/questions/${questionId}/verify`, {
+      method: 'POST',
+      body: JSON.stringify(data),
     });
   }
 

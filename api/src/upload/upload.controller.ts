@@ -4,6 +4,7 @@ import {
   Get,
   Body,
   Param,
+  Req,
   UseInterceptors,
   UploadedFile,
   BadRequestException,
@@ -20,26 +21,55 @@ import {
 } from '@nestjs/swagger';
 import { memoryStorage } from 'multer';
 import { ConfigService } from '@nestjs/config';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import type { Request } from 'express';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Role } from '../auth/roles.enum';
+import { UnifiedJwtAuthGuard } from '../oauth/guards/unified-jwt-auth.guard';
+import {
+  McpAuthContext,
+  McpScopesGuard,
+} from '../oauth/guards/mcp-scopes.guard';
+import {
+  McpAnyScopes,
+  McpScopes,
+} from '../oauth/decorators/mcp-scopes.decorator';
 import { CloudflareR2StorageService } from './cloudflare-r2-storage.service';
 import { StorageCategory } from './storage.interface';
-import { CreatePresignedUrlDto, CompleteUploadDto } from './dto/upload.dto';
+import {
+  CreatePresignedUrlDto,
+  CompleteUploadDto,
+  UploadImageFromSourceDto,
+  CreateImageUploadTicketsDto,
+  CompleteImageTicketDto,
+} from './dto/upload.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionStatus } from '@prisma/client';
+import {
+  MAX_MCP_BASE64_IMAGE_BYTES,
+  MAX_TEST_IMAGE_BYTES,
+  decodeBase64Image,
+  fetchImageWithSsrfProtection,
+  normalizeImageFilename,
+  validateImageMagicBytes,
+} from './image-security';
 
 interface AuthUser {
   id: string;
   role: Role;
 }
 
+const PRIVILEGED_UPLOAD_SCOPES = [
+  'admin:tests',
+  'admin:courses',
+  'teacher:write',
+] as const;
+
 const CATEGORY_LIMITS: Record<StorageCategory, number> = {
   videos: 500 * 1024 * 1024, // 500 MB
   audio: 100 * 1024 * 1024, // 100 MB
-  images: 20 * 1024 * 1024, // 20 MB
+  images: MAX_TEST_IMAGE_BYTES, // 10 MB
   avatars: 5 * 1024 * 1024, // 5 MB
   documents: 50 * 1024 * 1024, // 50 MB
   materials: 50 * 1024 * 1024, // 50 MB
@@ -59,14 +89,7 @@ const ALLOWED_MIMES: Record<StorageCategory, string[]> = {
     'audio/webm',
     'audio/flac',
   ],
-  images: [
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-    'image/gif',
-    'image/svg+xml',
-    'image/jpg',
-  ],
+  images: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/jpg'],
   avatars: ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'],
   documents: [
     'application/pdf',
@@ -75,14 +98,7 @@ const ALLOWED_MIMES: Record<StorageCategory, string[]> = {
     'application/zip',
     'text/plain',
   ],
-  materials: [
-    'application/pdf',
-    'image/png',
-    'image/jpeg',
-    'image/webp',
-    'image/svg+xml',
-    'application/zip',
-  ],
+  materials: ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'application/zip'],
 };
 
 @ApiTags('Fayl Yuklash (Cloudflare R2 Direct Upload)')
@@ -94,12 +110,75 @@ export class UploadController {
     private readonly config: ConfigService,
   ) {}
 
+  private assertMcpCategoryScope(req: Request | undefined, category: string) {
+    if (category === 'avatars') return;
+    const authContext: McpAuthContext | undefined = (req as any)?.authContext;
+    if (!authContext?.isMcp) return;
+    const hasAny = PRIVILEGED_UPLOAD_SCOPES.some((s) =>
+      authContext.scopes.has(s),
+    );
+    if (!hasAny) {
+      throw new ForbiddenException(
+        `Insufficient OAuth scope. Requires one of: ${PRIVILEGED_UPLOAD_SCOPES.join(', ')}`,
+      );
+    }
+  }
+
+  private async verifyConfirmedImportSession(
+    sessionId: string,
+    user: AuthUser,
+  ) {
+    const session = await this.prisma.testImportSession.findUnique({
+      where: { id: sessionId },
+    });
+    if (!session) {
+      throw new NotFoundException('Import sessiyasi topilmadi');
+    }
+    if (
+      session.createdById !== user.id &&
+      user.role !== Role.SUPER_ADMIN
+    ) {
+      throw new ForbiddenException(
+        'Ushbu import sessiyasiga fayl yuklash huquqingiz yoʻq',
+      );
+    }
+    if (session.status !== 'STAGING') {
+      throw new BadRequestException(
+        `Import sessiyasi yuklash holatida emas (holat: ${session.status})`,
+      );
+    }
+    if (session.expiresAt < new Date()) {
+      throw new BadRequestException('Import sessiyasining muddati tugagan');
+    }
+    if (!session.confirmedAt) {
+      throw new BadRequestException(
+        'Import sessiyasi admin tomonidan tasdiqlanmagan',
+      );
+    }
+    return session;
+  }
+
+  private async appendFileToSession(sessionId: string, fileId: string) {
+    const current = await this.prisma.testImportSession.findUnique({
+      where: { id: sessionId },
+      select: { uploadedFileIds: true },
+    });
+    if (!current) return;
+    const nextIds = Array.from(
+      new Set([...(current.uploadedFileIds || []), fileId]),
+    );
+    await this.prisma.testImportSession.update({
+      where: { id: sessionId },
+      data: { uploadedFileIds: nextIds },
+    });
+  }
+
   /**
    * 1. Presigned Upload URL olish (Direct Upload boshlash)
    */
   @Post('presigned-url')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard)
   @ApiOperation({
     summary:
       'Direct Upload uchun Cloudflare R2 presigned URL olish va metadata yaratish',
@@ -107,6 +186,7 @@ export class UploadController {
   async createPresignedUrl(
     @Body() dto: CreatePresignedUrlDto,
     @CurrentUser() user: AuthUser,
+    @Req() req?: Request,
   ) {
     const { category, filename, mimetype, size } = dto;
 
@@ -122,11 +202,13 @@ export class UploadController {
           'Ushbu kategoriyaga fayl yuklash uchun huquqingiz yetarli emas',
         );
       }
+      this.assertMcpCategoryScope(req, category);
     }
 
-    // 2. MIME tekshiruvi
+    // 2. MIME tekshiruvi (SVG bloklangan)
+    const lowerMime = mimetype.toLowerCase();
     const allowedMimes = ALLOWED_MIMES[category] || [];
-    if (!allowedMimes.includes(mimetype.toLowerCase())) {
+    if (!allowedMimes.includes(lowerMime)) {
       throw new BadRequestException(
         `Ushbu fayl formati (${mimetype}) ruxsat etilmagan`,
       );
@@ -145,7 +227,7 @@ export class UploadController {
     const presigned = await this.storage.createPresignedUploadUrl(
       category,
       filename,
-      mimetype,
+      lowerMime === 'image/jpg' ? 'image/jpeg' : lowerMime,
       900, // 15 daqiqa
     );
 
@@ -160,7 +242,7 @@ export class UploadController {
         objectKey: presigned.objectKey,
         bucket,
         category,
-        mimeType: mimetype,
+        mimeType: lowerMime,
         size,
         visibility: isPublic ? 'PUBLIC' : 'PRIVATE',
         status: 'PENDING',
@@ -184,14 +266,15 @@ export class UploadController {
    */
   @Post('complete')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard)
   @ApiOperation({
     summary:
-      'Direct Upload yakunlangach, R2 mavjudligini tekshirish va statusni COMPLETED qilish',
+      'Direct Upload yakunlangach, R2 mavjudligini va rasm imzosini tekshirish va statusni COMPLETED qilish',
   })
   async completeUpload(
     @Body() dto: CompleteUploadDto,
     @CurrentUser() user: AuthUser,
+    @Req() req?: Request,
   ) {
     const fileRecord = await this.prisma.storedFile.findUnique({
       where: { id: dto.fileId },
@@ -200,6 +283,8 @@ export class UploadController {
     if (!fileRecord) {
       throw new NotFoundException('Fayl yozuvi topilmadi');
     }
+
+    this.assertMcpCategoryScope(req, fileRecord.category);
 
     const isAdmin = [Role.ADMIN, Role.SUPER_ADMIN].includes(user?.role);
     if (fileRecord.userId && fileRecord.userId !== user?.id && !isAdmin) {
@@ -224,6 +309,31 @@ export class UploadController {
       );
     }
 
+    // Rasmlar uchun R2 dan magic bytes imzosini tekshirish (SVG/HTML spoof ni bloklash)
+    let verifiedMime = fileRecord.mimeType;
+    if (fileRecord.category === 'images' || fileRecord.category === 'avatars') {
+      const headBytes = await this.storage.getObjectHeadBytes(
+        fileRecord.objectKey,
+        64,
+      );
+      try {
+        const verified = validateImageMagicBytes(headBytes);
+        verifiedMime = verified.mimeType;
+      } catch (err) {
+        await this.storage
+          .delete(
+            fileRecord.category as StorageCategory,
+            fileRecord.objectKey,
+          )
+          .catch(() => {});
+        await this.prisma.storedFile.update({
+          where: { id: fileRecord.id },
+          data: { status: 'FAILED' },
+        });
+        throw err;
+      }
+    }
+
     const isPublic = fileRecord.visibility === 'PUBLIC';
     const publicUrl = isPublic
       ? this.storage.getPublicUrl(fileRecord.objectKey)
@@ -233,6 +343,7 @@ export class UploadController {
       where: { id: fileRecord.id },
       data: {
         status: 'COMPLETED',
+        mimeType: verifiedMime,
         url: publicUrl,
       },
     });
@@ -242,7 +353,205 @@ export class UploadController {
       fileId: updated.id,
       objectKey: updated.objectKey,
       url: updated.url,
+      mimeType: updated.mimeType,
       isPublic,
+    };
+  }
+
+  /**
+   * 2.1. Katta rasmlar (3–10 MB) yoki bounded batch (1–20 ta) uchun Presigned R2 chiptalari
+   */
+  @Post('test-image-tickets')
+  @ApiBearerAuth()
+  @UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.TEACHER)
+  @McpAnyScopes(...PRIVILEGED_UPLOAD_SCOPES)
+  @ApiOperation({
+    summary:
+      'Tasdiqlangan import sessiyasi uchun 1..20 ta rasm presigned R2 PUT chiptasi yaratish (maks 10 MB)',
+  })
+  async createImageUploadTickets(
+    @Body() dto: CreateImageUploadTicketsDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.verifyConfirmedImportSession(dto.importSessionId, user);
+
+    const bucket = this.config.get<string>('R2_BUCKET', 'minnauz-storage');
+    const tickets: Array<{
+      fileId: string;
+      filename: string;
+      uploadUrl: string;
+      publicUrl?: string;
+      objectKey: string;
+      requiredContentType: string;
+      expiresIn: number;
+    }> = [];
+
+    for (const item of dto.files) {
+      const lowerMime = item.mimetype.toLowerCase();
+      if (!ALLOWED_MIMES.images.includes(lowerMime)) {
+        throw new BadRequestException(
+          `Rasm formati (${item.mimetype}) ruxsat etilmagan (SVG bloklangan)`,
+        );
+      }
+      if (item.size > MAX_TEST_IMAGE_BYTES) {
+        throw new BadRequestException(
+          `Rasm hajmi 10 MB limitidan oshib ketdi: ${item.filename}`,
+        );
+      }
+
+      const normalizedMime =
+        lowerMime === 'image/jpg' ? 'image/jpeg' : lowerMime;
+      const presigned = await this.storage.createPresignedUploadUrl(
+        'images',
+        item.filename,
+        normalizedMime,
+        900,
+      );
+
+      const fileRecord = await this.prisma.storedFile.create({
+        data: {
+          userId: user.id,
+          originalName: item.filename,
+          objectKey: presigned.objectKey,
+          bucket,
+          category: 'images',
+          mimeType: normalizedMime,
+          size: item.size,
+          visibility: 'PUBLIC',
+          status: 'PENDING',
+          url: presigned.publicUrl,
+        },
+      });
+
+      await this.appendFileToSession(dto.importSessionId, fileRecord.id);
+
+      tickets.push({
+        fileId: fileRecord.id,
+        filename: item.filename,
+        uploadUrl: presigned.uploadUrl,
+        publicUrl: presigned.publicUrl,
+        objectKey: presigned.objectKey,
+        requiredContentType: normalizedMime,
+        expiresIn: presigned.expiresIn,
+      });
+    }
+
+    return {
+      success: true,
+      sessionId: dto.importSessionId,
+      tickets,
+    };
+  }
+
+  /**
+   * 2.2. Ticket orqali R2 ga yuklangan rasmni magic bytes bilan tasdiqlash
+   */
+  @Post('test-image-tickets/complete')
+  @ApiBearerAuth()
+  @UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.TEACHER)
+  @McpAnyScopes(...PRIVILEGED_UPLOAD_SCOPES)
+  @ApiOperation({
+    summary:
+      'Presigned ticket orqali R2 ga yuklangan rasm imzosini tekshirib COMPLETED qilish',
+  })
+  async completeImageTicket(
+    @Body() dto: CompleteImageTicketDto,
+    @CurrentUser() user: AuthUser,
+    @Req() req?: Request,
+  ) {
+    if (dto.importSessionId) {
+      await this.verifyConfirmedImportSession(dto.importSessionId, user);
+    }
+    const result = await this.completeUpload(
+      { fileId: dto.fileId },
+      user,
+      req,
+    );
+    if (dto.importSessionId) {
+      await this.appendFileToSession(dto.importSessionId, dto.fileId);
+    }
+    return result;
+  }
+
+  /**
+   * 2.3. MCP / API orqali Base64 (<= 3 MB raw) yoki xavfsiz HTTPS URL (<= 10 MB) dan rasm yuklash
+   */
+  @Post('image-from-source')
+  @ApiBearerAuth()
+  @UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.TEACHER)
+  @McpAnyScopes(...PRIVILEGED_UPLOAD_SCOPES)
+  @ApiOperation({
+    summary:
+      'Base64 (<= 3 MB) yoki SSRF-himoyali HTTPS URL (<= 10 MB) dan asl rasm baytlarini magic-byte tekshiruvi bilan R2 ga yuklash',
+  })
+  async uploadImageFromSource(
+    @Body() dto: UploadImageFromSourceDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    const hasBase64 = Boolean(dto.base64Data && dto.base64Data.trim());
+    const hasUrl = Boolean(dto.sourceUrl && dto.sourceUrl.trim());
+    if (!hasBase64 && !hasUrl) {
+      throw new BadRequestException(
+        'base64Data yoki sourceUrl dan kamida bittasi kiritilishi shart',
+      );
+    }
+    if (hasBase64 && hasUrl) {
+      throw new BadRequestException(
+        'Bir vaqtning oʻzida ham base64Data, ham sourceUrl yubormang',
+      );
+    }
+
+    if (dto.importSessionId) {
+      await this.verifyConfirmedImportSession(dto.importSessionId, user);
+    }
+
+    const decoded = hasBase64
+      ? decodeBase64Image(dto.base64Data!, MAX_MCP_BASE64_IMAGE_BYTES)
+      : await fetchImageWithSsrfProtection(dto.sourceUrl!, MAX_TEST_IMAGE_BYTES);
+
+    const safeFilename = normalizeImageFilename(
+      dto.filename,
+      decoded.verified.ext,
+    );
+    const { objectKey } = this.storage.generateObjectKey('images', safeFilename);
+    const url = await this.storage.upload(
+      'images',
+      objectKey,
+      decoded.buffer,
+      decoded.verified.mimeType,
+    );
+
+    const bucket = this.config.get<string>('R2_BUCKET', 'minnauz-storage');
+    const stored = await this.prisma.storedFile.create({
+      data: {
+        userId: user.id,
+        originalName: safeFilename,
+        objectKey,
+        bucket,
+        category: 'images',
+        mimeType: decoded.verified.mimeType,
+        size: decoded.buffer.length,
+        visibility: 'PUBLIC',
+        status: 'COMPLETED',
+        url,
+      },
+    });
+
+    if (dto.importSessionId) {
+      await this.appendFileToSession(dto.importSessionId, stored.id);
+    }
+
+    return {
+      success: true,
+      fileId: stored.id,
+      objectKey,
+      url,
+      mimeType: decoded.verified.mimeType,
+      originalName: safeFilename,
+      size: decoded.buffer.length,
     };
   }
 
@@ -251,7 +560,7 @@ export class UploadController {
    */
   @Get('file/:id/download-url')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(UnifiedJwtAuthGuard)
   @ApiOperation({
     summary:
       'Fayl uchun kirish havolasini olish (Private fayllar uchun Signed URL qaytaradi)',
@@ -323,17 +632,20 @@ export class UploadController {
   }
 
   /**
-   * 4. Orphan (chala qolgan) fayllarni tozalash (Admin vazifasi)
+   * 4. Orphan (chala qolgan va bekor qilingan import sessiya) fayllarni tozalash (Admin vazifasi)
    */
   @Post('cleanup-orphans')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
   @Roles(Role.ADMIN, Role.SUPER_ADMIN)
+  @McpScopes('admin:tests')
   @ApiOperation({
-    summary: 'Chala qolgan (PENDING > 2 soat) fayllarni R2 va bazadan tozalash',
+    summary:
+      'Chala qolgan (PENDING > 2 soat) va bekor qilingan/muddati oʻtgan import sessiya fayllarini R2 va bazadan tozalash',
   })
   async cleanupOrphanFiles() {
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    const now = new Date();
 
     const orphans = await this.prisma.storedFile.findMany({
       where: {
@@ -360,9 +672,66 @@ export class UploadController {
       }
     }
 
+    // Bekor qilingan yoki muddati o'tgan import sessiyalarining foydalanilmagan R2 fayllarini tozalash
+    let sessionOrphansCleaned = 0;
+    if (typeof (this.prisma as any).testImportSession?.findMany === 'function') {
+      const staleSessions = await this.prisma.testImportSession.findMany({
+        where: {
+          OR: [
+            { status: 'CANCELLED' },
+            { status: { in: ['STAGING', 'FAILED'] }, expiresAt: { lt: now } },
+          ],
+          uploadedFileIds: { isEmpty: false },
+        },
+        take: 50,
+      });
+
+      for (const session of staleSessions) {
+        const files = await this.prisma.storedFile.findMany({
+          where: {
+            id: { in: session.uploadedFileIds },
+            status: { in: ['PENDING', 'COMPLETED'] },
+          },
+        });
+
+        for (const file of files) {
+          if (file.url) {
+            const refCount = await this.prisma.jlptQuestion.count({
+              where: {
+                OR: [
+                  { imageUrl: file.url },
+                  { imageUrls: { has: file.url } },
+                ],
+              },
+            });
+            if (refCount > 0) continue;
+          }
+          try {
+            await this.storage.delete(
+              file.category as StorageCategory,
+              file.objectKey,
+            );
+            await this.prisma.storedFile.update({
+              where: { id: file.id },
+              data: { status: 'FAILED' },
+            });
+            sessionOrphansCleaned++;
+          } catch {
+            // continue cleanup
+          }
+        }
+
+        await this.prisma.testImportSession.update({
+          where: { id: session.id },
+          data: { uploadedFileIds: [] },
+        });
+      }
+    }
+
     return {
       success: true,
       cleanedCount,
+      sessionOrphansCleaned,
       totalPendingExamined: orphans.length,
     };
   }
@@ -373,8 +742,9 @@ export class UploadController {
 
   @Post('video')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
   @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.TEACHER)
+  @McpAnyScopes(...PRIVILEGED_UPLOAD_SCOPES)
   @ApiOperation({ summary: 'Dars uchun video yuklash (Legacy Server-Upload)' })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
@@ -443,8 +813,9 @@ export class UploadController {
 
   @Post('audio')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
   @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.TEACHER)
+  @McpAnyScopes(...PRIVILEGED_UPLOAD_SCOPES)
   @ApiOperation({ summary: 'Audio yuklash (Legacy Server-Upload)' })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
@@ -513,31 +884,34 @@ export class UploadController {
 
   @Post('image')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(UnifiedJwtAuthGuard, RolesGuard, McpScopesGuard)
   @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.TEACHER)
-  @ApiOperation({ summary: 'Rasm yuklash (Legacy Server-Upload)' })
+  @McpAnyScopes(...PRIVILEGED_UPLOAD_SCOPES)
+  @ApiOperation({
+    summary: 'Rasm yuklash (Magic-byte tekshiruvli Server-Upload, SVG bloklangan)',
+  })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
       fileFilter: (req, file, cb) => {
         const allowedMimes = ALLOWED_MIMES.images;
-        const allowedExt = /\.(jpg|jpeg|png|webp|gif|svg)$/i;
+        const allowedExt = /\.(jpg|jpeg|png|webp|gif)$/i;
         if (
-          allowedMimes.includes(file.mimetype) ||
+          allowedMimes.includes(file.mimetype.toLowerCase()) &&
           allowedExt.test(file.originalname)
         ) {
           cb(null, true);
         } else {
           cb(
             new BadRequestException(
-              'Faqat rasm formatdagi fayllar (JPEG, PNG, WebP, GIF, SVG) qabul qilinadi',
+              'Faqat raster rasm formatlari (JPEG, PNG, WebP, GIF) qabul qilinadi (SVG taqiqlangan)',
             ),
             false,
           );
         }
       },
-      limits: { fileSize: 20 * 1024 * 1024 },
+      limits: { fileSize: MAX_TEST_IMAGE_BYTES },
     }),
   )
   async uploadImage(
@@ -545,26 +919,26 @@ export class UploadController {
     @CurrentUser() user: AuthUser,
   ) {
     if (!file) throw new BadRequestException('Rasm fayli tanlanmadi');
-    const { objectKey } = this.storage.generateObjectKey(
-      'images',
-      file.originalname,
-    );
+    const verified = validateImageMagicBytes(file.buffer);
+    const safeName = normalizeImageFilename(file.originalname, verified.ext);
+
+    const { objectKey } = this.storage.generateObjectKey('images', safeName);
     const url = await this.storage.upload(
       'images',
       objectKey,
       file.buffer,
-      file.mimetype,
+      verified.mimeType,
     );
 
     const bucket = this.config.get<string>('R2_BUCKET', 'minnauz-storage');
     const stored = await this.prisma.storedFile.create({
       data: {
         userId: user?.id || null,
-        originalName: file.originalname,
+        originalName: safeName,
         objectKey,
         bucket,
         category: 'images',
-        mimeType: file.mimetype,
+        mimeType: verified.mimeType,
         size: file.size,
         visibility: 'PUBLIC',
         status: 'COMPLETED',
@@ -577,7 +951,8 @@ export class UploadController {
       fileId: stored.id,
       objectKey,
       url,
-      originalName: file.originalname,
+      mimeType: verified.mimeType,
+      originalName: safeName,
       size: file.size,
     };
   }
