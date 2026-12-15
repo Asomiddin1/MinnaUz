@@ -24,8 +24,10 @@ import {
   ExternalLink,
   Crown,
   Lock,
+  Trophy,
 } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, StageReviewItem } from '@/lib/api';
+import { invalidateDashboardCache } from '@/lib/dashboard-cache';
 import { useLang } from '@/lib/i18n';
 
 function YoutubeIcon({ className = 'h-4 w-4' }: { className?: string }) {
@@ -57,6 +59,7 @@ export default function AdminCourseModulesPage() {
   const [uploadingVideo, setUploadingVideo] = React.useState(false);
   const [uploadProgress, setUploadProgress] = React.useState<string | null>(null);
   const [togglingLessonId, setTogglingLessonId] = React.useState<string | null>(null);
+  const [settingUpBeginner, setSettingUpBeginner] = React.useState(false);
 
   const [lessonForm, setLessonForm] = React.useState({
     title: '',
@@ -68,14 +71,107 @@ export default function AdminCourseModulesPage() {
     isFree: false,
   });
 
+  // Stage Review state
+  const [stageReviews, setStageReviews] = React.useState<StageReviewItem[]>([]);
+  const [stageModalOpen, setStageModalOpen] = React.useState(false);
+  const [savingStageReview, setSavingStageReview] = React.useState(false);
+  const [stageForm, setStageForm] = React.useState<Partial<StageReviewItem>>({
+    stageNumber: 1,
+    title: '',
+    subtitle: '',
+    rewardCoins: 50,
+    passingPercent: 70,
+    isPublished: true,
+    questions: [
+      { prompt: '', options: ['', '', '', ''], correctAnswer: '', explanation: '', grammarRef: '' },
+    ],
+  });
+
   const loadCourse = async () => {
     try {
-      const data = await api.getAdminCourse(courseId);
+      const [data, srData] = await Promise.all([
+        api.getAdminCourse(courseId),
+        api.getAdminStageReviews(courseId).catch(() => []),
+      ]);
       setCourse(data);
+      setStageReviews(srData || []);
     } catch (e) {
       console.error(e);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const openStageModal = (sr?: StageReviewItem) => {
+    if (sr) {
+      setStageForm({
+        ...sr,
+        questions:
+          sr.questions && sr.questions.length > 0
+            ? sr.questions.map((q) => ({
+                ...q,
+                options: q.options?.length ? [...q.options] : ['', '', '', ''],
+              }))
+            : [{ prompt: '', options: ['', '', '', ''], correctAnswer: '', explanation: '', grammarRef: '' }],
+      });
+    } else {
+      const nextNum = stageReviews.length + 1;
+      setStageForm({
+        stageNumber: nextNum,
+        title: `${nextNum}-bosqich testi`,
+        subtitle: '',
+        rewardCoins: 50,
+        passingPercent: 70,
+        isPublished: true,
+        questions: [
+          { prompt: '', options: ['', '', '', ''], correctAnswer: '', explanation: '', grammarRef: '' },
+        ],
+      });
+    }
+    setStageModalOpen(true);
+  };
+
+  const handleSaveStageReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stageForm.title?.trim() || savingStageReview) return;
+    setSavingStageReview(true);
+    try {
+      const cleanQuestions = (stageForm.questions || [])
+        .filter((q) => q.prompt?.trim())
+        .map((q) => ({
+          prompt: q.prompt.trim(),
+          options: (q.options || []).map((o) => o.trim()).filter(Boolean),
+          correctAnswer: q.correctAnswer?.trim() || '',
+          explanation: q.explanation?.trim() || undefined,
+          grammarRef: q.grammarRef?.trim() || undefined,
+        }));
+
+      await api.saveAdminStageReview(courseId, {
+        ...(stageForm.id ? { id: stageForm.id } : {}),
+        stageNumber: Number(stageForm.stageNumber) || 1,
+        title: stageForm.title.trim(),
+        subtitle: stageForm.subtitle?.trim() || undefined,
+        rewardCoins: Number(stageForm.rewardCoins) || 50,
+        passingPercent: Number(stageForm.passingPercent) || 70,
+        isPublished: stageForm.isPublished !== false,
+        questions: cleanQuestions,
+      });
+      setStageModalOpen(false);
+      invalidateDashboardCache();
+      await loadCourse();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setSavingStageReview(false);
+    }
+  };
+
+  const handleDeleteStageReview = async (id: string) => {
+    try {
+      await api.deleteAdminStageReview(courseId, id);
+      await loadCourse();
+    } catch (err) {
+      console.error(err);
     }
   };
 
@@ -101,6 +197,30 @@ export default function AdminCourseModulesPage() {
       });
     }
     setModuleModalOpen(true);
+  };
+
+  const handleSetupBeginnerModules = async () => {
+    if (settingUpBeginner) return;
+    setSettingUpBeginner(true);
+    try {
+      await api.createAdminModule(courseId, {
+        title: '1-modul: Hiragana (ひらがな)',
+        description: 'Hiragana harflari, talaffuz va yozish tartibi',
+        order: 1,
+      });
+      await api.createAdminModule(courseId, {
+        title: '2-modul: Katakana (カタカナ)',
+        description: 'Katakana harflari, uzun unlilar va oʻzlashma soʻzlar',
+        order: 2,
+      });
+      invalidateDashboardCache('BEGINNER');
+      await loadCourse();
+    } catch (e: any) {
+      console.error(e);
+      alert(e?.message || 'Modullarni yaratishda xatolik yuz berdi');
+    } finally {
+      setSettingUpBeginner(false);
+    }
   };
 
   const handleSaveModule = async (e: React.FormEvent) => {
@@ -149,7 +269,8 @@ export default function AdminCourseModulesPage() {
     setSelectedModuleId(moduleId);
     if (lesson) {
       setEditingLessonId(lesson.id);
-      const isUpload = lesson.videoUrl && lesson.videoUrl.startsWith('/uploads/');
+      const isUpload =
+        Boolean(lesson.videoUrl) && !String(lesson.videoUrl).toLowerCase().includes('youtu');
       setVideoSourceType(isUpload ? 'upload' : 'youtube');
       setLessonForm({
         title: lesson.title || '',
@@ -253,7 +374,7 @@ export default function AdminCourseModulesPage() {
           <div>
             <div className="flex items-center gap-2">
               <span className="rounded-lg bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary">
-                JLPT {course?.level}
+                {course?.level === 'BEGINNER' ? 'Boshlangʻich' : `JLPT ${course?.level}`}
               </span>
               <h1 className="headline text-[24px] font-bold text-foreground">
                 {course?.title}
@@ -277,6 +398,47 @@ export default function AdminCourseModulesPage() {
 
       {/* Modules List */}
       <div className="space-y-6">
+        {course?.modules?.length === 0 && (
+          <div className="rounded-3xl border border-dashed border-border bg-card/70 p-8 sm:p-10 text-center space-y-4">
+            <Layers className="h-10 w-10 text-primary mx-auto opacity-80" />
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-foreground">
+                Hozircha modullar mavjud emas
+              </h3>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                {course?.level === 'BEGINNER'
+                  ? 'Boshlangʻich yapon tili kursi uchun tayyor Hiragana va Katakana modullarini bir tugma bilan yaratib, soʻng har biriga video darslar qoʻshishingiz mumkin.'
+                  : 'Darslar va video darsliklarni joylash uchun avval modul yarating.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {course?.level === 'BEGINNER' && (
+                <button
+                  type="button"
+                  onClick={handleSetupBeginnerModules}
+                  disabled={settingUpBeginner}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#FF5A1F] hover:bg-[#FF7A45] px-4 py-2 text-[13px] font-bold text-white shadow-sm disabled:opacity-50 cursor-pointer"
+                >
+                  {settingUpBeginner ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Layers className="h-4 w-4" />
+                  )}
+                  <span>Hiragana va Katakana modullarini tayyorlash</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => openModuleModal()}
+                className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary hover:bg-secondary/80 px-4 py-2 text-[13px] font-semibold text-foreground cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Yangi modul qoʻshish</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {course?.modules?.map((mod: any, mIdx: number) => (
           <div
             key={mod.id}
@@ -431,6 +593,85 @@ export default function AdminCourseModulesPage() {
             </div>
           </div>
         ))}
+      </div>
+
+      {/* STAGE REVIEWS (5-LESSON CHECKPOINTS) */}
+      <div className="rounded-3xl border border-border bg-card overflow-hidden shadow-xs">
+        <div className="bg-secondary/40 p-5 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+              <Trophy className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-[16px] font-bold text-foreground">
+                Bosqich testlari (Har 5 darslik yakuniy sinov)
+              </h3>
+              <p className="text-[12px] text-muted-foreground">
+                Yoʻl xaritasidagi Torii darvozasi bosqich testlarini kodga tegmasdan boshqaring.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => openStageModal()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary text-primary-foreground text-[12px] font-semibold hover:bg-primary/90 cursor-pointer self-start sm:self-auto"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Bosqich testi qoʻshish</span>
+          </button>
+        </div>
+
+        <div className="p-4 sm:p-5">
+          {stageReviews.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border p-8 text-center text-[13px] text-muted-foreground">
+              Hali maxsus bosqich testlari yaratilmagan. Standart testlar qoʻllanilmoqda.
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {stageReviews.map((sr) => (
+                <div
+                  key={sr.id}
+                  className="rounded-2xl border border-border bg-secondary/20 p-4 flex items-start justify-between gap-3"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="rounded-lg bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                        {sr.stageNumber}-bosqich
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {sr.questions?.length || 0} savol • +{sr.rewardCoins} tanga • {sr.passingPercent}%+
+                      </span>
+                    </div>
+                    <h4 className="font-bold text-[14px] text-foreground truncate">{sr.title}</h4>
+                    {sr.subtitle && (
+                      <p className="text-[12px] text-muted-foreground truncate">{sr.subtitle}</p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openStageModal(sr)}
+                      className="p-1.5 rounded-lg text-muted-foreground hover:text-primary cursor-pointer"
+                      title="Tahrirlash"
+                    >
+                      <Edit className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteStageReview(sr.id)}
+                      className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive cursor-pointer"
+                      title="Oʻchirish"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* CREATE / EDIT MODULE MODAL */}
@@ -737,6 +978,234 @@ export default function AdminCourseModulesPage() {
                   className="px-5 py-2 rounded-xl bg-[#0071e3] text-white text-[13px] font-semibold shadow-md hover:bg-[#0077ed] disabled:opacity-50"
                 >
                   {editingLessonId ? 'Saqlash' : 'Darsni yaratish'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* STAGE REVIEW MODAL */}
+      {stageModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-2xl rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[18px] font-bold text-foreground">
+                {stageForm.id ? 'Bosqich testini tahrirlash' : 'Yangi bosqich testi'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setStageModalOpen(false)}
+                className="text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveStageReview} className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                    Bosqich # *
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={stageForm.stageNumber ?? 1}
+                    onChange={(e) => setStageForm({ ...stageForm, stageNumber: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl bg-secondary/40 border border-border text-[13px] text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                    Oʻtish (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={100}
+                    value={stageForm.passingPercent ?? 70}
+                    onChange={(e) => setStageForm({ ...stageForm, passingPercent: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl bg-secondary/40 border border-border text-[13px] text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                    Mukofot (tanga)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={stageForm.rewardCoins ?? 50}
+                    onChange={(e) => setStageForm({ ...stageForm, rewardCoins: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl bg-secondary/40 border border-border text-[13px] text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                    Holati
+                  </label>
+                  <select
+                    value={stageForm.isPublished === false ? 'draft' : 'published'}
+                    onChange={(e) => setStageForm({ ...stageForm, isPublished: e.target.value === 'published' })}
+                    className="w-full px-3 py-2 rounded-xl bg-secondary/40 border border-border text-[13px] text-foreground"
+                  >
+                    <option value="published">Nashr qilingan</option>
+                    <option value="draft">Qoralama</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                    Test nomi *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={stageForm.title || ''}
+                    onChange={(e) => setStageForm({ ...stageForm, title: e.target.value })}
+                    placeholder="1-bosqich yakuniy testi"
+                    className="w-full px-3 py-2 rounded-xl bg-secondary/40 border border-border text-[13px] text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                    Qisqa izoh
+                  </label>
+                  <input
+                    type="text"
+                    value={stageForm.subtitle || ''}
+                    onChange={(e) => setStageForm({ ...stageForm, subtitle: e.target.value })}
+                    placeholder="1–5-darslar boʻyicha takrorlash"
+                    className="w-full px-3 py-2 rounded-xl bg-secondary/40 border border-border text-[13px] text-foreground"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-bold text-foreground">
+                    Savollar ({stageForm.questions?.length || 0})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setStageForm({
+                        ...stageForm,
+                        questions: [
+                          ...(stageForm.questions || []),
+                          { prompt: '', options: ['', '', '', ''], correctAnswer: '', explanation: '', grammarRef: '' },
+                        ],
+                      })
+                    }
+                    className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Savol qoʻshish</span>
+                  </button>
+                </div>
+
+                {(stageForm.questions || []).map((q, qIdx) => (
+                  <div
+                    key={qIdx}
+                    className="rounded-2xl border border-border bg-secondary/30 p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-muted-foreground">
+                        {qIdx + 1}-savol
+                      </span>
+                      {(stageForm.questions?.length || 0) > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStageForm({
+                              ...stageForm,
+                              questions: (stageForm.questions || []).filter((_, i) => i !== qIdx),
+                            })
+                          }
+                          className="text-[11px] text-destructive hover:underline cursor-pointer"
+                        >
+                          Oʻchirish
+                        </button>
+                      )}
+                    </div>
+
+                    <input
+                      type="text"
+                      placeholder="Savol matni *"
+                      value={q.prompt}
+                      onChange={(e) => {
+                        const next = [...(stageForm.questions || [])];
+                        next[qIdx] = { ...next[qIdx], prompt: e.target.value };
+                        setStageForm({ ...stageForm, questions: next });
+                      }}
+                      className="w-full px-3 py-2 rounded-xl bg-card border border-border text-[13px] text-foreground"
+                    />
+
+                    <div className="grid grid-cols-2 gap-2">
+                      {[0, 1, 2, 3].map((optIdx) => (
+                        <input
+                          key={optIdx}
+                          type="text"
+                          placeholder={`Variant ${optIdx + 1}`}
+                          value={q.options?.[optIdx] || ''}
+                          onChange={(e) => {
+                            const next = [...(stageForm.questions || [])];
+                            const opts = [...(next[qIdx].options || ['', '', '', ''])];
+                            opts[optIdx] = e.target.value;
+                            next[qIdx] = { ...next[qIdx], options: opts };
+                            setStageForm({ ...stageForm, questions: next });
+                          }}
+                          className="w-full px-3 py-1.5 rounded-xl bg-card border border-border text-[12px] text-foreground"
+                        />
+                      ))}
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        placeholder="Toʻgʻri javob (aniq matn) *"
+                        value={q.correctAnswer || ''}
+                        onChange={(e) => {
+                          const next = [...(stageForm.questions || [])];
+                          next[qIdx] = { ...next[qIdx], correctAnswer: e.target.value };
+                          setStageForm({ ...stageForm, questions: next });
+                        }}
+                        className="w-full px-3 py-1.5 rounded-xl bg-card border border-border text-[12px] text-foreground"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Oʻzbekcha izoh"
+                        value={q.explanation || ''}
+                        onChange={(e) => {
+                          const next = [...(stageForm.questions || [])];
+                          next[qIdx] = { ...next[qIdx], explanation: e.target.value };
+                          setStageForm({ ...stageForm, questions: next });
+                        }}
+                        className="w-full px-3 py-1.5 rounded-xl bg-card border border-border text-[12px] text-foreground"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setStageModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-border text-[13px] font-semibold text-foreground hover:bg-secondary cursor-pointer"
+                >
+                  Bekor qilish
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingStageReview}
+                  className="px-5 py-2 rounded-xl bg-[#0071e3] text-white text-[13px] font-semibold shadow-md hover:bg-[#0077ed] disabled:opacity-50 cursor-pointer"
+                >
+                  {savingStageReview ? 'Saqlanmoqda...' : 'Saqlash'}
                 </button>
               </div>
             </form>

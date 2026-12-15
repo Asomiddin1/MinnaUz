@@ -7,7 +7,6 @@ import { AuthModule } from './auth/auth.module';
 import { AdminModule } from './admin/admin.module';
 import { CoursesModule } from './courses/courses.module';
 import { UploadModule } from './upload/upload.module';
-import { BannersModule } from './banners/banners.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { TestsModule } from './tests/tests.module';
 import { ShopModule } from './shop/shop.module';
@@ -37,7 +36,6 @@ import { AppService } from './app.service';
     TeacherModule,
     CoursesModule,
     UploadModule,
-    BannersModule,
     NotificationsModule,
     TestsModule,
     ShopModule,

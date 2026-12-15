@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
-import { Manrope, Geist_Mono } from "next/font/google";
+import { Manrope, Geist_Mono, Noto_Sans_JP } from "next/font/google";
 import "@/app/globals.css";
 
 const manrope = Manrope({
   variable: "--font-manrope",
+  subsets: ["latin", "cyrillic"],
+  display: "swap",
+});
+
+const notoSansJp = Noto_Sans_JP({
+  variable: "--font-noto-jp",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
   display: "swap",
 });
 
@@ -26,6 +31,8 @@ export const metadata: Metadata = {
   referrer: 'no-referrer-when-downgrade',
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('minna-theme');var isDark=t==='light'?false:true;document.documentElement.classList.toggle('dark',isDark);document.documentElement.style.colorScheme=isDark?'dark':'light';}catch(e){}})();`;
+
 export default async function RootLayout({
   children,
   params,
@@ -39,8 +46,14 @@ export default async function RootLayout({
     : 'uz';
   
   return (
-    <html lang={validLocale} className="dark" suppressHydrationWarning>
-      <body suppressHydrationWarning className={`${manrope.variable} ${geistMono.variable} min-h-screen flex flex-col antialiased bg-background text-foreground`}>
+    <html lang={validLocale} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body
+        suppressHydrationWarning
+        className={`${manrope.variable} ${notoSansJp.variable} ${geistMono.variable} min-h-screen flex flex-col antialiased bg-background text-foreground font-sans`}
+      >
         <NextTopLoader
           color="#FF5A1F"
           initialPosition={0.08}

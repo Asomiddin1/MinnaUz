@@ -17,15 +17,18 @@ import {
   Sparkles,
   PenTool,
   MapPin,
+  ArrowLeft,
 } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import { LanguageSwitcher } from '@/components/shared/language-switcher';
+import { ThemeToggle } from '@/components/shared/theme-toggle';
 import { LogoMark } from '@/components/intro/Logo';
 import { CoinIcon } from '@/components/shared/coin-icon';
 import { NotificationPopover } from './notification-popover';
 import {
   useDashboardTab,
   JLPT_LEVELS,
+  getLevelDisplayShort,
   type DashboardTabId,
   type JlptLevel,
 } from './tab-context';
@@ -36,9 +39,13 @@ import type { ComponentType } from 'react';
 export function TopBar({
   onMenuClick,
   onSearchOpen,
+  hideMenuButton = false,
+  isLessonFocusMode = false,
 }: {
   onMenuClick?: () => void;
   onSearchOpen?: () => void;
+  hideMenuButton?: boolean;
+  isLessonFocusMode?: boolean;
 }) {
   const { lang } = useLang();
   const pathname = usePathname();
@@ -103,7 +110,7 @@ export function TopBar({
     <>
       {dailyRewardToast && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-top-4 duration-300 max-w-md w-[90%] sm:w-auto">
-          <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border border-white/[0.08] bg-[#151D2E] text-[#F1F5F9] font-semibold text-xs shadow-2xl">
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border border-border bg-card text-foreground font-semibold text-xs shadow-2xl">
             <div className="flex items-center gap-2">
               <CoinIcon size={16} />
               <span>{dailyRewardToast.message}</span>
@@ -112,7 +119,7 @@ export function TopBar({
               type="button"
               onClick={() => setDailyRewardToast(null)}
               aria-label="Bildirishnomani yopish"
-              className="rounded-md p-1 text-[#94A3B8] hover:text-[#F1F5F9] font-bold cursor-pointer text-sm shrink-0"
+              className="rounded-md p-1 text-muted-foreground hover:text-foreground font-bold cursor-pointer text-sm shrink-0"
             >
               ×
             </button>
@@ -121,107 +128,133 @@ export function TopBar({
       )}
 
       <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex items-center gap-2.5 md:hidden shrink-0">
-          <button
-            type="button"
-            onClick={onMenuClick}
-            aria-label="Menyuni ochish"
-            className="grid h-9 w-9 place-items-center rounded-xl border border-white/[0.06] bg-[#151D2E] text-[#F1F5F9] hover:bg-[#1E293B] cursor-pointer"
-          >
-            <Menu className="h-4 w-4" />
-          </button>
-          <Link href={`/${lang}/dashboard`} className="flex items-center">
+        <div className={`flex items-center gap-2.5 shrink-0 ${hideMenuButton ? '' : 'md:hidden'}`}>
+          {!hideMenuButton && (
+            <button
+              type="button"
+              onClick={onMenuClick}
+              aria-label="Menyuni ochish"
+              className="grid h-9 w-9 place-items-center rounded-xl border border-border bg-secondary text-foreground hover:bg-secondary/80 cursor-pointer"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+          )}
+          <Link href={`/${lang}/dashboard`} className="flex items-center gap-2">
             <LogoMark className="h-8 w-8" />
+            {isLessonFocusMode && (
+              <span className="hidden sm:inline text-sm font-bold text-foreground">MinnaUz</span>
+            )}
           </Link>
+          {isLessonFocusMode && (
+            <Link
+              href={`/${lang}/dashboard`}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-border bg-secondary/70 hover:bg-secondary text-xs font-semibold text-foreground transition-colors"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Kurs xaritasi</span>
+            </Link>
+          )}
         </div>
 
         {/* Search (⌘K) + Level Selector + Book/Region right after Search */}
         <div className="flex items-center gap-3 flex-1 min-w-0">
-          <button
-            type="button"
-            onClick={onSearchOpen}
-            className="hidden md:flex group h-10 w-full max-w-[290px] items-center justify-between rounded-full border border-white/[0.06] bg-[#111827] px-4 text-left transition-colors hover:border-white/[0.12] hover:bg-[#151D2E] cursor-pointer shrink-0"
-            title="Qidiruv (⌘K)"
-          >
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              <Search className="h-4 w-4 shrink-0 text-[#94A3B8] group-hover:text-[#F1F5F9]" />
-              <span className="truncate text-[13px] text-[#94A3B8] group-hover:text-[#F1F5F9]">
-                Lugʻat, kanji, darslarni qidirish...
-              </span>
-            </div>
-            <kbd className="inline-flex h-5 items-center rounded-md border border-white/[0.06] bg-[#0A0F1C] px-1.5 font-mono text-[10px] font-semibold text-[#94A3B8] shrink-0">
-              ⌘K
-            </kbd>
-          </button>
+          {!isLessonFocusMode && (
+            <button
+              type="button"
+              onClick={onSearchOpen}
+              className="hidden md:flex group h-10 w-full max-w-[290px] items-center justify-between rounded-full border border-border bg-card px-4 text-left transition-colors hover:border-primary/40 hover:bg-secondary/70 cursor-pointer shrink-0"
+              title="Qidiruv (⌘K)"
+            >
+              <div className="flex items-center gap-2.5 overflow-hidden">
+                <Search className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
+                <span className="truncate text-[13px] text-muted-foreground group-hover:text-foreground">
+                  Lugʻat, kanji, darslarni qidirish...
+                </span>
+              </div>
+              <kbd className="inline-flex h-5 items-center rounded-md border border-border bg-secondary px-1.5 font-mono text-[10px] font-semibold text-muted-foreground shrink-0">
+                ⌘K
+              </kbd>
+            </button>
+          )}
 
           {/* JLPT Level Selector & Book / Region Info */}
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="relative shrink-0" ref={levelMenuRef}>
-              <button
-                type="button"
-                onClick={() => setLevelMenuOpen((o) => !o)}
-                aria-expanded={levelMenuOpen}
-                aria-label="JLPT darajasini tanlash"
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-white/[0.08] bg-[#151D2E] hover:border-[#FF5A1F]/40 text-xs font-bold text-[#FF5A1F] transition-colors cursor-pointer"
-              >
-                <span>{activeLevel}</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 text-[#FF5A1F] transition-transform ${
-                    levelMenuOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
+          {!isLessonFocusMode && (
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="relative shrink-0" ref={levelMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setLevelMenuOpen((o) => !o)}
+                  aria-expanded={levelMenuOpen}
+                  aria-label="Darajani tanlash"
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-border bg-secondary hover:border-[#FF5A1F]/40 text-xs font-bold text-[#FF5A1F] transition-colors cursor-pointer"
+                >
+                  <span>{getLevelDisplayShort(activeLevel)}</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-[#FF5A1F] transition-transform ${
+                      levelMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
 
-              {levelMenuOpen && (
-                <div className="absolute left-0 mt-2 w-72 rounded-[16px] border border-white/[0.08] bg-[#111827] p-1.5 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
-                  <p className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
-                    Yaponiya boʻylab sayohat (JLPT)
-                  </p>
-                  {JLPT_LEVELS.map((lvl: JlptLevel) => {
-                    const selected = activeLevel === lvl;
-                    const m = LEVEL_HERO_META[lvl];
-                    return (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => {
-                          changeLevel(lvl);
-                          setLevelMenuOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                          selected
-                            ? 'bg-[#FF5A1F]/10 text-[#F1F5F9]'
-                            : 'text-[#94A3B8] hover:bg-[#151D2E] hover:text-[#F1F5F9]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0 text-left">
-                          <span className="font-bold text-[#FF5A1F] w-6 shrink-0">{lvl}</span>
-                          <div className="min-w-0">
-                            <p className="truncate text-[#F1F5F9] font-semibold">{m.bookTitle}</p>
-                            <p className="truncate text-[11px] text-[#94A3B8]">{m.regionName}</p>
+                {levelMenuOpen && (
+                  <div className="absolute left-0 mt-2 w-80 rounded-[16px] border border-border bg-card p-1.5 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
+                    <p className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      Oʻrganish darajasi (Alifbo va JLPT)
+                    </p>
+                    {JLPT_LEVELS.map((lvl: JlptLevel) => {
+                      const selected = activeLevel === lvl;
+                      const m = LEVEL_HERO_META[lvl];
+                      return (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => {
+                            changeLevel(lvl);
+                            setLevelMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                            selected
+                              ? 'bg-[#FF5A1F]/10 text-foreground'
+                              : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 text-left">
+                            <span
+                              className={`shrink-0 font-bold text-[#FF5A1F] ${
+                                lvl === 'BEGINNER'
+                                  ? 'rounded-md bg-[#FF5A1F]/10 px-1.5 py-0.5 text-[10px]'
+                                  : 'w-6 text-center'
+                              }`}
+                            >
+                              {lvl === 'BEGINNER' ? 'Kana' : lvl}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-foreground font-semibold">{m.bookTitle}</p>
+                              <p className="truncate text-[11px] text-muted-foreground">{m.regionName}</p>
+                            </div>
                           </div>
-                        </div>
-                        {selected && <Check className="h-3.5 w-3.5 text-[#FF5A1F] shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+                          {selected && <Check className="h-3.5 w-3.5 text-[#FF5A1F] shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
-            <div className="hidden sm:flex items-center gap-2 min-w-0">
-              <span className="text-[13px] font-bold text-[#F1F5F9] truncate">
-                {levelMeta.bookTitle}
-              </span>
-              <span className="hidden xl:inline-flex items-center gap-1 rounded-full border border-white/[0.06] bg-[#151D2E] px-2.5 py-0.5 text-[11px] font-medium text-[#94A3B8] shrink-0">
-                <MapPin className="h-3 w-3 text-[#FF5A1F]" />
-                <span>{levelMeta.regionName}</span>
-              </span>
+              <div className="hidden sm:flex items-center gap-2 min-w-0">
+                <span className="text-[13px] font-bold text-foreground truncate">
+                  {levelMeta.bookTitle}
+                </span>
+                <span className="hidden xl:inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground shrink-0">
+                  <MapPin className="h-3 w-3 text-[#FF5A1F]" />
+                  <span>{levelMeta.regionName}</span>
+                </span>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
-        {/* Right Controls: Coin balance (neutral bg + orange icon/text), Language, Notifications */}
+        {/* Right Controls: Coin balance, ThemeToggle, Language, Notifications */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
@@ -231,12 +264,14 @@ export function TopBar({
                 router.push(`/${lang}/dashboard?tab=store`);
               }
             }}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-white/[0.06] bg-[#151D2E] hover:border-white/[0.14] text-[#FF5A1F] transition-colors text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-border bg-secondary hover:border-[#FF5A1F]/40 text-[#FF5A1F] transition-colors text-xs font-bold cursor-pointer"
             title="Tangalar balansi"
           >
             <CoinIcon size={15} />
             <span>{headerCoins ?? 0}</span>
           </button>
+
+          <ThemeToggle />
 
           <LanguageSwitcher />
 
@@ -301,18 +336,18 @@ export function LevelBar({
   };
 
   return (
-    <div className="border-t border-white/[0.06] bg-[#0A0F1C]/60">
+    <div className="border-t border-border bg-background/70">
       <div className="relative w-full px-4 sm:px-6 py-1.5">
         {scrollEdges.left && (
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-[#0A0F1C] to-transparent"
+            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-background to-transparent"
           />
         )}
         {scrollEdges.right && (
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-[#0A0F1C] to-transparent"
+            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-background to-transparent"
           />
         )}
         <nav
@@ -331,13 +366,13 @@ export function LevelBar({
                 onClick={() => handleTabClick(tab.id)}
                 className={`relative shrink-0 md:flex-1 inline-flex items-center justify-center gap-2 h-[44px] px-4 rounded-full text-[15px] font-semibold whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                   isActive
-                    ? 'bg-[#FF5A1F]/10 text-white'
-                    : 'text-[#CBD5E1] hover:bg-white/[0.05] hover:text-white'
+                    ? 'bg-[#FF5A1F]/12 text-foreground'
+                    : 'text-muted-foreground hover:bg-secondary/80 hover:text-foreground'
                 }`}
               >
                 <Icon
                   className={`h-[18px] w-[18px] shrink-0 ${
-                    isActive ? 'text-[#FF5A1F]' : 'text-[#CBD5E1]'
+                    isActive ? 'text-[#FF5A1F]' : 'text-muted-foreground'
                   }`}
                 />
                 <span>{tab.label}</span>
@@ -367,7 +402,7 @@ export function DashboardHeader({
   onSearchOpen?: () => void;
 }) {
   return (
-    <header className="sticky top-0 z-40 flex flex-col border-b border-white/[0.06] bg-[#0A0F1C]/88 backdrop-blur-xl w-full">
+    <header className="sticky top-0 z-40 flex flex-col border-b border-border bg-background/88 backdrop-blur-xl w-full">
       <TopBar onMenuClick={onMenuClick} onSearchOpen={onSearchOpen} />
       <LevelBar onTabChange={onTabChange} />
     </header>

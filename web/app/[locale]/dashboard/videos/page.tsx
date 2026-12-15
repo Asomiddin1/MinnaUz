@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import {
   Video,
   Headphones,
@@ -11,15 +12,24 @@ import {
   Clock,
   Sparkles,
   X,
+  Lock,
+  CheckCircle2,
+  ArrowRight,
+  BookOpen,
 } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
+import {
+  fetchBeginnerVideoLessonsDeduped,
+  type BeginnerLessonVideoItem,
+} from '@/lib/dashboard-cache';
+import { LessonVideoPlayer } from '@/components/shared/lesson-video-player';
 
 type MediaCategory = 'ALL' | 'PODCAST' | 'ANIME' | 'SONG';
 
 interface MediaItem {
   id: string;
   category: Exclude<MediaCategory, 'ALL'>;
-  level: 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
+  level: 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
   youtubeId: string;
   title: string;
   japaneseTitle: string;
@@ -35,7 +45,7 @@ const CATEGORIES: { id: MediaCategory; label: string; icon: React.ComponentType<
   { id: 'SONG', label: 'Qoʻshiqlar', icon: Music },
 ];
 
-const LEVELS = ['ALL', 'N5', 'N4', 'N3', 'N2', 'N1'];
+const LEVELS = ['ALL', 'BEGINNER', 'N5', 'N4', 'N3', 'N2', 'N1'];
 
 const MEDIA_LIBRARY: MediaItem[] = [
   {
@@ -131,10 +141,31 @@ const MEDIA_LIBRARY: MediaItem[] = [
 ];
 
 export default function VideosPage() {
-  useLang();
+  const { lang } = useLang();
   const [category, setCategory] = React.useState<MediaCategory>('ALL');
   const [level, setLevel] = React.useState<string>('ALL');
   const [activeItem, setActiveItem] = React.useState<MediaItem | null>(null);
+  const [beginnerVideos, setBeginnerVideos] = React.useState<BeginnerLessonVideoItem[]>([]);
+  const [beginnerLoading, setBeginnerLoading] = React.useState(true);
+  const [activeBeginnerVideo, setActiveBeginnerVideo] =
+    React.useState<BeginnerLessonVideoItem | null>(null);
+
+  React.useEffect(() => {
+    let active = true;
+    fetchBeginnerVideoLessonsDeduped(lang)
+      .then((list) => {
+        if (active) setBeginnerVideos(list);
+      })
+      .catch(() => {
+        if (active) setBeginnerVideos([]);
+      })
+      .finally(() => {
+        if (active) setBeginnerLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [lang]);
 
   const speakJa = (text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -223,7 +254,7 @@ export default function VideosPage() {
                     : 'bg-secondary/60 text-muted-foreground hover:text-foreground'
                 }`}
               >
-                {lvl === 'ALL' ? 'Barcha' : lvl}
+                {lvl === 'ALL' ? 'Barcha' : lvl === 'BEGINNER' ? 'Boshlangʻich' : lvl}
               </button>
             );
           })}
@@ -231,6 +262,54 @@ export default function VideosPage() {
       </div>
 
       {/* Active Media Player Modal / Panel */}
+      {activeBeginnerVideo && (
+        <div className="rounded-[28px] border border-[#FF5A1F]/40 border-b-[4px] bg-card overflow-hidden shadow-xl animate-in fade-in duration-200">
+          <div className="flex items-center justify-between px-5 py-3.5 bg-secondary/40 border-b border-border">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="rounded-lg bg-[#FF5A1F] px-2.5 py-0.5 text-[11px] font-extrabold text-white shrink-0">
+                Boshlangʻich
+              </span>
+              <h2 className="text-sm sm:text-base font-extrabold text-foreground truncate">
+                {activeBeginnerVideo.title}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveBeginnerVideo(null)}
+              className="grid h-8 w-8 place-items-center rounded-xl border border-border bg-card hover:bg-secondary cursor-pointer shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <LessonVideoPlayer
+            videoUrl={activeBeginnerVideo.videoUrl}
+            title={activeBeginnerVideo.title}
+            autoplay
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-border bg-secondary/15">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-foreground truncate">
+                {activeBeginnerVideo.courseTitle} · {activeBeginnerVideo.moduleTitle}
+              </p>
+              {activeBeginnerVideo.summary && (
+                <p className="text-xs text-muted-foreground truncate mt-0.5">
+                  {activeBeginnerVideo.summary}
+                </p>
+              )}
+            </div>
+            <Link
+              href={activeBeginnerVideo.href}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF5A1F] hover:bg-[#FF7A45] px-4 py-2 text-xs font-bold text-white transition-colors shrink-0"
+            >
+              <span>Dars va testga oʻtish</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      )}
+
       {activeItem && (
         <div className="rounded-[28px] border border-[var(--torii)]/40 border-b-[4px] bg-card overflow-hidden shadow-xl animate-in fade-in duration-200">
           <div className="flex items-center justify-between px-5 py-3.5 bg-secondary/40 border-b border-border">
@@ -288,11 +367,134 @@ export default function VideosPage() {
         </div>
       )}
 
+      {/* Beginner Course Video Lessons (Hiragana & Katakana) */}
+      {(level === 'ALL' || level === 'BEGINNER') && category === 'ALL' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-[#FF5A1F]" />
+              <h2 className="text-sm sm:text-base font-extrabold text-foreground">
+                Boshlangʻich kurs · Hiragana va Katakana video darslari
+              </h2>
+            </div>
+            <Link
+              href={`/${lang}/dashboard?level=BEGINNER`}
+              className="inline-flex items-center gap-1 text-xs font-bold text-[#FF5A1F] hover:underline"
+            >
+              <span>Kurs xaritasiga oʻtish</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          {beginnerLoading ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-36 rounded-[24px] bg-secondary/50 animate-pulse" />
+              ))}
+            </div>
+          ) : beginnerVideos.length === 0 ? (
+            level === 'BEGINNER' && (
+              <div className="rounded-[24px] border border-dashed border-border bg-secondary/20 p-8 text-center space-y-2">
+                <p className="text-sm font-bold text-foreground">
+                  Boshlangʻich Hiragana va Katakana video darslari tez kunda qoʻshiladi
+                </p>
+                <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                  Video darslar tayyor boʻlgunicha dashboarddagi{' '}
+                  <Link href={`/${lang}/dashboard?level=BEGINNER`} className="font-bold text-[#FF5A1F] hover:underline">
+                    Darslar → Boshlangʻich (Alifbo)
+                  </Link>{' '}
+                  boʻlimida interaktiv xarita, jadval va yozuv mashqlaridan foydalanishingiz mumkin.
+                </p>
+              </div>
+            )
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {beginnerVideos.map((item) =>
+                item.isLocked ? (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    className="rounded-[24px] border border-border/70 bg-card/70 p-4 flex flex-col justify-between gap-3 opacity-80 hover:opacity-100 transition-opacity"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-lg bg-secondary px-2.5 py-1 text-[11px] font-bold text-muted-foreground">
+                        {item.script === 'KATAKANA' ? 'Katakana' : item.script === 'HIRAGANA' ? 'Hiragana' : 'Alifbo'}
+                      </span>
+                      <Lock className="h-4 w-4 text-muted-foreground" />
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-[11px] font-semibold text-muted-foreground truncate">
+                        {item.moduleTitle}
+                      </p>
+                      <h3 className="text-sm font-bold text-foreground line-clamp-2">{item.title}</h3>
+                    </div>
+                    <span className="text-[11px] font-bold text-muted-foreground">
+                      Darsni ochish uchun oldingi darsni yakunlang
+                    </span>
+                  </Link>
+                ) : (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveItem(null);
+                      setActiveBeginnerVideo(item);
+                    }}
+                    className="group text-left rounded-[24px] border border-border border-b-[4px] bg-card overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg flex flex-col justify-between cursor-pointer"
+                  >
+                    <div
+                      className="relative h-32 w-full p-4 flex flex-col justify-between text-white"
+                      style={{
+                        background:
+                          item.script === 'KATAKANA'
+                            ? 'linear-gradient(135deg, #1b2238 0%, #3b1d2e 60%, #C8372D 140%)'
+                            : 'linear-gradient(135deg, #172554 0%, #2b1e3e 55%, #FF5A1F 140%)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold bg-black/35 text-white backdrop-blur-xs">
+                          <Video className="h-3 w-3" />
+                          <span>{item.script === 'KATAKANA' ? 'Katakana' : item.script === 'HIRAGANA' ? 'Hiragana' : 'Boshlangʻich'}</span>
+                        </span>
+                        {item.isCompleted && (
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/85 px-2 py-0.5 text-[10px] font-bold text-white">
+                            <CheckCircle2 className="h-3 w-3" />
+                            <span>Koʻrildi</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-end justify-between gap-2">
+                        <p className="font-jp text-sm font-extrabold text-white/95 truncate">
+                          {item.japaneseTitle || (item.script === 'KATAKANA' ? 'カタカナ' : 'ひらがな')}
+                        </p>
+                        <div className="grid h-9 w-9 place-items-center rounded-full bg-[#FF5A1F] text-white shadow-lg group-hover:scale-110 transition-transform shrink-0">
+                          <Play className="h-4 w-4 fill-current ml-0.5" />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-4 space-y-1">
+                      <p className="text-[11px] font-semibold text-muted-foreground truncate">
+                        {item.moduleTitle}
+                      </p>
+                      <h3 className="text-sm font-bold text-foreground line-clamp-1">{item.title}</h3>
+                    </div>
+                  </button>
+                ),
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Media Cards Grid */}
       {filtered.length === 0 ? (
-        <div className="rounded-[28px] border border-dashed border-border bg-secondary/20 p-12 text-center">
-          <p className="text-sm font-bold text-foreground">Bu filtr boʻyicha kontent topilmadi</p>
-        </div>
+        level === 'BEGINNER' && category === 'ALL' ? null : (
+          <div className="rounded-[28px] border border-dashed border-border bg-secondary/20 p-12 text-center">
+            <p className="text-sm font-bold text-foreground">Bu filtr boʻyicha kontent topilmadi</p>
+          </div>
+        )
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => {
@@ -302,7 +504,10 @@ export default function VideosPage() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveItem(item)}
+                onClick={() => {
+                  setActiveBeginnerVideo(null);
+                  setActiveItem(item);
+                }}
                 className="group text-left rounded-[24px] border border-border border-b-[4px] bg-card overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg flex flex-col justify-between cursor-pointer"
               >
                 <div

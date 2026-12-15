@@ -67,11 +67,23 @@ const renshuuItemSchema = z.object({
   order: z.number().int().min(1).optional(),
 });
 
+const reviewSectionSchema = z.object({
+  id: z.string().optional(),
+  title: z.string().max(300).optional(),
+  content: z.string().max(4000).optional(),
+  japaneseNote: z.string().max(2000).optional(),
+  uzbekNote: z.string().max(2000).optional(),
+  afterQuestionOrder: z.number().int().min(1).optional(),
+  order: z.number().int().min(1).optional(),
+  isPublished: z.boolean().optional(),
+});
+
 const contentShape = {
   kotoba: z.array(kotobaItemSchema).max(200).optional(),
   bunpou: z.array(bunpouItemSchema).max(200).optional(),
   kanji: z.array(kanjiItemSchema).max(200).optional(),
   renshuu: z.array(renshuuItemSchema).max(200).optional(),
+  reviewSections: z.array(reviewSectionSchema).max(50).optional(),
 };
 
 const confirmShape = {
@@ -155,7 +167,7 @@ export function registerAdminCourseTools(
         lessonId,
         context.rawBearerToken!
       );
-      const { kotobaItems, bunpouItems, kanjiItems, renshuuItems, ...rest } =
+      const { kotobaItems, bunpouItems, kanjiItems, renshuuItems, reviewSections, ...rest } =
         lesson ?? {};
       return {
         ...rest,
@@ -163,6 +175,7 @@ export function registerAdminCourseTools(
         bunpou: bunpouItems ?? [],
         kanji: kanjiItems ?? [],
         renshuu: renshuuItems ?? [],
+        reviewSections: reviewSections ?? [],
       };
     }
   );
@@ -452,7 +465,7 @@ export function registerAdminCourseTools(
     {
       courseId: z.string(),
       lessonId: z.string(),
-      type: z.enum(['kotoba', 'bunpou', 'kanji', 'renshuu']),
+      type: z.enum(['kotoba', 'bunpou', 'kanji', 'renshuu', 'reviews']),
       data: z.record(z.unknown()).describe('Element maydonlari (Prisma modeliga mos)'),
       ...confirmShape,
     },
@@ -481,7 +494,7 @@ export function registerAdminCourseTools(
     {
       courseId: z.string(),
       lessonId: z.string(),
-      type: z.enum(['kotoba', 'bunpou', 'kanji', 'renshuu']),
+      type: z.enum(['kotoba', 'bunpou', 'kanji', 'renshuu', 'reviews']),
       id: z.string(),
       ...confirmShape,
     },

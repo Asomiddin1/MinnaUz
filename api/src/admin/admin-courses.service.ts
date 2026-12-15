@@ -15,7 +15,9 @@ import {
   BunpouItemDto,
   KanjiItemDto,
   KotobaItemDto,
+  LessonReviewSectionDto,
   RenshuuItemDto,
+  StageReviewDto,
 } from './dto/lesson-content.dto';
 import { Role } from '../auth/roles.enum';
 
@@ -97,6 +99,7 @@ export class AdminCoursesService {
                     bunpouItems: true,
                     kanjiItems: true,
                     renshuuItems: true,
+                    reviewSections: true,
                   },
                 },
               },
@@ -283,6 +286,9 @@ export class AdminCoursesService {
         bunpouItems: { orderBy: { order: 'asc' } },
         kanjiItems: { orderBy: { order: 'asc' } },
         renshuuItems: { orderBy: { order: 'asc' } },
+        reviewSections: {
+          orderBy: [{ afterQuestionOrder: 'asc' }, { order: 'asc' }],
+        },
       },
     });
     if (!lesson) throw new NotFoundException('Dars topilmadi');
@@ -305,6 +311,7 @@ export class AdminCoursesService {
       bunpou: dto.bunpou?.length ?? 0,
       kanji: dto.kanji?.length ?? 0,
       renshuu: dto.renshuu?.length ?? 0,
+      reviewSections: dto.reviewSections?.length ?? 0,
     };
 
     if (dto.dryRun) {
@@ -317,6 +324,7 @@ export class AdminCoursesService {
         bunpou: { created: 0, updated: 0 },
         kanji: { created: 0, updated: 0 },
         renshuu: { created: 0, updated: 0 },
+        reviewSections: { created: 0, updated: 0 },
       };
 
       if (dto.kotoba) {
@@ -364,6 +372,18 @@ export class AdminCoursesService {
           'question',
           ['question', 'correctAnswer'],
           'Renshuu',
+          mode === 'replace',
+        );
+      }
+      if (dto.reviewSections) {
+        result.reviewSections = await this.upsertSection(
+          (tx as any).lessonReviewSection,
+          lessonId,
+          dto.reviewSections,
+          (item) => this.toLessonReviewData(item),
+          'title',
+          ['title', 'content'],
+          'ReviewSection',
           mode === 'replace',
         );
       }
@@ -452,6 +472,9 @@ export class AdminCoursesService {
     }
     for (const item of dto.renshuu ?? []) {
       if (!item.id) this.requireFields('Renshuu', this.toRenshuuData(item), ['question', 'correctAnswer']);
+    }
+    for (const item of dto.reviewSections ?? []) {
+      if (!item.id) this.requireFields('ReviewSection', this.toLessonReviewData(item), ['title', 'content']);
     }
   }
 
@@ -544,6 +567,18 @@ export class AdminCoursesService {
       correctAnswer: dto.correctAnswer,
       explanation: dto.explanation,
       order: dto.order,
+    };
+  }
+
+  private toLessonReviewData(dto: LessonReviewSectionDto) {
+    return {
+      title: dto.title?.trim(),
+      content: dto.content?.trim(),
+      japaneseNote: dto.japaneseNote?.trim() || null,
+      uzbekNote: dto.uzbekNote?.trim() || null,
+      afterQuestionOrder: dto.afterQuestionOrder ?? 5,
+      order: dto.order ?? 1,
+      isPublished: dto.isPublished ?? true,
     };
   }
 
@@ -660,6 +695,213 @@ export class AdminCoursesService {
 
   async deleteRenshuuItem(id: string) {
     await this.prisma.renshuuItem.delete({ where: { id } });
+    return { success: true };
+  }
+
+  // LESSON REVIEW SECTIONS CRUD
+  async getLessonReviewSections(lessonId: string) {
+    const lesson = await this.prisma.lesson.findUnique({
+      where: { id: lessonId },
+      select: { id: true },
+    });
+    if (!lesson) throw new NotFoundException('Dars topilmadi');
+
+    return (this.prisma as any).lessonReviewSection.findMany({
+      where: { lessonId },
+      orderBy: [{ afterQuestionOrder: 'asc' }, { order: 'asc' }],
+    });
+  }
+
+  async saveLessonReviewSection(
+    lessonId: string,
+    dto: LessonReviewSectionDto,
+  ) {
+    const lesson = await this.prisma.lesson.findUnique({
+      where: { id: lessonId },
+      select: { id: true },
+    });
+    if (!lesson) throw new NotFoundException('Dars topilmadi');
+
+    const data = this.toLessonReviewData(dto);
+
+    if (dto.id) {
+      const existing = await (
+        this.prisma as any
+      ).lessonReviewSection.findUnique({
+        where: { id: dto.id },
+      });
+      if (!existing) {
+        throw new NotFoundException('Takrorlash boʻlimi topilmadi');
+      }
+      if (existing.lessonId !== lessonId) {
+        throw new BadRequestException(
+          'Takrorlash boʻlimi boshqa darsga tegishli',
+        );
+      }
+      return (this.prisma as any).lessonReviewSection.update({
+        where: { id: dto.id },
+        data: {
+          title: dto.title !== undefined ? data.title : existing.title,
+          content: dto.content !== undefined ? data.content : existing.content,
+          japaneseNote:
+            dto.japaneseNote !== undefined
+              ? data.japaneseNote
+              : existing.japaneseNote,
+          uzbekNote:
+            dto.uzbekNote !== undefined ? data.uzbekNote : existing.uzbekNote,
+          afterQuestionOrder:
+            dto.afterQuestionOrder !== undefined
+              ? data.afterQuestionOrder
+              : existing.afterQuestionOrder,
+          order: dto.order !== undefined ? data.order : existing.order,
+          isPublished:
+            dto.isPublished !== undefined
+              ? data.isPublished
+              : existing.isPublished,
+        },
+      });
+    }
+
+    this.requireFields('ReviewSection', data, ['title', 'content']);
+    return (this.prisma as any).lessonReviewSection.create({
+      data: { ...data, lessonId },
+    });
+  }
+
+  async reorderLessonReviewSections(lessonId: string, reviewIds: string[]) {
+    if (!Array.isArray(reviewIds) || reviewIds.length === 0) {
+      throw new BadRequestException('reviewIds boʻsh boʻlmasligi kerak');
+    }
+
+    const existing = await (
+      this.prisma as any
+    ).lessonReviewSection.findMany({
+      where: { lessonId, id: { in: reviewIds } },
+      select: { id: true },
+    });
+    if (existing.length !== reviewIds.length) {
+      throw new BadRequestException(
+        'Baʼzi takrorlash boʻlimlari ushbu darsga tegishli emas',
+      );
+    }
+
+    await this.prisma.$transaction(
+      reviewIds.map((id, idx) =>
+        (this.prisma as any).lessonReviewSection.update({
+          where: { id },
+          data: { order: idx + 1 },
+        }),
+      ),
+    );
+    return { success: true };
+  }
+
+  async deleteLessonReviewSection(lessonId: string, id: string) {
+    const existing = await (
+      this.prisma as any
+    ).lessonReviewSection.findUnique({
+      where: { id },
+    });
+    if (!existing) throw new NotFoundException('Takrorlash boʻlimi topilmadi');
+    if (existing.lessonId !== lessonId) {
+      throw new BadRequestException(
+        'Takrorlash boʻlimi boshqa darsga tegishli',
+      );
+    }
+    await (this.prisma as any).lessonReviewSection.delete({ where: { id } });
+    return { success: true };
+  }
+
+  // STAGE REVIEWS CRUD (5-LESSON COURSE ROADMAP REVIEWS)
+  async getStageReviews(courseId: string) {
+    const course = await this.prisma.course.findUnique({
+      where: { id: courseId },
+      select: { id: true },
+    });
+    if (!course) throw new NotFoundException('Kurs topilmadi');
+
+    return (this.prisma as any).stageReview.findMany({
+      where: { courseId },
+      orderBy: [{ stageNumber: 'asc' }, { order: 'asc' }],
+    });
+  }
+
+  async saveStageReview(courseId: string, dto: StageReviewDto) {
+    const course = await this.prisma.course.findUnique({
+      where: { id: courseId },
+      select: { id: true },
+    });
+    if (!course) throw new NotFoundException('Kurs topilmadi');
+
+    if (dto.moduleId) {
+      const mod = await this.prisma.courseModule.findUnique({
+        where: { id: dto.moduleId },
+        select: { courseId: true },
+      });
+      if (!mod || mod.courseId !== courseId) {
+        throw new BadRequestException('Modul ushbu kursga tegishli emas');
+      }
+    }
+
+    if (!Array.isArray(dto.questions) || dto.questions.length === 0) {
+      throw new BadRequestException('Kamida bitta savol boʻlishi shart');
+    }
+
+    const payload = {
+      courseId,
+      moduleId: dto.moduleId || null,
+      stageNumber: dto.stageNumber,
+      title: dto.title.trim(),
+      subtitle: dto.subtitle?.trim() || null,
+      rewardCoins: dto.rewardCoins ?? 50,
+      passingPercent: dto.passingPercent ?? 70,
+      questions: dto.questions.map((q, idx) => ({
+        id: q.id || `q-${idx + 1}`,
+        prompt: q.prompt.trim(),
+        options: (q.options || []).map((o) => o.trim()).filter(Boolean),
+        correctAnswer: q.correctAnswer.trim(),
+        explanation: q.explanation?.trim() || null,
+        grammarRef: q.grammarRef?.trim() || null,
+      })),
+      order: dto.order ?? dto.stageNumber,
+      isPublished: dto.isPublished ?? true,
+    };
+
+    if (dto.id) {
+      const existing = await (this.prisma as any).stageReview.findUnique({
+        where: { id: dto.id },
+      });
+      if (!existing) throw new NotFoundException('Bosqich testi topilmadi');
+      if (existing.courseId !== courseId) {
+        throw new BadRequestException('Bosqich testi boshqa kursga tegishli');
+      }
+      return (this.prisma as any).stageReview.update({
+        where: { id: dto.id },
+        data: payload,
+      });
+    }
+
+    return (this.prisma as any).stageReview.upsert({
+      where: {
+        courseId_stageNumber: {
+          courseId,
+          stageNumber: dto.stageNumber,
+        },
+      },
+      update: payload,
+      create: payload,
+    });
+  }
+
+  async deleteStageReview(courseId: string, id: string) {
+    const existing = await (this.prisma as any).stageReview.findUnique({
+      where: { id },
+    });
+    if (!existing) throw new NotFoundException('Bosqich testi topilmadi');
+    if (existing.courseId !== courseId) {
+      throw new BadRequestException('Bosqich testi boshqa kursga tegishli');
+    }
+    await (this.prisma as any).stageReview.delete({ where: { id } });
     return { success: true };
   }
 }

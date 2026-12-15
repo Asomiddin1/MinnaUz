@@ -49,12 +49,6 @@ export function AdminHeader({
         sub: t?.admin?.header?.breadcrumbs?.subscriptionsSub || 'PRO foydalanuvchilar va toʻlovlar',
       };
     }
-    if (pathname.includes('/admin/banners')) {
-      return {
-        title: t?.admin?.header?.breadcrumbs?.banners || 'Bannerlar',
-        sub: t?.admin?.header?.breadcrumbs?.bannersSub || 'Eʼlonlar va aksiyalar boshqaruvi',
-      };
-    }
     if (pathname.includes('/admin/notifications')) {
       return {
         title: t?.admin?.header?.breadcrumbs?.notifications || 'Xabarnomalar',

@@ -23,10 +23,10 @@ export default function DashboardLayout({
 
   if (isLoading) {
     return (
-      <div className="grid min-h-screen place-items-center bg-[#0A0F1C]">
+      <div className="grid min-h-screen place-items-center bg-background">
         <div className="flex flex-col items-center gap-3">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#FF5A1F] border-t-transparent" />
-          <p className="text-[13px] text-[#94A3B8]">Yuklanmoqda...</p>
+          <p className="text-[13px] text-muted-foreground">Yuklanmoqda...</p>
         </div>
       </div>
     );

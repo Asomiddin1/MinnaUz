@@ -1,5 +1,6 @@
 import type { JlptLevel } from '@/components/dashboard/tab-context';
 import type { LevelCurriculumConfig } from './types';
+import { BEGINNER_CURRICULUM } from './beginner';
 import { N5_CURRICULUM } from './n5';
 import { N4_CURRICULUM } from './n4';
 import { N3_CURRICULUM } from './n3';
@@ -16,6 +17,7 @@ export type {
 } from './types';
 
 export const CURRICULUM_CONFIGS: Record<JlptLevel, LevelCurriculumConfig> = {
+  BEGINNER: BEGINNER_CURRICULUM,
   N5: N5_CURRICULUM,
   N4: N4_CURRICULUM,
   N3: N3_CURRICULUM,

@@ -32,22 +32,69 @@ export function registerLearningProgressTools(
     server,
     getContext,
     'update_lesson_progress',
-    'Update completed lesson sections, quiz score, or completion status for the authenticated student.',
+    'Update completed study sections (video, kotoba, bunpou, kanji, kaiwa) and last visited section for the authenticated student. Lesson completion requires passing the quiz via submit_lesson_quiz.',
     { tier: 2, requiredScopes: ['write:progress'] },
     {
       courseId: z.string().describe('Course ID or slug'),
       lessonId: z.string().describe('Lesson UUID'),
-      completedSections: z.array(z.string()).optional().describe('e.g. ["kotoba", "bunpou", "kanji"]'),
-      quizScore: z.number().min(0).max(100).optional(),
-      isCompleted: z.boolean().optional(),
+      completedSections: z
+        .array(z.enum(['video', 'kotoba', 'bunpou', 'kanji', 'kaiwa']))
+        .optional()
+        .describe('e.g. ["kotoba", "bunpou", "kanji"]'),
+      lastSection: z
+        .enum(['video', 'kotoba', 'bunpou', 'kanji', 'kaiwa', 'renshuu'])
+        .optional()
+        .describe('Last visited section for resume learning'),
     },
-    async ({ courseId, lessonId, completedSections, quizScore, isCompleted }, context) =>
+    async ({ courseId, lessonId, completedSections, lastSection }, context) =>
       apiClient.updateLessonProgress(
         courseId,
         lessonId,
-        { completedSections, quizScore, isCompleted },
+        { completedSections, lastSection },
         context.rawBearerToken!
       )
+  );
+
+  registerProtectedTool(
+    server,
+    getContext,
+    'submit_lesson_quiz',
+    'Submit Renshuu quiz answers for server-side grading, Uzbek mistake analysis, and lesson completion (>= 70%).',
+    { tier: 2, requiredScopes: ['write:progress'] },
+    {
+      courseId: z.string().describe('Course ID or slug'),
+      lessonId: z.string().describe('Lesson UUID'),
+      answers: z
+        .array(
+          z.object({
+            questionId: z.string(),
+            selectedAnswer: z.string(),
+          })
+        )
+        .describe('Array of { questionId, selectedAnswer }'),
+      idempotencyKey: z.string().optional().describe('Optional idempotency key for safe retries'),
+    },
+    async ({ courseId, lessonId, answers, idempotencyKey }, context) =>
+      apiClient.submitLessonQuiz(
+        courseId,
+        lessonId,
+        { answers, idempotencyKey },
+        context.rawBearerToken!
+      )
+  );
+
+  registerProtectedTool(
+    server,
+    getContext,
+    'get_lesson_quiz_attempts',
+    'Get past quiz attempt history and mistake analysis for a lesson.',
+    { tier: 1, requiredScopes: ['read:progress'] },
+    {
+      courseId: z.string().describe('Course ID or slug'),
+      lessonId: z.string().describe('Lesson UUID'),
+    },
+    async ({ courseId, lessonId }, context) =>
+      apiClient.getLessonQuizAttempts(courseId, lessonId, context.rawBearerToken!)
   );
 
   registerProtectedTool(

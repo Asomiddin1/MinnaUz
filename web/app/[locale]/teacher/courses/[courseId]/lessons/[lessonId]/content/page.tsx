@@ -300,7 +300,7 @@ export default function TeacherLessonContentPage() {
     setROpt2(opts[1] || '');
     setROpt3(opts[2] || '');
     setROpt4(opts[3] || '');
-    setRCorrectAnswer(item.correctAnswer);
+    setRCorrectAnswer(item.correctAnswer || '');
     setRExplanation(item.explanation || '');
     setRenshuuModalOpen(true);
   };

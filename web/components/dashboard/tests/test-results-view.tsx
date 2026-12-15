@@ -15,7 +15,7 @@ import {
   Share2,
   Flame,
 } from 'lucide-react';
-import { TestSubmitResponse } from '@/lib/api';
+import { api, TestSubmitResponse } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
 import { getMediaUrl } from '@/components/shared/user-avatar';
 
@@ -27,6 +27,44 @@ interface TestResultsViewProps {
 export function TestResultsView({ result, onRetake }: TestResultsViewProps) {
   const { lang } = useLang();
   const [filter, setFilter] = React.useState<'ALL' | 'CORRECT' | 'WRONG'>('ALL');
+  const [aiExplanations, setAiExplanations] = React.useState<
+    Record<string, { whyWrong: string; whyCorrect: string; tip: string; loading?: boolean }>
+  >({});
+
+  const handleAskAi = async (
+    questionId: string,
+    question: string,
+    userAnswer: string,
+    correctAnswer: string,
+    existingExplanation?: string | null,
+  ) => {
+    setAiExplanations((prev) => ({
+      ...prev,
+      [questionId]: { whyWrong: '', whyCorrect: '', tip: '', loading: true },
+    }));
+    try {
+      const res = await api.explainMistake({
+        question,
+        userAnswer,
+        correctAnswer,
+        explanation: existingExplanation || undefined,
+      });
+      setAiExplanations((prev) => ({
+        ...prev,
+        [questionId]: { ...res, loading: false },
+      }));
+    } catch {
+      setAiExplanations((prev) => ({
+        ...prev,
+        [questionId]: {
+          whyWrong: 'AI bilan bogʻlanishda xatolik yuz berdi.',
+          whyCorrect: `Toʻgʻri javob: "${correctAnswer}"`,
+          tip: 'Mavzuni qayta takrorlab koʻring.',
+          loading: false,
+        },
+      }));
+    }
+  };
 
   const totalQuestions = result.answers?.length || 0;
   const correctCount = result.answers?.filter((a) => a.isCorrect).length || 0;
@@ -378,16 +416,83 @@ export function TestResultsView({ result, onRetake }: TestResultsViewProps) {
                 })}
               </div>
 
-              {/* Uzbek Explanation */}
-              {item.explanation && (
-                <div className="rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-xs text-foreground space-y-1">
-                  <div className="flex items-center gap-1.5 text-primary font-bold">
+              {/* Mistake Analysis & Uzbek Explanation */}
+              {(item.whyWrong || item.whyCorrect || item.relatedRule || item.explanation) && (
+                <div className="uzbek-translation-box p-3.5 text-xs space-y-1.5">
+                  <div className="uzbek-translation-label flex items-center gap-1.5 font-bold">
                     <Sparkles className="h-3.5 w-3.5" />
-                    <span>Oʻzbek tilidagi tushuntirish:</span>
+                    <span>
+                      {item.isCorrect ? 'Oʻzbek tilidagi tushuntirish' : 'Xatolar ustida ishlash'}
+                    </span>
                   </div>
-                  <p className="leading-relaxed text-muted-foreground">
-                    {item.explanation}
-                  </p>
+                  {!item.isCorrect && item.whyWrong && (
+                    <p className="leading-relaxed text-foreground">
+                      <span className="font-bold text-destructive">Nega xato: </span>
+                      {item.whyWrong}
+                    </p>
+                  )}
+                  {item.whyCorrect && (
+                    <p className="leading-relaxed text-foreground">
+                      <span className="uzbek-translation-label font-bold">Nega toʻgʻri: </span>
+                      {item.whyCorrect}
+                    </p>
+                  )}
+                  {item.relatedRule && (
+                    <p className="leading-relaxed text-foreground">
+                      <span className="font-bold text-primary">Tegishli qoida: </span>
+                      {item.relatedRule}
+                    </p>
+                  )}
+                  {item.explanation && !item.whyCorrect && (
+                    <p className="leading-relaxed text-foreground">{item.explanation}</p>
+                  )}
+                </div>
+              )}
+
+              {!item.isCorrect && (
+                <div>
+                  {!aiExplanations[item.questionId] ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleAskAi(
+                          item.questionId,
+                          item.questionText,
+                          item.selectedAnswer || '',
+                          item.correctAnswer,
+                          item.explanation,
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>AI Senseidan chuqurroq tushuntirish soʻrash</span>
+                    </button>
+                  ) : aiExplanations[item.questionId].loading ? (
+                    <div className="p-3 rounded-xl bg-purple-500/5 border border-purple-500/20 text-xs text-purple-700 dark:text-purple-300 flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 animate-spin" />
+                      <span>AI Sensei tahlil qilmoqda...</span>
+                    </div>
+                  ) : (
+                    <div className="p-3.5 rounded-xl bg-purple-500/5 border border-purple-500/20 text-xs space-y-1.5">
+                      <div className="flex items-center gap-1.5 font-bold text-purple-700 dark:text-purple-300">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>AI Sensei izohi</span>
+                      </div>
+                      <p className="text-foreground/90">
+                        <span className="font-semibold text-destructive">Xato sababi: </span>
+                        {aiExplanations[item.questionId].whyWrong}
+                      </p>
+                      <p className="text-foreground/90">
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-400">Qoida: </span>
+                        {aiExplanations[item.questionId].whyCorrect}
+                      </p>
+                      <p className="text-foreground/90">
+                        <span className="font-semibold text-primary">Maslahat: </span>
+                        {aiExplanations[item.questionId].tip}
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

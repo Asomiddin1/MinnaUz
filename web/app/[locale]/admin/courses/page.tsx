@@ -19,6 +19,7 @@ import {
   GraduationCap,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { invalidateDashboardCache } from '@/lib/dashboard-cache';
 import { useLang } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { UserAvatar } from '@/components/shared/user-avatar';
@@ -121,6 +122,7 @@ export default function AdminCoursesPage() {
           isPublished: form.isPublished,
         });
       }
+      invalidateDashboardCache();
       setCourseModalOpen(false);
       loadData();
     } catch (err: any) {
@@ -242,7 +244,7 @@ export default function AdminCoursesPage() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="rounded-lg bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary">
-                      JLPT {c.level}
+                      {c.level === 'BEGINNER' ? 'Boshlangʻich' : `JLPT ${c.level}`}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
@@ -366,6 +368,7 @@ export default function AdminCoursesPage() {
                     onChange={(e) => setForm({ ...form, level: e.target.value })}
                     className="w-full px-4 py-2.5 rounded-xl bg-secondary/40 border border-border text-[14px] text-foreground focus:outline-none focus:border-primary"
                   >
+                    <option value="BEGINNER">Boshlangʻich (Hiragana &amp; Katakana)</option>
                     <option value="N5">JLPT N5</option>
                     <option value="N4">JLPT N4</option>
                     <option value="N3">JLPT N3</option>

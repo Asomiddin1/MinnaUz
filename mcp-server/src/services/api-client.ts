@@ -400,7 +400,7 @@ export class MinnaUzApiClient {
   async updateLessonProgress(
     courseId: string,
     lessonId: string,
-    dto: { completedSections?: string[]; quizScore?: number; isCompleted?: boolean },
+    dto: { completedSections?: string[]; lastSection?: string },
     token: string
   ) {
     try {
@@ -412,6 +412,39 @@ export class MinnaUzApiClient {
       return response.data;
     } catch (error) {
       this.handleError(error, `updating lesson progress for ${lessonId}`);
+    }
+  }
+
+  async submitLessonQuiz(
+    courseId: string,
+    lessonId: string,
+    dto: {
+      answers: Array<{ questionId: string; selectedAnswer: string }>;
+      idempotencyKey?: string;
+    },
+    token: string
+  ) {
+    try {
+      const response = await this.client.post(
+        resolveApiPath(`/courses/${courseId}/lessons/${lessonId}/renshuu/submit`),
+        dto,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `submitting quiz for lesson ${lessonId}`);
+    }
+  }
+
+  async getLessonQuizAttempts(courseId: string, lessonId: string, token: string) {
+    try {
+      const response = await this.client.get(
+        resolveApiPath(`/courses/${courseId}/lessons/${lessonId}/renshuu/attempts`),
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error, `fetching quiz attempts for lesson ${lessonId}`);
     }
   }
 
@@ -967,7 +1000,7 @@ export class MinnaUzApiClient {
   async adminSaveContentItem(
     courseId: string,
     lessonId: string,
-    type: 'kotoba' | 'bunpou' | 'kanji' | 'renshuu',
+    type: 'kotoba' | 'bunpou' | 'kanji' | 'renshuu' | 'reviews',
     data: Record<string, unknown>,
     token: string
   ) {
@@ -986,7 +1019,7 @@ export class MinnaUzApiClient {
   async adminDeleteContentItem(
     courseId: string,
     lessonId: string,
-    type: 'kotoba' | 'bunpou' | 'kanji' | 'renshuu',
+    type: 'kotoba' | 'bunpou' | 'kanji' | 'renshuu' | 'reviews',
     id: string,
     token: string
   ) {

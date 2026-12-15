@@ -28,10 +28,10 @@ export function StageSign({ stage, isActive }: StageHeaderProps) {
 
       {/* Wooden Japanese Signpost Plaque */}
       <div
-        className={`relative flex items-center justify-between gap-3.5 rounded-[16px] border px-4 sm:px-5 py-3.5 shadow-[0_14px_30px_-14px_rgba(0,0,0,0.8)] transition-colors ${
+        className={`relative flex items-center justify-between gap-3.5 rounded-[16px] border px-4 sm:px-5 py-3.5 shadow-sm transition-colors ${
           isActive
-            ? 'border-[#8C6239]/55 bg-gradient-to-b from-[#231B16] via-[#171B26] to-[#111827]'
-            : 'border-[#6E4E32]/35 bg-gradient-to-b from-[#1D1714] via-[#131824] to-[#111827]'
+            ? 'border-[#8C6239]/55 bg-card dark:bg-gradient-to-b dark:from-[#231B16] dark:via-[#171B26] dark:to-[#111827]'
+            : 'border-border bg-card dark:border-[#6E4E32]/35 dark:bg-gradient-to-b dark:from-[#1D1714] dark:via-[#131824] dark:to-[#111827]'
         }`}
       >
         {/* Decorative wooden corner rivets */}
@@ -39,7 +39,7 @@ export function StageSign({ stage, isActive }: StageHeaderProps) {
         <span aria-hidden className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-[#8C6239]/60" />
 
         <div className="flex items-center gap-3 min-w-0">
-          <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/[0.08] bg-[#0A0F1C]">
+          <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-border bg-secondary">
             <Image
               src={stage.illustration}
               alt={stage.placeName}
@@ -52,18 +52,18 @@ export function StageSign({ stage, isActive }: StageHeaderProps) {
           <div className="min-w-0 space-y-0.5">
             {/* Stage label: neutral background with orange text/icon only */}
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#0A0F1C] px-2.5 py-0.5 text-[11px] font-bold text-[#FF5A1F]">
+              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2.5 py-0.5 text-[11px] font-bold text-[#FF5A1F]">
                 <Compass className="h-3 w-3 text-[#FF5A1F]" />
                 <span>
                   {stage.stageNumber}-bosqich · {stage.placeName} · {doneCount}/{totalCount}
                 </span>
               </span>
-              <span className="font-jp text-[11px] font-semibold text-[#94A3B8]">
+              <span className="font-jp text-[11px] font-semibold text-muted-foreground">
                 {stage.placeJapanese}
               </span>
             </div>
 
-            <p className="text-xs sm:text-[13px] font-semibold text-[#F1F5F9] truncate">
+            <p className="text-xs sm:text-[13px] font-semibold text-foreground truncate">
               {stage.subtitle}
             </p>
           </div>
