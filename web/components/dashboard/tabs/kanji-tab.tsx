@@ -52,13 +52,15 @@ export function KanjiTab() {
   const [isPro, setIsPro] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
 
-  // Filters (sync with Level Bar)
+  // Filters (sync with Level Bar; BEGINNER maps cleanly to ALL kanji)
   const [search, setSearch] = React.useState('');
-  const [selectedLevel, setSelectedLevel] = React.useState<string>(activeLevel);
+  const [selectedLevel, setSelectedLevel] = React.useState<string>(
+    activeLevel === 'BEGINNER' ? 'ALL' : activeLevel,
+  );
   const [selectedStatusFilter, setSelectedStatusFilter] = React.useState<string>('ALL');
 
   React.useEffect(() => {
-    setSelectedLevel(activeLevel);
+    setSelectedLevel(activeLevel === 'BEGINNER' ? 'ALL' : activeLevel);
     setCurrentCardIndex(0);
   }, [activeLevel]);
 
@@ -285,40 +287,40 @@ export function KanjiTab() {
 
         {/* Mode Switch Buttons */}
         <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-secondary/60 border border-border/60 self-start md:self-auto shrink-0 shadow-2xs">
-          <button
-            type="button"
-            onClick={() => setActiveMode('CATALOG')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeMode === 'CATALOG'
-                ? 'bg-card text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Type className="h-4 w-4 text-primary" />
-            <span>{kDict?.catalog || 'Kanji Qomusi'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveMode('FLASHCARDS');
-              setIsCardFlipped(false);
-              setCurrentCardIndex(0);
-            }}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeMode === 'FLASHCARDS'
-                ? 'bg-card text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Layers className="h-4 w-4 text-amber-500" />
-            <span>{kDict?.flashcards || 'Flashcard Yodlash'}</span>
-            {stats.totalSaved > 0 && (
-              <span className="px-1.5 py-0.2 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-black">
-                {stats.totalSaved}
-              </span>
-            )}
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setActiveMode('CATALOG')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeMode === 'CATALOG'
+                  ? 'bg-card text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Type className="h-4 w-4 text-primary" />
+              <span>{kDict?.catalog || 'Kanji Qomusi'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveMode('FLASHCARDS');
+                setIsCardFlipped(false);
+                setCurrentCardIndex(0);
+              }}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeMode === 'FLASHCARDS'
+                  ? 'bg-card text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Layers className="h-4 w-4 text-amber-500" />
+              <span>{kDict?.flashcards || 'Flashcard Yodlash'}</span>
+              {stats.totalSaved > 0 && (
+                <span className="px-1.5 py-0.2 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-black">
+                  {stats.totalSaved}
+                </span>
+              )}
+            </button>
+          </div>
       </div>
 
       {/* Mini Stats Bar */}
@@ -495,7 +497,7 @@ export function KanjiTab() {
                         : 'bg-secondary/40 text-muted-foreground hover:text-foreground hover:bg-secondary'
                     }`}
                   >
-                    {lvl === 'ALL' ? (kDict?.allLevels || 'Barchasi') : lvl}
+                    {lvl === 'ALL' ? kDict?.allLevels || 'Barchasi' : lvl}
                   </button>
                 ))}
               </div>

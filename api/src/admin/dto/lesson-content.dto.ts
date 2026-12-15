@@ -295,6 +295,154 @@ export class RenshuuItemDto {
   order?: number;
 }
 
+export class LessonReviewSectionDto {
+  @ApiPropertyOptional({ description: 'Mavjud review boʻlimi ID (update uchun)' })
+  @IsOptional()
+  @IsString()
+  id?: string;
+
+  @ApiPropertyOptional({ description: 'Sarlavha', example: '1–5 savollar boʻyicha takrorlash' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  title?: string;
+
+  @ApiPropertyOptional({ description: 'Asosiy takrorlash matni (Oʻzbekcha)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  content?: string;
+
+  @ApiPropertyOptional({ description: 'Yaponcha misol yoki qoida' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_TEXT)
+  japaneseNote?: string;
+
+  @ApiPropertyOptional({ description: 'Oʻzbekcha qisqa eslatma' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_TEXT)
+  uzbekNote?: string;
+
+  @ApiPropertyOptional({ description: 'Qaysi savoldan keyin chiqishi (5, 10, 15...)', example: 5 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  afterQuestionOrder?: number;
+
+  @ApiPropertyOptional({ description: 'Tartib raqami', example: 1 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  order?: number;
+
+  @ApiPropertyOptional({ description: 'Nashr qilinganmi', example: true })
+  @IsOptional()
+  @IsBoolean()
+  isPublished?: boolean;
+}
+
+export class ReorderReviewSectionsDto {
+  @ApiPropertyOptional({ description: 'Tartiblangan review section ID lari' })
+  @IsArray()
+  @IsString({ each: true })
+  reviewIds: string[];
+}
+
+export class StageReviewQuestionDto {
+  @ApiPropertyOptional({ description: 'Savol ID' })
+  @IsOptional()
+  @IsString()
+  id?: string;
+
+  @ApiPropertyOptional({ description: 'Savol matni' })
+  @IsString()
+  @MaxLength(MAX_TEXT)
+  prompt: string;
+
+  @ApiPropertyOptional({ description: 'Variantlar roʻyxati' })
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  options: string[];
+
+  @ApiPropertyOptional({ description: 'Toʻgʻri javob matni' })
+  @IsString()
+  @MaxLength(MAX_TEXT)
+  correctAnswer: string;
+
+  @ApiPropertyOptional({ description: 'Oʻzbekcha tushuntirish' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_TEXT)
+  explanation?: string;
+
+  @ApiPropertyOptional({ description: 'Bogʻliq grammatika/lugʻat qoidasi' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  grammarRef?: string;
+}
+
+export class StageReviewDto {
+  @ApiPropertyOptional({ description: 'Mavjud StageReview ID (update uchun)' })
+  @IsOptional()
+  @IsString()
+  id?: string;
+
+  @ApiPropertyOptional({ description: 'Bogʻliq modul ID' })
+  @IsOptional()
+  @IsString()
+  moduleId?: string;
+
+  @ApiPropertyOptional({ description: 'Bosqich raqami (1 = 1–5 darslar, 2 = 6–10 darslar)', example: 1 })
+  @IsInt()
+  @Min(1)
+  stageNumber: number;
+
+  @ApiPropertyOptional({ description: 'Bosqich testi sarlavhasi' })
+  @IsString()
+  @MaxLength(300)
+  title: string;
+
+  @ApiPropertyOptional({ description: 'Qisqa tavsif' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  subtitle?: string;
+
+  @ApiPropertyOptional({ description: 'Mukofot tangalari', example: 50 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  rewardCoins?: number;
+
+  @ApiPropertyOptional({ description: 'Oʻtish foizi', example: 70 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  passingPercent?: number;
+
+  @ApiPropertyOptional({ description: 'Savollar roʻyxati', type: [StageReviewQuestionDto] })
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => StageReviewQuestionDto)
+  questions: StageReviewQuestionDto[];
+
+  @ApiPropertyOptional({ description: 'Tartib raqami', example: 1 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  order?: number;
+
+  @ApiPropertyOptional({ description: 'Nashr qilinganmi', example: true })
+  @IsOptional()
+  @IsBoolean()
+  isPublished?: boolean;
+}
+
 export class BulkLessonContentDto {
   @ApiPropertyOptional({
     description: 'true boʻlsa hech narsa yozilmaydi, faqat tekshiriladi',
@@ -345,4 +493,12 @@ export class BulkLessonContentDto {
   @ValidateNested({ each: true })
   @Type(() => RenshuuItemDto)
   renshuu?: RenshuuItemDto[];
+
+  @ApiPropertyOptional({ description: 'Takrorlash boʻlimlari', type: [LessonReviewSectionDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => LessonReviewSectionDto)
+  reviewSections?: LessonReviewSectionDto[];
 }

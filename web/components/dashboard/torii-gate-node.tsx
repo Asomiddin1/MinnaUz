@@ -42,7 +42,7 @@ export function ToriiGate({
         whileTap={shouldReduceMotion ? undefined : { scale: 0.95, y: 4 }}
         transition={{ type: 'spring', stiffness: 300, damping: 25 }}
         aria-label={`${label}, +${rewardCoins} tanga`}
-        className="group relative flex flex-col items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A1F] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0F1C] rounded-2xl p-1"
+        className="group relative flex flex-col items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A1F] focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-2xl p-1"
       >
         {/* Stylized 3D Torii Gate */}
         <div className="relative h-[82px] w-[104px]">
@@ -135,10 +135,10 @@ export function ToriiGate({
         </div>
 
         {/* Label: "Bosqich testi · +50 tanga" */}
-        <span className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#111827]/95 px-3 py-1 text-xs font-bold text-[#F1F5F9] shadow-md group-hover:border-[#F5B942]/45 transition-colors">
+        <span className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1 text-xs font-bold text-foreground shadow-sm group-hover:border-amber-500/45 transition-colors">
           <span>{label}</span>
-          <span className="text-[#94A3B8]">·</span>
-          <span className="inline-flex items-center gap-1 text-[#F5B942]">
+          <span className="text-muted-foreground">·</span>
+          <span className="inline-flex items-center gap-1 text-amber-600 dark:text-[#F5B942]">
             <CoinIcon size={14} />
             <span>+{rewardCoins} tanga</span>
           </span>

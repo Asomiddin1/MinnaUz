@@ -87,7 +87,7 @@ export interface User {
   role: 'USER' | 'TEACHER' | 'ADMIN' | 'SUPER_ADMIN';
   isVerified?: boolean;
   isPro?: boolean;
-  currentLevel?: 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | null;
+  currentLevel?: 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | null;
 }
 
 export interface AdminUserItem extends User {
@@ -141,7 +141,7 @@ export interface ActiveCourseStats {
   id: string;
   slug: string;
   title: string;
-  level: 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'OTHER';
+  level: 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'OTHER';
   totalLessons: number;
   completedLessons: number;
   progressPercent: number;
@@ -178,14 +178,14 @@ export interface UserStudyTimeStats {
 }
 
 export interface UserStudyPlan {
-  targetLevel: 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'OTHER';
+  targetLevel: 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'OTHER';
   weeklyGoalHours: number;
   dailyMinutes: number;
   targetMonths: number;
   isConfigured: boolean;
   japanReason?: string | null;
   learningGoal?: string | null;
-  currentLevel?: 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | null;
+  currentLevel?: 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | null;
   studyRhythm?: string | null;
   mainCourseId?: string | null;
   completedAt?: string | null;
@@ -211,26 +211,6 @@ export interface OnboardingResult {
   } | null;
 }
 
-export interface BannerItem {
-  id: string;
-  title: string;
-  desc: string;
-  tag: string;
-  tagIcon: string;
-  image: string;
-  btnText: string;
-  btnUrl?: string | null;
-  btnIcon: string;
-  actionType: 'LINK' | 'PLAN_MODAL' | 'NOTIFICATION_DETAIL';
-  notificationId?: string | null;
-  order: number;
-  isActive: boolean;
-  isDismissible: boolean;
-  targetAudience: 'ALL' | 'USER' | 'TEACHER';
-  notification?: NotificationItem | null;
-  createdAt: string;
-}
-
 export interface NotificationItem {
   id: string;
   title: string;
@@ -248,23 +228,6 @@ export interface NotificationItem {
   readAt?: string | null;
   readCount?: number;
   hasBanner?: boolean;
-}
-
-export interface CreateBannerDto {
-  title: string;
-  desc: string;
-  tag?: string;
-  tagIcon?: string;
-  image?: string;
-  btnText?: string;
-  btnUrl?: string;
-  btnIcon?: string;
-  actionType?: 'LINK' | 'PLAN_MODAL' | 'NOTIFICATION_DETAIL';
-  notificationId?: string;
-  order?: number;
-  isActive?: boolean;
-  isDismissible?: boolean;
-  targetAudience?: 'ALL' | 'USER' | 'TEACHER';
 }
 
 export interface CreateNotificationDto {
@@ -337,7 +300,7 @@ export interface CourseListItem {
   title: string;
   slug: string;
   description?: string;
-  level: 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'OTHER';
+  level: 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'OTHER';
   coverImage?: string;
   author?: {
     id: string;
@@ -358,6 +321,8 @@ export interface CourseLessonSummary {
   slug?: string;
   order: number;
   summary?: string;
+  videoUrl?: string | null;
+  hasVideo?: boolean;
   status: 'COMPLETED' | 'CURRENT' | 'LOCKED' | 'AVAILABLE';
   isCompleted: boolean;
   isLocked?: boolean;
@@ -387,7 +352,7 @@ export interface CourseDetailsResponse {
   title: string;
   slug: string;
   description?: string;
-  level: 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'OTHER';
+  level: 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'OTHER';
   coverImage?: string;
   author?: {
     id: string;
@@ -399,6 +364,8 @@ export interface CourseDetailsResponse {
   completedLessons: number;
   progressPercent: number;
   modules: CourseModuleDetails[];
+  stageReviews?: StageReviewItem[];
+  passedStageNumbers?: number[];
 }
 
 export type FlashcardStatus = 'LEARNING' | 'MASTERED';
@@ -537,7 +504,29 @@ export interface GlobalSearchResult {
   };
 }
 
-export type JlptLevel = 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'OTHER';
+export type JlptLevel = 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'OTHER';
+
+export type KanaScript = 'HIRAGANA' | 'KATAKANA';
+export type KanaLearningStatus = 'UNLEARNED' | 'LEARNING' | 'LEARNED' | 'MASTERED';
+
+export interface KanaProgressItem {
+  id: string;
+  kana: string;
+  script: KanaScript;
+  romaji: string;
+  status: Exclude<KanaLearningStatus, 'UNLEARNED'>;
+  practiceCount: number;
+  lastPracticedAt: string;
+}
+
+export interface KanaProgressResponse {
+  items: KanaProgressItem[];
+  stats: {
+    hiraganaLearned: number;
+    katakanaLearned: number;
+    totalLearned: number;
+  };
+}
 export type JlptCategory = 'MOCK_EXAM' | 'VOCABULARY_KANJI' | 'GRAMMAR_READING' | 'LISTENING';
 
 export interface JlptTestItem {
@@ -602,6 +591,9 @@ export interface EvaluatedAnswerItem {
   selectedAnswer: string | null;
   correctAnswer: string;
   explanation?: string | null;
+  whyWrong?: string | null;
+  whyCorrect?: string | null;
+  relatedRule?: string | null;
   isCorrect: boolean;
   points: number;
 }
@@ -848,9 +840,109 @@ export interface RenshuuItem {
   question: string;
   audioUrl?: string;
   options?: string[];
-  correctAnswer: string;
+  correctAnswer?: string;
   explanation?: string;
   order: number;
+}
+
+export interface LessonReviewSectionItem {
+  id: string;
+  lessonId: string;
+  title: string;
+  content: string;
+  japaneseNote?: string | null;
+  uzbekNote?: string | null;
+  afterQuestionOrder: number;
+  order: number;
+  isPublished: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface LessonQuizEvaluatedAnswer {
+  questionId: string;
+  questionNumber?: number;
+  type?: string;
+  question: string;
+  options: string[];
+  selectedAnswer: string | null;
+  correctAnswer: string;
+  isCorrect: boolean;
+  whyWrong?: string | null;
+  whyCorrect?: string | null;
+  relatedRule?: string | null;
+  explanationUz?: string | null;
+}
+
+export interface LessonQuizAttemptItem {
+  id: string;
+  score: number;
+  correctCount: number;
+  totalCount: number;
+  isPassed: boolean;
+  answers: LessonQuizEvaluatedAnswer[];
+  createdAt: string;
+}
+
+export interface LessonQuizSubmitResponse {
+  attemptId: string;
+  lessonId: string;
+  score: number;
+  correctCount: number;
+  totalCount: number;
+  passed: boolean;
+  perfect: boolean;
+  passingScore: number;
+  earnedCoins: number;
+  alreadyProcessed?: boolean;
+  isCompleted: boolean;
+  answers: LessonQuizEvaluatedAnswer[];
+  createdAt: string;
+}
+
+export interface StageReviewQuestionItem {
+  id?: string;
+  prompt: string;
+  options: string[];
+  correctAnswer?: string;
+  explanation?: string | null;
+  grammarRef?: string | null;
+}
+
+export interface StageReviewItem {
+  id: string;
+  courseId?: string;
+  moduleId?: string | null;
+  stageNumber: number;
+  title: string;
+  subtitle?: string | null;
+  rewardCoins: number;
+  passingPercent: number;
+  questions: StageReviewQuestionItem[];
+  order?: number;
+  isPublished?: boolean;
+}
+
+export interface StageReviewSubmitResponse {
+  attemptId: string;
+  stageNumber: number;
+  score: number;
+  correctCount: number;
+  totalCount: number;
+  passed: boolean;
+  passingPercent: number;
+  earnedCoins: number;
+  alreadyProcessed?: boolean;
+  answers: Array<{
+    questionIndex: number;
+    prompt: string;
+    options: string[];
+    selectedAnswer: string | null;
+    correctAnswer: string;
+    isCorrect: boolean;
+    explanation?: string | null;
+    grammarRef?: string | null;
+  }>;
 }
 
 export interface DailyQuestItem {
@@ -928,13 +1020,17 @@ export interface LessonDetailsResponse {
     bunpou: BunpouItem[];
     kanji: KanjiItem[];
     renshuu: RenshuuItem[];
+    reviewSections?: LessonReviewSectionItem[];
   };
   userProgress: {
     completedSections: string[];
+    lastSection?: string | null;
     quizScore?: number | null;
     isCompleted: boolean;
+    completedAt?: string | null;
     lastStudiedAt?: string;
   };
+  quizAttempts?: LessonQuizAttemptItem[];
 }
 
 class ApiClient {
@@ -1234,48 +1330,6 @@ class ApiClient {
     return this.request<WeeklyLeaderboardResponse>('/courses/leaderboard/weekly');
   }
 
-  // === BANNERS API ===
-  async getBanners() {
-    return this.request<BannerItem[]>('/banners');
-  }
-
-  async getAllBannersAdmin() {
-    return this.request<BannerItem[]>('/banners/admin');
-  }
-
-  async createBanner(data: CreateBannerDto) {
-    return this.request<BannerItem>('/banners/admin', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  }
-
-  async updateBanner(id: string, data: Partial<CreateBannerDto>) {
-    return this.request<BannerItem>(`/banners/admin/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
-  }
-
-  async toggleBannerActive(id: string) {
-    return this.request<BannerItem>(`/banners/admin/${id}/toggle`, {
-      method: 'PATCH',
-    });
-  }
-
-  async reorderBanners(bannerIds: string[]) {
-    return this.request<{ success: boolean; message: string }>('/banners/admin/reorder', {
-      method: 'PUT',
-      body: JSON.stringify({ bannerIds }),
-    });
-  }
-
-  async deleteBanner(id: string) {
-    return this.request<{ success: boolean; message: string }>(`/banners/admin/${id}`, {
-      method: 'DELETE',
-    });
-  }
-
   // === NOTIFICATIONS API ===
   async getUserNotifications() {
     return this.request<NotificationItem[]>('/notifications');
@@ -1333,7 +1387,7 @@ class ApiClient {
   async updateLessonProgress(
     courseId: string,
     lessonId: string,
-    data: { completedSections?: string[]; quizScore?: number; isCompleted?: boolean },
+    data: { completedSections?: string[]; lastSection?: string },
   ) {
     return this.request<{ success: boolean; earnedCoins?: number; progress: any }>(
       `/courses/${courseId}/lessons/${lessonId}/progress`,
@@ -1342,6 +1396,81 @@ class ApiClient {
         body: JSON.stringify(data),
       },
     );
+  }
+
+  async submitLessonQuiz(
+    courseId: string,
+    lessonId: string,
+    data: {
+      answers: Array<{ questionId: string; selectedAnswer: string }>;
+      idempotencyKey?: string;
+    },
+  ) {
+    return this.request<LessonQuizSubmitResponse>(
+      `/courses/${courseId}/lessons/${lessonId}/renshuu/submit`,
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      },
+    );
+  }
+
+  async getLessonQuizAttempts(courseId: string, lessonId: string) {
+    return this.request<LessonQuizAttemptItem[]>(
+      `/courses/${courseId}/lessons/${lessonId}/renshuu/attempts`,
+    );
+  }
+
+  async submitStageReview(
+    courseId: string,
+    stageNumber: number,
+    data: {
+      answers: Array<{ questionIndex: number; selectedAnswer: string }>;
+      idempotencyKey?: string;
+    },
+  ) {
+    return this.request<StageReviewSubmitResponse>(
+      `/courses/${courseId}/stages/${stageNumber}/submit`,
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      },
+    );
+  }
+
+  async getKanaProgress() {
+    return this.request<KanaProgressResponse>('/courses/user/kana-progress');
+  }
+
+  async saveKanaProgress(data: {
+    kana: string;
+    script: KanaScript;
+    romaji: string;
+    status?: KanaLearningStatus;
+    practiced?: boolean;
+  }) {
+    return this.request<KanaProgressResponse & { item?: KanaProgressItem; removed?: boolean }>(
+      '/courses/user/kana-progress',
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      },
+    );
+  }
+
+  async saveKanaProgressBatch(
+    items: {
+      kana: string;
+      script: KanaScript;
+      romaji: string;
+      status?: KanaLearningStatus;
+      practiced?: boolean;
+    }[],
+  ) {
+    return this.request<KanaProgressResponse>('/courses/user/kana-progress/batch', {
+      method: 'POST',
+      body: JSON.stringify({ items }),
+    });
   }
 
   // === VOCABULARY & FLASHCARDS APIS ===
@@ -1621,6 +1750,69 @@ class ApiClient {
     return this.request<any>(`/admin/courses/${courseId}/lessons/${lessonId}/renshuu/${id}`, {
       method: 'DELETE',
     });
+  }
+
+  async getAdminLessonReviews(courseId: string, lessonId: string) {
+    return this.request<LessonReviewSectionItem[]>(
+      `/admin/courses/${courseId}/lessons/${lessonId}/reviews`,
+    );
+  }
+
+  async saveAdminLessonReview(
+    courseId: string,
+    lessonId: string,
+    data: Partial<LessonReviewSectionItem>,
+  ) {
+    return this.request<LessonReviewSectionItem>(
+      `/admin/courses/${courseId}/lessons/${lessonId}/reviews`,
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      },
+    );
+  }
+
+  async reorderAdminLessonReviews(
+    courseId: string,
+    lessonId: string,
+    reviewIds: string[],
+  ) {
+    return this.request<{ success: boolean }>(
+      `/admin/courses/${courseId}/lessons/${lessonId}/reviews/reorder`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reviewIds }),
+      },
+    );
+  }
+
+  async deleteAdminLessonReview(courseId: string, lessonId: string, id: string) {
+    return this.request<{ success: boolean }>(
+      `/admin/courses/${courseId}/lessons/${lessonId}/reviews/${id}`,
+      {
+        method: 'DELETE',
+      },
+    );
+  }
+
+  async getAdminStageReviews(courseId: string) {
+    return this.request<StageReviewItem[]>(`/admin/courses/${courseId}/stage-reviews`);
+  }
+
+  async saveAdminStageReview(courseId: string, data: Partial<StageReviewItem>) {
+    return this.request<StageReviewItem>(`/admin/courses/${courseId}/stage-reviews`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteAdminStageReview(courseId: string, id: string) {
+    return this.request<{ success: boolean }>(
+      `/admin/courses/${courseId}/stage-reviews/${id}`,
+      {
+        method: 'DELETE',
+      },
+    );
   }
 
   // === FILE UPLOADS (CLOUDFLARE R2 DIRECT UPLOAD + FALLBACK) ===

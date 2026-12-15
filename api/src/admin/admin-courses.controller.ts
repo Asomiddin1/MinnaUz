@@ -21,7 +21,10 @@ import {
   BunpouItemDto,
   KanjiItemDto,
   KotobaItemDto,
+  LessonReviewSectionDto,
   RenshuuItemDto,
+  ReorderReviewSectionsDto,
+  StageReviewDto,
 } from './dto/lesson-content.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -218,5 +221,69 @@ export class AdminCoursesController {
   @ApiOperation({ summary: 'Renshuu mashqini oʻchirish' })
   async deleteRenshuu(@Param('id') id: string) {
     return this.adminCoursesService.deleteRenshuuItem(id);
+  }
+
+  // === LESSON REVIEW SECTIONS (AFTER EVERY 5 QUESTIONS) ===
+  @Get(':courseId/lessons/:lessonId/reviews')
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.TEACHER)
+  @ApiOperation({ summary: 'Dars ichidagi takrorlash boʻlimlarini olish' })
+  async getLessonReviews(@Param('lessonId') lessonId: string) {
+    return this.adminCoursesService.getLessonReviewSections(lessonId);
+  }
+
+  @Post(':courseId/lessons/:lessonId/reviews')
+  @ApiOperation({ summary: 'Dars takrorlash boʻlimini qoʻshish / tahrirlash' })
+  async saveLessonReview(
+    @Param('lessonId') lessonId: string,
+    @Body() data: LessonReviewSectionDto,
+  ) {
+    return this.adminCoursesService.saveLessonReviewSection(lessonId, data);
+  }
+
+  @Post(':courseId/lessons/:lessonId/reviews/reorder')
+  @ApiOperation({ summary: 'Dars takrorlash boʻlimlari tartibini yangilash' })
+  async reorderLessonReviews(
+    @Param('lessonId') lessonId: string,
+    @Body() data: ReorderReviewSectionsDto,
+  ) {
+    return this.adminCoursesService.reorderLessonReviewSections(
+      lessonId,
+      data.reviewIds,
+    );
+  }
+
+  @Delete(':courseId/lessons/:lessonId/reviews/:id')
+  @ApiOperation({ summary: 'Dars takrorlash boʻlimini oʻchirish' })
+  async deleteLessonReview(
+    @Param('lessonId') lessonId: string,
+    @Param('id') id: string,
+  ) {
+    return this.adminCoursesService.deleteLessonReviewSection(lessonId, id);
+  }
+
+  // === STAGE REVIEWS (AFTER EVERY 5 LESSONS ON ROADMAP) ===
+  @Get(':courseId/stage-reviews')
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.TEACHER)
+  @ApiOperation({ summary: 'Kurs bosqich takrorlash testlarini (Stage Review) olish' })
+  async getStageReviews(@Param('courseId') courseId: string) {
+    return this.adminCoursesService.getStageReviews(courseId);
+  }
+
+  @Post(':courseId/stage-reviews')
+  @ApiOperation({ summary: 'Kurs bosqich takrorlash testini yaratish / tahrirlash' })
+  async saveStageReview(
+    @Param('courseId') courseId: string,
+    @Body() data: StageReviewDto,
+  ) {
+    return this.adminCoursesService.saveStageReview(courseId, data);
+  }
+
+  @Delete(':courseId/stage-reviews/:id')
+  @ApiOperation({ summary: 'Kurs bosqich takrorlash testini oʻchirish' })
+  async deleteStageReview(
+    @Param('courseId') courseId: string,
+    @Param('id') id: string,
+  ) {
+    return this.adminCoursesService.deleteStageReview(courseId, id);
   }
 }

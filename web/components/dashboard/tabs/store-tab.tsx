@@ -461,7 +461,7 @@ export function StoreTab() {
       case 'COSMETIC':
         return 'bg-[#F5B942]/10 text-[#F5B942] border-[#F5B942]/20';
       default:
-        return 'bg-white/[0.05] text-[#F1F5F9] border-white/[0.08]';
+        return 'bg-secondary text-foreground border-border';
     }
   };
 
@@ -519,8 +519,8 @@ export function StoreTab() {
         <div
           className={`rounded-2xl border px-4 py-3 text-xs font-bold flex items-center gap-2 ${
             toastMessage.type === 'success'
-              ? 'border-[#22C55E]/30 bg-[#22C55E]/10 text-[#22C55E]'
-              : 'border-[#C8372D]/30 bg-[#C8372D]/10 text-[#F1F5F9]'
+              ? 'border-[#22C55E]/30 bg-[#22C55E]/10 text-emerald-700 dark:text-[#22C55E]'
+              : 'border-[#C8372D]/30 bg-[#C8372D]/10 text-foreground'
           }`}
         >
           {toastMessage.type === 'success' ? (
@@ -534,20 +534,20 @@ export function StoreTab() {
 
       {/* 1. HEADER */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#F1F5F9]">
+        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
           Doʻkon
         </h1>
 
         <div
           ref={balanceCardRef}
-          className="flex items-center gap-3.5 rounded-[16px] border border-white/[0.06] bg-[#111827] px-4 py-2.5"
+          className="flex items-center gap-3.5 rounded-[16px] border border-border bg-card px-4 py-2.5 shadow-xs"
         >
           <CoinIcon size={36} />
-          <span className="text-2xl sm:text-3xl font-black text-[#F1F5F9] leading-none tabular-nums">
+          <span className="text-2xl sm:text-3xl font-black text-foreground leading-none tabular-nums">
             {userBalance}
           </span>
 
-          <div className="h-7 w-px bg-white/[0.08] mx-0.5" />
+          <div className="h-7 w-px bg-border mx-0.5" />
 
           <div className="flex items-center gap-1.5">
             <div className="relative group">
@@ -555,11 +555,11 @@ export function StoreTab() {
                 type="button"
                 onClick={() => setShowEarnGuide(true)}
                 aria-label="Qanday yigʻiladi?"
-                className="grid h-8 w-8 place-items-center rounded-full border border-white/[0.06] bg-[#151D2E] text-[#94A3B8] hover:text-[#F1F5F9] hover:border-white/[0.14] transition-colors cursor-pointer"
+                className="grid h-8 w-8 place-items-center rounded-full border border-border bg-secondary text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer"
               >
                 <HelpCircle className="h-4 w-4" />
               </button>
-              <span className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#0A0F1C] px-2 py-1 text-[10px] font-semibold text-[#F1F5F9] opacity-0 group-hover:opacity-100 transition-opacity z-20">
+              <span className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-border bg-card px-2 py-1 text-[10px] font-semibold text-foreground opacity-0 group-hover:opacity-100 transition-opacity z-20 shadow-md">
                 Qanday yigʻiladi?
               </span>
             </div>
@@ -569,11 +569,11 @@ export function StoreTab() {
                 type="button"
                 onClick={loadHistory}
                 aria-label="Tarix"
-                className="grid h-8 w-8 place-items-center rounded-full border border-white/[0.06] bg-[#151D2E] text-[#94A3B8] hover:text-[#F1F5F9] hover:border-white/[0.14] transition-colors cursor-pointer"
+                className="grid h-8 w-8 place-items-center rounded-full border border-border bg-secondary text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer"
               >
                 <History className="h-4 w-4" />
               </button>
-              <span className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#0A0F1C] px-2 py-1 text-[10px] font-semibold text-[#F1F5F9] opacity-0 group-hover:opacity-100 transition-opacity z-20">
+              <span className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-border bg-card px-2 py-1 text-[10px] font-semibold text-foreground opacity-0 group-hover:opacity-100 transition-opacity z-20 shadow-md">
                 Tarix
               </span>
             </div>
@@ -584,10 +584,10 @@ export function StoreTab() {
       {/* 2. DAILY LOGIN BONUS + 3. SOCIAL CHANNELS */}
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Kunlik bonus */}
-        <section className="lg:col-span-7 rounded-[16px] border border-white/[0.06] bg-[#111827] p-4 sm:p-5 space-y-3.5">
+        <section className="lg:col-span-7 rounded-[16px] border border-border bg-card p-4 sm:p-5 space-y-3.5 shadow-xs">
           <div className="flex items-center gap-2.5">
-            <h2 className="text-sm font-bold text-[#F1F5F9]">Kunlik bonus</h2>
-            <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.06] bg-[#151D2E] px-2.5 py-0.5 text-xs font-extrabold text-[#F1F5F9] tabular-nums">
+            <h2 className="text-sm font-bold text-foreground">Kunlik bonus</h2>
+            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2.5 py-0.5 text-xs font-extrabold text-foreground tabular-nums">
               <span aria-hidden="true">🔥</span>
               <span>{streakDays}</span>
             </span>
@@ -620,18 +620,18 @@ export function StoreTab() {
                       : isToday
                         ? 'border-2 border-[#FF5A1F] bg-[#FF5A1F]/10 shadow-[0_0_20px_rgba(255,90,31,0.22)]'
                         : isDay7
-                          ? 'border border-[#F5B942]/25 bg-[#151D2E]'
-                          : 'border border-transparent bg-[#151D2E]/65'
+                          ? 'border border-amber-500/30 bg-secondary'
+                          : 'border border-border/60 bg-secondary/65'
                   }`}
                 >
                   {/* Day number at top */}
                   <span
                     className={`text-[10px] font-bold tabular-nums ${
                       isClaimed
-                        ? 'text-[#22C55E]'
+                        ? 'text-emerald-600 dark:text-[#22C55E]'
                         : isToday
                           ? 'text-[#FF5A1F]'
-                          : 'text-[#94A3B8]'
+                          : 'text-muted-foreground'
                     }`}
                   >
                     {day}
@@ -669,10 +669,10 @@ export function StoreTab() {
                     <span
                       className={`text-xs font-black tabular-nums ${
                         isClaimed
-                          ? 'text-[#22C55E]/80'
+                          ? 'text-emerald-600/80 dark:text-[#22C55E]/80'
                           : isDay7
-                            ? 'text-[#F5B942]'
-                            : 'text-[#94A3B8]'
+                            ? 'text-amber-600 dark:text-[#F5B942]'
+                            : 'text-muted-foreground'
                       }`}
                     >
                       +{amt}
@@ -685,8 +685,8 @@ export function StoreTab() {
         </section>
 
         {/* Bizga qoʻshiling */}
-        <section className="lg:col-span-5 rounded-[16px] border border-white/[0.06] bg-[#111827] p-4 sm:p-5 space-y-3.5">
-          <h2 className="text-sm font-bold text-[#F1F5F9]">Bizga qoʻshiling</h2>
+        <section className="lg:col-span-5 rounded-[16px] border border-border bg-card p-4 sm:p-5 space-y-3.5 shadow-xs">
+          <h2 className="text-sm font-bold text-foreground">Bizga qoʻshiling</h2>
 
           <div className="grid grid-cols-3 gap-2.5">
             {SOCIAL_CHANNELS.map((ch) => {
@@ -705,8 +705,8 @@ export function StoreTab() {
                   }}
                   className={`relative flex flex-col items-center justify-center gap-2 rounded-xl border p-3 min-h-[100px] text-center transition-transform duration-200 ${
                     isClaimed
-                      ? 'border-white/[0.04] bg-[#151D2E]/50 opacity-60'
-                      : 'border-white/[0.06] bg-[#151D2E] hover:-translate-y-0.5 hover:border-white/[0.14]'
+                      ? 'border-border/60 bg-secondary/50 opacity-60'
+                      : 'border-border bg-secondary hover:-translate-y-0.5 hover:border-primary/40'
                   }`}
                 >
                   {isClaimed && (
@@ -721,13 +721,13 @@ export function StoreTab() {
                     <LogoIcon className="h-5 w-5" />
                   </span>
 
-                  <span className="text-[11px] font-bold text-[#F1F5F9]">{ch.name}</span>
+                  <span className="text-[11px] font-bold text-foreground">{ch.name}</span>
 
-                  <span className="inline-flex items-center gap-1 text-xs font-black text-[#F5B942] tabular-nums">
+                  <span className="inline-flex items-center gap-1 text-xs font-black text-amber-600 dark:text-[#F5B942] tabular-nums">
                     {isBusy ? (
-                      <span className="text-[#94A3B8]">...</span>
+                      <span className="text-muted-foreground">...</span>
                     ) : isClaimed ? (
-                      <span className="text-[#22C55E] text-[11px]">Olindi</span>
+                      <span className="text-emerald-600 dark:text-[#22C55E] text-[11px]">Olindi</span>
                     ) : (
                       <>
                         <span>+{socialReward}</span>
@@ -763,19 +763,19 @@ export function StoreTab() {
               onClick={() => setSelectedTab(chip.id)}
               className={`inline-flex items-center gap-2 h-10 px-3.5 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap border ${
                 isActive
-                  ? 'text-white bg-[#FF5A1F]/10 border-[#FF5A1F]/50 border-b-2 border-b-[#FF5A1F]'
-                  : 'text-[#CBD5E1] bg-[#111827] border-white/[0.06] hover:text-white hover:bg-white/[0.05]'
+                  ? 'text-foreground bg-[#FF5A1F]/10 border-[#FF5A1F]/50 border-b-2 border-b-[#FF5A1F]'
+                  : 'text-muted-foreground bg-card border-border hover:text-foreground hover:bg-secondary/60'
               }`}
             >
               <ChipIcon
-                className={`h-3.5 w-3.5 ${isActive ? 'text-[#FF5A1F]' : 'text-[#94A3B8]'}`}
+                className={`h-3.5 w-3.5 ${isActive ? 'text-[#FF5A1F]' : 'text-muted-foreground'}`}
               />
               <span>{chip.label}</span>
               <span
                 className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums ${
                   isActive
                     ? 'bg-[#FF5A1F]/20 text-[#FF5A1F]'
-                    : 'bg-[#151D2E] text-[#94A3B8]'
+                    : 'bg-secondary text-muted-foreground'
                 }`}
               >
                 {count}
@@ -788,9 +788,9 @@ export function StoreTab() {
       {/* 5. INVENTORY OR PRODUCT CARDS */}
       {selectedTab === 'INVENTORY' ? (
         inventory.length === 0 ? (
-          <div className="p-10 text-center rounded-[16px] border border-dashed border-white/[0.08] bg-[#111827] space-y-3">
-            <ShoppingBag className="h-9 w-9 text-[#94A3B8] mx-auto" />
-            <p className="text-sm font-bold text-[#F1F5F9]">Hali xaridlar yoʻq</p>
+          <div className="p-10 text-center rounded-[16px] border border-dashed border-border bg-card space-y-3">
+            <ShoppingBag className="h-9 w-9 text-muted-foreground mx-auto" />
+            <p className="text-sm font-bold text-foreground">Hali xaridlar yoʻq</p>
             <button
               type="button"
               onClick={() => setSelectedTab('ALL')}
@@ -809,7 +809,7 @@ export function StoreTab() {
               return (
                 <div
                   key={inv.id}
-                  className="rounded-[16px] border border-white/[0.06] bg-[#111827] p-5 space-y-3 flex flex-col justify-between"
+                  className="rounded-[16px] border border-border bg-card p-5 space-y-3 flex flex-col justify-between shadow-xs"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
@@ -817,7 +817,7 @@ export function StoreTab() {
                         <div className="flex items-center gap-2">
                           <UserAvatar user={user} size="sm" frame={inv.item.actionKey} showFrame={true} />
                           {isEquipped && (
-                            <span className="text-[10px] font-bold text-[#22C55E] bg-[#22C55E]/10 px-2.5 py-0.5 rounded-full">
+                            <span className="text-[10px] font-bold text-emerald-600 dark:text-[#22C55E] bg-[#22C55E]/10 px-2.5 py-0.5 rounded-full">
                               Faol
                             </span>
                           )}
@@ -832,23 +832,23 @@ export function StoreTab() {
                         </div>
                       )}
                       {inv.expiresAt && (
-                        <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#151D2E] border border-white/[0.06] text-[#94A3B8]">
+                        <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-secondary border border-border text-muted-foreground">
                           {new Date(inv.expiresAt).toLocaleDateString('uz-UZ')} gacha
                         </span>
                       )}
                     </div>
 
-                    <h3 className="text-sm font-bold text-[#F1F5F9]">
+                    <h3 className="text-sm font-bold text-foreground">
                       {getShortCardText(inv.item).title}
                     </h3>
 
                     {inv.code && (
-                      <div className="p-2.5 rounded-xl border border-white/[0.06] bg-[#151D2E] flex items-center justify-between gap-2">
+                      <div className="p-2.5 rounded-xl border border-border bg-secondary flex items-center justify-between gap-2">
                         <p className="text-xs font-mono font-bold text-[#FF5A1F] truncate">{inv.code}</p>
                         <button
                           type="button"
                           onClick={() => copyToClipboard(inv.code!)}
-                          className="h-7 px-2.5 rounded-lg bg-[#0A0F1C] border border-white/[0.06] text-[11px] font-semibold text-[#F1F5F9] flex items-center gap-1 cursor-pointer shrink-0"
+                          className="h-7 px-2.5 rounded-lg bg-background border border-border text-[11px] font-semibold text-foreground flex items-center gap-1 cursor-pointer shrink-0"
                         >
                           {copiedCode === inv.code ? (
                             <Check className="h-3.5 w-3.5 text-[#22C55E]" />
@@ -861,14 +861,14 @@ export function StoreTab() {
                     )}
                   </div>
 
-                  <div className="pt-3 border-t border-white/[0.06]">
+                  <div className="pt-3 border-t border-border">
                     {isFrame ? (
                       <button
                         type="button"
                         onClick={() => handleEquipFrame(isEquipped ? null : inv.item.actionKey ?? null)}
                         className={`w-full py-2 rounded-full text-xs font-bold cursor-pointer transition-colors ${
                           isEquipped
-                            ? 'border border-white/[0.08] bg-[#151D2E] text-[#CBD5E1] hover:text-white'
+                            ? 'border border-border bg-secondary text-muted-foreground hover:text-foreground'
                             : 'bg-[#FF5A1F] hover:bg-[#FF7A45] text-white'
                         }`}
                       >
@@ -876,7 +876,7 @@ export function StoreTab() {
                       </button>
                     ) : inv.item.category === 'DISCOUNT' ? (
                       inv.isUsed ? (
-                        <span className="text-[11px] text-[#94A3B8] font-medium">Ishlatilgan</span>
+                        <span className="text-[11px] text-muted-foreground font-medium">Ishlatilgan</span>
                       ) : (
                         <button
                           type="button"
@@ -901,18 +901,18 @@ export function StoreTab() {
                       </button>
                     ) : inv.item.actionKey === 'VIP_MOCK_TICKET' ? (
                       inv.isUsed ? (
-                        <span className="text-[11px] text-[#94A3B8] font-medium">Ishlatilgan</span>
+                        <span className="text-[11px] text-muted-foreground font-medium">Ishlatilgan</span>
                       ) : (
                         <button
                           type="button"
                           onClick={() => router.push(`/${lang}/dashboard/jlpt`)}
-                          className="w-full py-2 rounded-full text-xs font-bold border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 cursor-pointer transition-colors"
+                          className="w-full py-2 rounded-full text-xs font-bold border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 cursor-pointer transition-colors"
                         >
                           JLPT testga oʻtish
                         </button>
                       )
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-[#22C55E] font-bold">
+                      <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-[#22C55E] font-bold">
                         <Check className="h-3.5 w-3.5" />
                         <span>Faol</span>
                       </span>
@@ -928,11 +928,11 @@ export function StoreTab() {
           {loading ? (
             <div className="py-16 flex flex-col items-center justify-center space-y-3">
               <Loader2 className="h-7 w-7 animate-spin text-[#FF5A1F]" />
-              <p className="text-xs font-semibold text-[#94A3B8]">Yuklanmoqda...</p>
+              <p className="text-xs font-semibold text-muted-foreground">Yuklanmoqda...</p>
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="p-10 text-center rounded-[16px] border border-dashed border-white/[0.08] bg-[#111827]">
-              <p className="text-sm font-bold text-[#F1F5F9]">Mahsulotlar topilmadi</p>
+            <div className="p-10 text-center rounded-[16px] border border-dashed border-border bg-card">
+              <p className="text-sm font-bold text-foreground">Mahsulotlar topilmadi</p>
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -975,23 +975,23 @@ export function StoreTab() {
                         setPurchaseSuccessMessage(null);
                       }
                     }}
-                    className="group rounded-[16px] border border-white/[0.06] bg-[#111827] hover:border-white/[0.14] hover:-translate-y-1 transition-transform duration-200 p-4 flex flex-col justify-between space-y-3.5 cursor-pointer text-left"
+                    className="group rounded-[16px] border border-border bg-card hover:border-primary/40 hover:-translate-y-1 transition-transform duration-200 p-4 flex flex-col justify-between space-y-3.5 cursor-pointer text-left shadow-xs"
                   >
                     {/* Top half: 120px lazy-loaded SVG illustration */}
                     <div className="space-y-3">
                       <React.Suspense
                         fallback={
-                          <div className="h-[120px] w-full rounded-xl bg-[#151D2E] animate-pulse" />
+                          <div className="h-[120px] w-full rounded-xl bg-secondary animate-pulse" />
                         }
                       >
                         <LazyStoreIllustration item={item} user={user} />
                       </React.Suspense>
 
                       <div>
-                        <h3 className="text-sm font-bold text-[#F1F5F9] truncate">
+                        <h3 className="text-sm font-bold text-foreground truncate">
                           {copy.title}
                         </h3>
-                        <p className="text-xs text-[#94A3B8] truncate mt-0.5">
+                        <p className="text-xs text-muted-foreground truncate mt-0.5">
                           {copy.subtitle}
                         </p>
                       </div>
@@ -1000,7 +1000,7 @@ export function StoreTab() {
                     {/* Progress bar when balance < price */}
                     <div className="space-y-3">
                       {!isOwnedState && !canAfford && (
-                        <div className="h-1 w-full overflow-hidden rounded-full bg-[#0A0F1C]">
+                        <div className="h-1 w-full overflow-hidden rounded-full bg-secondary">
                           <div
                             className="h-full rounded-full bg-[#FF5A1F]/70 transition-all"
                             style={{ width: `${Math.max(4, progressPct)}%` }}
@@ -1009,16 +1009,16 @@ export function StoreTab() {
                       )}
 
                       {/* Bottom row: price on left, action on right */}
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
                         <div className="inline-flex items-center gap-1.5">
                           <CoinIcon size={17} />
-                          <span className="text-sm font-black text-[#F1F5F9] tabular-nums">
+                          <span className="text-sm font-black text-foreground tabular-nums">
                             {item.costCoins}
                           </span>
                         </div>
 
                         {isOwnedState ? (
-                          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold bg-[#22C55E]/10 text-[#22C55E]">
+                          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold bg-[#22C55E]/10 text-emerald-600 dark:text-[#22C55E]">
                             <Check className="h-3.5 w-3.5" />
                             <span>Sizda bor</span>
                           </span>
@@ -1039,7 +1039,7 @@ export function StoreTab() {
                           <button
                             type="button"
                             disabled
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-white/[0.06] bg-[#151D2E] text-xs font-bold text-[#94A3B8] cursor-not-allowed tabular-nums"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-border bg-secondary text-xs font-bold text-muted-foreground cursor-not-allowed tabular-nums"
                           >
                             <Lock className="h-3 w-3 shrink-0" />
                             <span>Yana {neededCoins}</span>
@@ -1059,13 +1059,13 @@ export function StoreTab() {
       {/* 6. PRODUCT DETAILS & PURCHASE MODAL */}
       {selectedItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-sm rounded-[16px] border border-white/[0.08] bg-[#111827] p-6 shadow-2xl space-y-4 text-center">
+          <div className="w-full max-w-sm rounded-[16px] border border-border bg-card p-6 shadow-2xl space-y-4 text-center">
             <div className="flex justify-end">
               <button
                 type="button"
                 onClick={() => setSelectedItem(null)}
                 aria-label="Yopish"
-                className="h-7 w-7 rounded-full border border-white/[0.06] bg-[#151D2E] flex items-center justify-center text-[#94A3B8] hover:text-white cursor-pointer"
+                className="h-7 w-7 rounded-full border border-border bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -1080,31 +1080,31 @@ export function StoreTab() {
             </div>
 
             <div>
-              <h3 className="text-base font-bold text-[#F1F5F9]">{selectedItem.title}</h3>
-              <p className="text-xs text-[#94A3B8] mt-1.5 leading-relaxed">
+              <h3 className="text-base font-bold text-foreground">{selectedItem.title}</h3>
+              <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
                 {selectedItem.description}
               </p>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-[#151D2E] border border-white/[0.06] space-y-1.5 text-xs">
-              <div className="flex justify-between text-[#94A3B8]">
+            <div className="p-3.5 rounded-xl bg-secondary border border-border space-y-1.5 text-xs">
+              <div className="flex justify-between text-muted-foreground">
                 <span>Narxi:</span>
-                <span className="inline-flex items-center gap-1 font-bold text-[#F5B942]">
+                <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-[#F5B942]">
                   <CoinIcon size={14} />
                   <span>{selectedItem.costCoins}</span>
                 </span>
               </div>
-              <div className="flex justify-between text-[#94A3B8]">
+              <div className="flex justify-between text-muted-foreground">
                 <span>Sizning balansingiz:</span>
-                <span className="inline-flex items-center gap-1 font-bold text-[#F1F5F9]">
+                <span className="inline-flex items-center gap-1 font-bold text-foreground">
                   <CoinIcon size={14} />
                   <span>{userBalance}</span>
                 </span>
               </div>
               {userBalance >= selectedItem.costCoins && (
-                <div className="flex justify-between text-[#94A3B8]">
+                <div className="flex justify-between text-muted-foreground">
                   <span>Qoldiq:</span>
-                  <span className="inline-flex items-center gap-1 font-bold text-[#22C55E]">
+                  <span className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-[#22C55E]">
                     <CoinIcon size={14} />
                     <span>{userBalance - selectedItem.costCoins}</span>
                   </span>
@@ -1113,14 +1113,14 @@ export function StoreTab() {
             </div>
 
             {purchaseErrorMessage && (
-              <div className="flex items-center gap-2 p-2.5 rounded-xl border border-[#C8372D]/30 bg-[#C8372D]/10 text-xs font-semibold text-[#F1F5F9] text-left">
+              <div className="flex items-center gap-2 p-2.5 rounded-xl border border-[#C8372D]/30 bg-[#C8372D]/10 text-xs font-semibold text-foreground text-left">
                 <AlertCircle className="h-4 w-4 shrink-0 text-[#C8372D]" />
                 <span>{purchaseErrorMessage}</span>
               </div>
             )}
 
             {purchaseSuccessMessage && (
-              <div className="flex items-center gap-2 p-2.5 rounded-xl border border-[#22C55E]/30 bg-[#22C55E]/10 text-xs font-bold text-[#22C55E] text-left">
+              <div className="flex items-center gap-2 p-2.5 rounded-xl border border-[#22C55E]/30 bg-[#22C55E]/10 text-xs font-bold text-emerald-600 dark:text-[#22C55E] text-left">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span>{purchaseSuccessMessage}</span>
               </div>
@@ -1157,7 +1157,7 @@ export function StoreTab() {
 
               if (isActivePerk) {
                 return (
-                  <div className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#22C55E]">
+                  <div className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-[#22C55E]">
                     <CheckCircle2 className="h-4 w-4" />
                     <span>Sizda faol holatda bor</span>
                   </div>
@@ -1170,7 +1170,7 @@ export function StoreTab() {
                     type="button"
                     onClick={() => setSelectedItem(null)}
                     disabled={isPurchasing}
-                    className="px-4 py-2 rounded-full border border-white/[0.08] bg-[#151D2E] text-xs font-semibold text-[#CBD5E1] hover:text-white cursor-pointer"
+                    className="px-4 py-2 rounded-full border border-border bg-secondary text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
                   >
                     Yopish
                   </button>
@@ -1185,7 +1185,7 @@ export function StoreTab() {
                       <span>Olish</span>
                     </button>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-4 py-2 rounded-full border border-white/[0.06] bg-[#151D2E] text-xs font-bold text-[#94A3B8]">
+                    <span className="inline-flex items-center gap-1 px-4 py-2 rounded-full border border-border bg-secondary text-xs font-bold text-muted-foreground">
                       <Lock className="h-3.5 w-3.5" />
                       <span>Yana {selectedItem.costCoins - userBalance}</span>
                       <CoinIcon size={13} />
@@ -1201,45 +1201,45 @@ export function StoreTab() {
       {/* 7. HOW TO EARN COINS MODAL */}
       {showEarnGuide && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-[16px] border border-white/[0.08] bg-[#111827] p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
+          <div className="w-full max-w-md rounded-[16px] border border-border bg-card p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2">
                 <CoinIcon size={20} />
-                <h3 className="text-base font-bold text-[#F1F5F9]">Tanga yigʻish</h3>
+                <h3 className="text-base font-bold text-foreground">Tanga yigʻish</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowEarnGuide(false)}
-                className="h-8 w-8 rounded-xl border border-white/[0.06] bg-[#151D2E] flex items-center justify-center text-[#94A3B8] hover:text-white cursor-pointer"
+                className="h-8 w-8 rounded-xl border border-border bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between p-3 rounded-xl bg-[#151D2E] border border-white/[0.06]">
-                <span className="font-semibold text-[#F1F5F9]">Kunlik bonus (1→7 kun)</span>
-                <span className="font-black text-[#F5B942]">+2 → +12</span>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-secondary border border-border">
+                <span className="font-semibold text-foreground">Kunlik bonus (1→7 kun)</span>
+                <span className="font-black text-amber-600 dark:text-[#F5B942]">+2 → +12</span>
               </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-[#151D2E] border border-white/[0.06]">
-                <span className="font-semibold text-[#F1F5F9]">Kunlik vazifalar (3 ta)</span>
-                <span className="font-black text-[#F5B942]">+3 / +4 / +5</span>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-secondary border border-border">
+                <span className="font-semibold text-foreground">Kunlik vazifalar (3 ta)</span>
+                <span className="font-black text-amber-600 dark:text-[#F5B942]">+3 / +4 / +5</span>
               </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-[#151D2E] border border-white/[0.06]">
-                <span className="font-semibold text-[#F1F5F9]">Darsni yakunlash</span>
-                <span className="font-black text-[#F5B942]">+8 (+12 aʼlo)</span>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-secondary border border-border">
+                <span className="font-semibold text-foreground">Darsni yakunlash</span>
+                <span className="font-black text-amber-600 dark:text-[#F5B942]">+8 (+12 aʼlo)</span>
               </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-[#151D2E] border border-white/[0.06]">
-                <span className="font-semibold text-[#F1F5F9]">JLPT Mock Test (oʻtish)</span>
-                <span className="font-black text-[#F5B942]">+20 (+30 aʼlo)</span>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-secondary border border-border">
+                <span className="font-semibold text-foreground">JLPT Mock Test (oʻtish)</span>
+                <span className="font-black text-amber-600 dark:text-[#F5B942]">+20 (+30 aʼlo)</span>
               </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-[#151D2E] border border-white/[0.06]">
-                <span className="font-semibold text-[#F1F5F9]">AI Sensei suhbat</span>
-                <span className="font-black text-[#F5B942]">+8</span>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-secondary border border-border">
+                <span className="font-semibold text-foreground">AI Sensei suhbat</span>
+                <span className="font-black text-amber-600 dark:text-[#F5B942]">+8</span>
               </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-[#151D2E] border border-white/[0.06]">
-                <span className="font-semibold text-[#F1F5F9]">30 kunlik streak</span>
-                <span className="font-black text-[#22C55E]">+60 bonus</span>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-secondary border border-border">
+                <span className="font-semibold text-foreground">30 kunlik streak</span>
+                <span className="font-black text-emerald-600 dark:text-[#22C55E]">+60 bonus</span>
               </div>
             </div>
 
@@ -1257,13 +1257,13 @@ export function StoreTab() {
       {/* 8. COIN TRANSACTION HISTORY MODAL */}
       {showHistoryModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-[16px] border border-white/[0.08] bg-[#111827] p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
-              <h3 className="text-base font-bold text-[#F1F5F9]">Tangalar tarixi</h3>
+          <div className="w-full max-w-md rounded-[16px] border border-border bg-card p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <h3 className="text-base font-bold text-foreground">Tangalar tarixi</h3>
               <button
                 type="button"
                 onClick={() => setShowHistoryModal(false)}
-                className="h-8 w-8 rounded-xl border border-white/[0.06] bg-[#151D2E] flex items-center justify-center text-[#94A3B8] hover:text-white cursor-pointer"
+                className="h-8 w-8 rounded-xl border border-border bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1274,17 +1274,17 @@ export function StoreTab() {
                 <Loader2 className="h-6 w-6 animate-spin text-[#FF5A1F]" />
               </div>
             ) : historyList.length === 0 ? (
-              <p className="py-8 text-center text-xs text-[#94A3B8]">Hali tranzaksiyalar yoʻq</p>
+              <p className="py-8 text-center text-xs text-muted-foreground">Hali tranzaksiyalar yoʻq</p>
             ) : (
               <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
                 {historyList.map((tx) => (
                   <div
                     key={tx.id}
-                    className="flex items-center justify-between p-3 rounded-xl border border-white/[0.06] bg-[#151D2E] text-xs"
+                    className="flex items-center justify-between p-3 rounded-xl border border-border bg-secondary text-xs"
                   >
                     <div className="min-w-0 pr-2">
-                      <p className="font-semibold text-[#F1F5F9] truncate">{tx.description}</p>
-                      <p className="text-[10px] text-[#94A3B8] mt-0.5">
+                      <p className="font-semibold text-foreground truncate">{tx.description}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">
                         {new Date(tx.createdAt).toLocaleDateString('uz-UZ', {
                           day: 'numeric',
                           month: 'short',
@@ -1293,7 +1293,7 @@ export function StoreTab() {
                     </div>
                     <span
                       className={`inline-flex items-center gap-1 font-black shrink-0 tabular-nums ${
-                        tx.amount > 0 ? 'text-[#22C55E]' : 'text-[#FF5A1F]'
+                        tx.amount > 0 ? 'text-emerald-600 dark:text-[#22C55E]' : 'text-[#FF5A1F]'
                       }`}
                     >
                       <span>{tx.amount > 0 ? `+${tx.amount}` : tx.amount}</span>
@@ -1310,16 +1310,16 @@ export function StoreTab() {
       {/* 9. AI ERROR DIAGNOSTICS MODAL */}
       {showDiagnosticsModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-lg rounded-[16px] border border-white/[0.08] bg-[#111827] p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
+          <div className="w-full max-w-lg rounded-[16px] border border-border bg-card p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2">
-                <BarChart3 className="h-5 w-5 text-sky-400" />
-                <h3 className="text-base font-bold text-[#F1F5F9]">Xatolar Chuqur Tahlili</h3>
+                <BarChart3 className="h-5 w-5 text-sky-500 dark:text-sky-400" />
+                <h3 className="text-base font-bold text-foreground">Xatolar Chuqur Tahlili</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowDiagnosticsModal(false)}
-                className="h-8 w-8 rounded-xl border border-white/[0.06] bg-[#151D2E] flex items-center justify-center text-[#94A3B8] hover:text-white cursor-pointer"
+                className="h-8 w-8 rounded-xl border border-border bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1330,45 +1330,45 @@ export function StoreTab() {
                 <Loader2 className="h-6 w-6 animate-spin text-[#FF5A1F]" />
               </div>
             ) : diagnosticsError ? (
-              <div className="p-4 rounded-xl border border-[#C8372D]/30 bg-[#C8372D]/10 text-xs text-[#F1F5F9]">
+              <div className="p-4 rounded-xl border border-[#C8372D]/30 bg-[#C8372D]/10 text-xs text-foreground">
                 {diagnosticsError}
               </div>
             ) : diagnosticsData ? (
               <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-1 text-xs">
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-white/[0.06] bg-[#151D2E] p-3">
-                    <p className="text-[11px] text-[#94A3B8]">Tahlil qilingan testlar</p>
-                    <p className="text-lg font-black text-[#F1F5F9] mt-0.5">
+                  <div className="rounded-xl border border-border bg-secondary p-3">
+                    <p className="text-[11px] text-muted-foreground">Tahlil qilingan testlar</p>
+                    <p className="text-lg font-black text-foreground mt-0.5">
                       {diagnosticsData.totalTestsAnalyzed} ta
                     </p>
                   </div>
-                  <div className="rounded-xl border border-white/[0.06] bg-[#151D2E] p-3">
-                    <p className="text-[11px] text-[#94A3B8]">Oʻrtacha natija</p>
-                    <p className="text-lg font-black text-[#22C55E] mt-0.5">
+                  <div className="rounded-xl border border-border bg-secondary p-3">
+                    <p className="text-[11px] text-muted-foreground">Oʻrtacha natija</p>
+                    <p className="text-lg font-black text-emerald-600 dark:text-[#22C55E] mt-0.5">
                       {diagnosticsData.avgPercentage}%
                     </p>
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-sky-500/20 bg-sky-500/10 p-3.5 text-[#F1F5F9] leading-relaxed">
+                <div className="rounded-xl border border-sky-500/20 bg-sky-500/10 p-3.5 text-foreground leading-relaxed">
                   {diagnosticsData.recommendation}
                 </div>
 
                 {diagnosticsData.breakdown.length > 0 && (
                   <div className="space-y-2">
-                    <p className="font-bold text-[#F1F5F9]">Boʻlimlar kesimida aniqlik:</p>
+                    <p className="font-bold text-foreground">Boʻlimlar kesimida aniqlik:</p>
                     {diagnosticsData.breakdown.map((b) => (
                       <div
                         key={b.section}
-                        className="rounded-xl border border-white/[0.06] bg-[#151D2E] p-3 space-y-1.5"
+                        className="rounded-xl border border-border bg-secondary p-3 space-y-1.5"
                       >
                         <div className="flex justify-between font-semibold">
-                          <span className="text-[#F1F5F9]">{b.section}</span>
-                          <span className="text-[#94A3B8]">
+                          <span className="text-foreground">{b.section}</span>
+                          <span className="text-muted-foreground">
                             {b.correct}/{b.total} ({b.accuracy}%)
                           </span>
                         </div>
-                        <div className="h-1.5 w-full rounded-full bg-[#0A0F1C] overflow-hidden">
+                        <div className="h-1.5 w-full rounded-full bg-background overflow-hidden">
                           <div
                             className={`h-full rounded-full ${
                               b.accuracy >= 70 ? 'bg-[#22C55E]' : 'bg-[#FF5A1F]'
@@ -1383,20 +1383,20 @@ export function StoreTab() {
 
                 {diagnosticsData.recentMistakes.length > 0 && (
                   <div className="space-y-2">
-                    <p className="font-bold text-[#F1F5F9]">Soʻnggi xatolar:</p>
+                    <p className="font-bold text-foreground">Soʻnggi xatolar:</p>
                     {diagnosticsData.recentMistakes.slice(0, 5).map((m, idx) => (
                       <div
                         key={idx}
-                        className="rounded-xl border border-white/[0.06] bg-[#151D2E] p-3 space-y-1"
+                        className="rounded-xl border border-border bg-secondary p-3 space-y-1"
                       >
-                        <p className="text-[10px] text-[#94A3B8]">
+                        <p className="text-[10px] text-muted-foreground">
                           {m.testTitle} · {m.section}
                         </p>
-                        <p className="font-semibold text-[#F1F5F9]">{m.questionText}</p>
+                        <p className="font-semibold text-foreground">{m.questionText}</p>
                         <p className="text-[11px] text-[#C8372D]">
                           Sizning javobingiz: {m.selectedAnswer || 'Tanlanmagan'}
                         </p>
-                        <p className="text-[11px] text-[#22C55E]">
+                        <p className="text-[11px] text-emerald-600 dark:text-[#22C55E]">
                           Toʻgʻri javob: {m.correctAnswer}
                         </p>
                       </div>

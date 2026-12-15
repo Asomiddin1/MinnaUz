@@ -110,5 +110,47 @@ describe('Tool Security & Execution', () => {
       ).rejects.toThrow();
     });
   });
+
+  it('should route submit_lesson_quiz to backend grading and omit isCompleted from update_lesson_progress', async () => {
+    const mockApiClient = {
+      updateLessonProgress: vi.fn().mockResolvedValue({ success: true }),
+      submitLessonQuiz: vi.fn().mockResolvedValue({ score: 100, passed: true, isCompleted: true }),
+    } as unknown as MinnaUzApiClient;
+
+    const { server } = createMinnaUzMcpServer(mockApiClient);
+    const studentCtx = new SecurityContext({
+      requestId: 'test-req-5',
+      rawBearerToken: 'valid-token',
+      user: { id: 'u-1', email: 'u1@minna.uz', role: 'USER', isPro: false },
+      scopes: ['write:progress'],
+    });
+
+    await securityContextStorage.run(studentCtx, async () => {
+      const progressTool = (server as any)._registeredTools['update_lesson_progress'];
+      await progressTool.handler({
+        courseId: 'c-1',
+        lessonId: 'l-1',
+        completedSections: ['kotoba'],
+        lastSection: 'kotoba',
+      });
+      expect(mockApiClient.updateLessonProgress).toHaveBeenCalledWith(
+        'c-1',
+        'l-1',
+        { completedSections: ['kotoba'], lastSection: 'kotoba' },
+        'valid-token'
+      );
+
+      const quizTool = (server as any)._registeredTools['submit_lesson_quiz'];
+      expect(quizTool).toBeDefined();
+      const res = await quizTool.handler({
+        courseId: 'c-1',
+        lessonId: 'l-1',
+        answers: [{ questionId: 'q-1', selectedAnswer: 'は' }],
+        idempotencyKey: 'idem-1',
+      });
+      const parsed = JSON.parse(res.content[0].text);
+      expect(parsed.passed).toBe(true);
+    });
+  });
 });
 

@@ -34,6 +34,17 @@ const LEVEL_SCENARIOS: Record<
     suggestions: string[];
   }
 > = {
+  BEGINNER: {
+    topic: 'Hiragana & Katakana — Ilk salomlashish va boʻgʻinlar',
+    starterJa: 'こんにちは！ひらがなと カタカナを いっしょに れんしゅうしましょう！',
+    starterRomaji: 'Konnichiwa! Hiragana to katakana o issho ni renshū shimashō!',
+    starterUz: 'Salom! Keling, Hiragana va Katakanani birga mashq qilaylik!',
+    suggestions: [
+      'あいうえお',
+      'おはようございます',
+      'ありがとう',
+    ],
+  },
   N5: {
     topic: 'Asakusada tanishuv va yoʻl soʻrash',
     starterJa: 'こんにちは！私はきつね先生です。お名前は何ですか？',
@@ -210,10 +221,10 @@ export function AiLiveCallTab() {
   return (
     <div className="space-y-6 animate-in fade-in duration-300 pb-12">
       {/* Header Banner adapted to activeLevel & region */}
-      <div className="rounded-[16px] border border-white/[0.06] bg-[#111827] p-6 sm:p-7">
+      <div className="rounded-[16px] border border-border bg-card p-6 sm:p-7 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-white/[0.06] bg-[#151D2E]">
+            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-border bg-secondary">
               <Image
                 src="/kitsune/pozalar/P01_salom.png"
                 alt="Kitsune-sensei"
@@ -224,21 +235,21 @@ export function AiLiveCallTab() {
             </div>
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.06] bg-[#151D2E] px-3 py-0.5 text-xs font-bold text-[#FF5A1F]">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-3 py-0.5 text-xs font-bold text-[#FF5A1F]">
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>AI ustoz · Kitsune-sensei</span>
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.06] bg-[#151D2E] px-3 py-0.5 text-xs font-semibold text-[#94A3B8]">
+                <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-3 py-0.5 text-xs font-semibold text-muted-foreground">
                   <MapPin className="h-3 w-3 text-[#FF5A1F]" />
                   <span>
                     {activeLevel} · {regionMeta.regionName}
                   </span>
                 </span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-bold text-[#F1F5F9]">
+              <h1 className="text-xl sm:text-2xl font-bold text-foreground">
                 {scenario.topic}
               </h1>
-              <p className="text-xs sm:text-sm text-[#94A3B8]">
+              <p className="text-xs sm:text-sm text-muted-foreground">
                 Tanlangan darajangizga mos jonli yaponcha suhbat va talaffuz mashqi.
               </p>
             </div>
@@ -247,16 +258,16 @@ export function AiLiveCallTab() {
           <button
             type="button"
             onClick={resetChat}
-            className="inline-flex items-center gap-1.5 self-start md:self-auto rounded-full border border-white/[0.06] bg-[#151D2E] hover:bg-[#1E293B] px-4 py-2 text-xs font-semibold text-[#F1F5F9] cursor-pointer"
+            className="inline-flex items-center gap-1.5 self-start md:self-auto rounded-full border border-border bg-secondary hover:bg-secondary/80 px-4 py-2 text-xs font-semibold text-foreground cursor-pointer"
           >
-            <RotateCcw className="h-3.5 w-3.5 text-[#94A3B8]" />
+            <RotateCcw className="h-3.5 w-3.5 text-muted-foreground" />
             <span>Suhbatni yangilash</span>
           </button>
         </div>
       </div>
 
       {/* Chat Workspace */}
-      <div className="rounded-[16px] border border-white/[0.06] bg-[#111827] p-5 sm:p-6 space-y-5">
+      <div className="rounded-[16px] border border-border bg-card p-5 sm:p-6 space-y-5 shadow-xs">
         <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
           {messages.map((msg) => (
             <div
@@ -266,8 +277,8 @@ export function AiLiveCallTab() {
               <div
                 className={`max-w-[85%] rounded-2xl p-4 space-y-1.5 ${
                   msg.sender === 'user'
-                    ? 'bg-[#FF5A1F]/10 border border-[#FF5A1F]/30 text-[#F1F5F9]'
-                    : 'bg-[#151D2E] border border-white/[0.06] text-[#F1F5F9]'
+                    ? 'bg-[#FF5A1F]/10 border border-[#FF5A1F]/30 text-foreground'
+                    : 'bg-secondary/60 border border-border text-foreground'
                 }`}
               >
                 <div className="flex items-start justify-between gap-3">
@@ -278,21 +289,21 @@ export function AiLiveCallTab() {
                     type="button"
                     onClick={() => speakJapanese(msg.japanese)}
                     aria-label="Ovozli eshitish"
-                    className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-white/[0.06] bg-[#0A0F1C] text-[#94A3B8] hover:text-[#FF5A1F] cursor-pointer"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-border bg-background text-muted-foreground hover:text-[#FF5A1F] cursor-pointer"
                   >
                     <Volume2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
                 {msg.romaji && (
-                  <p className="text-[11px] text-[#94A3B8]">{msg.romaji}</p>
+                  <p className="text-[11px] text-muted-foreground">{msg.romaji}</p>
                 )}
                 {msg.uzbek && (
-                  <p className="text-xs text-[#F1F5F9]/85 pt-1 border-t border-white/[0.06]">
+                  <p className="uzbek-translation-label text-xs pt-1 border-t border-border/60">
                     {msg.uzbek}
                   </p>
                 )}
                 {msg.correction && (
-                  <p className="text-[11px] font-semibold text-[#F5B942] pt-1">
+                  <p className="text-[11px] font-semibold text-amber-600 dark:text-[#F5B942] pt-1">
                     Maslahat: {msg.correction}
                   </p>
                 )}
@@ -302,8 +313,8 @@ export function AiLiveCallTab() {
         </div>
 
         {/* Quick reply suggestions */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/[0.06]">
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#94A3B8]">
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
             <MessageCircle className="h-3.5 w-3.5 text-[#FF5A1F]" />
             <span>Tayyor javoblar:</span>
           </span>
@@ -313,7 +324,7 @@ export function AiLiveCallTab() {
               type="button"
               onClick={() => handleSend(s)}
               disabled={sending}
-              className="font-jp rounded-full border border-white/[0.06] bg-[#151D2E] hover:border-[#FF5A1F]/40 px-3 py-1.5 text-xs text-[#F1F5F9] transition-colors cursor-pointer disabled:opacity-50"
+              className="font-jp rounded-full border border-border bg-secondary hover:border-[#FF5A1F]/40 px-3 py-1.5 text-xs text-foreground transition-colors cursor-pointer disabled:opacity-50"
             >
               {s}
             </button>
@@ -333,7 +344,7 @@ export function AiLiveCallTab() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Yaponcha yoki romajida javob yozing..."
-            className="flex-1 h-11 rounded-full border border-white/[0.08] bg-[#151D2E] px-4 text-sm text-[#F1F5F9] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#FF5A1F]"
+            className="flex-1 h-11 rounded-full border border-border bg-secondary/50 px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-[#FF5A1F]"
           />
           <button
             type="submit"

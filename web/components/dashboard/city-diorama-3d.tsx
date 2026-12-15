@@ -193,14 +193,14 @@ export function CityDiorama3D({
       </div>
 
       {/* City Nameplate under 3D Diorama */}
-      <div className="-mt-2 flex flex-col items-center rounded-2xl border border-white/[0.08] bg-[#111827]/90 px-3 py-1.5 backdrop-blur-sm shadow-lg">
+      <div className="-mt-2 flex flex-col items-center rounded-2xl border border-border bg-card/95 px-3 py-1.5 backdrop-blur-sm shadow-md">
         <div className="flex items-center gap-1.5">
           <span className="font-jp text-[11px] font-bold text-[#FF5A1F]">
             {japaneseName}
           </span>
-          <span className="text-xs font-bold text-[#F1F5F9]">{cityName}</span>
+          <span className="text-xs font-bold text-foreground">{cityName}</span>
         </div>
-        <span className="text-[10px] text-[#94A3B8] max-w-[160px] truncate">{landmark}</span>
+        <span className="text-[10px] text-muted-foreground max-w-[160px] truncate">{landmark}</span>
       </div>
     </motion.div>
   );

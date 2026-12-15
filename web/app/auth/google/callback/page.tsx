@@ -12,8 +12,7 @@ export default function RootGoogleCallbackPage() {
   const { lang, t } = useLang();
   const [error, setError] = React.useState<string | null>(null);
 
-  const savedLang = typeof window !== 'undefined' ? (localStorage.getItem('minna-lang') as string) : null;
-  const currentLang = savedLang || lang || 'uz';
+  const currentLang = lang || 'uz';
   const processedRef = React.useRef(false);
 
   React.useEffect(() => {
@@ -23,6 +22,8 @@ export default function RootGoogleCallbackPage() {
     const processGoogleResponse = async () => {
       try {
         if (typeof window === 'undefined') return;
+        const savedLang = localStorage.getItem('minna-lang');
+        const targetLang = savedLang || currentLang;
 
         const hash = window.location.hash.substring(1);
         const params = new URLSearchParams(hash);
@@ -39,7 +40,7 @@ export default function RootGoogleCallbackPage() {
         }
 
         await loginWithGoogle(token);
-        router.replace(`/${currentLang}/dashboard`);
+        router.replace(`/${targetLang}/dashboard`);
       } catch (err: any) {
         console.error('Google auth callback error:', err);
         setError(err.message || "Google orqali kirishda xatolik yuz berdi.");

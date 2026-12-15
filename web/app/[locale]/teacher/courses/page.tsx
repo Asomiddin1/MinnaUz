@@ -106,7 +106,7 @@ export default function TeacherCoursesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {/* Level Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-          {['ALL', 'N5', 'N4', 'N3', 'N2', 'N1'].map((lvl) => {
+          {['ALL', 'BEGINNER', 'N5', 'N4', 'N3', 'N2', 'N1'].map((lvl) => {
             const isActive = selectedLevel === lvl;
             return (
               <button
@@ -119,7 +119,11 @@ export default function TeacherCoursesPage() {
                     : 'border border-border/60 bg-card hover:bg-secondary text-muted-foreground hover:text-foreground'
                 }`}
               >
-                {lvl === 'ALL' ? 'Barcha darajalar' : `JLPT ${lvl}`}
+                {lvl === 'ALL'
+                  ? 'Barcha darajalar'
+                  : lvl === 'BEGINNER'
+                    ? 'Boshlangʻich (Kana)'
+                    : `JLPT ${lvl}`}
               </button>
             );
           })}

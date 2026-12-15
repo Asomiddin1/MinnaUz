@@ -88,7 +88,8 @@ export function LanternNode({
                 cy="50"
                 r={ringRadius}
                 fill="none"
-                stroke="rgba(255,255,255,0.12)"
+                stroke="currentColor"
+                strokeOpacity="0.16"
                 strokeWidth="4"
               />
               <motion.circle
@@ -121,13 +122,13 @@ export function LanternNode({
           transition={{ type: 'spring', stiffness: 300, damping: 25 }}
           aria-label={`${node.lessonNumber}-dars, ${statusText}`}
           aria-expanded={isSelected}
-          className={`group relative z-10 flex flex-col items-center justify-center rounded-[26px] cursor-pointer transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A1F] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0F1C] ${
+          className={`group relative z-10 flex flex-col items-center justify-center rounded-[26px] cursor-pointer transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A1F] focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
             isCurrent
               ? 'h-[84px] w-[84px] bg-gradient-to-b from-[#FF7A45] via-[#FF5A1F] to-[#E04410] text-white shadow-[0_6px_0_#9E2C07,0_14px_30px_-6px_rgba(255,90,31,0.75)]'
               : isCompleted
-              ? 'h-[72px] w-[72px] bg-gradient-to-b from-[#FDE68A] via-[#F5B942] to-[#D99B26] text-[#0A0F1C] border border-[#FEF3C7]/60 shadow-[0_6px_0_#9A6910,0_10px_24px_-6px_rgba(245,185,66,0.55)]'
-              : 'h-[72px] w-[72px] border border-[#334155] bg-[#151D2E] text-[#94A3B8] shadow-[0_6px_0_#0A0F1C] hover:border-white/25'
-          } ${isSelected ? 'ring-2 ring-white/80 ring-offset-2 ring-offset-[#0A0F1C]' : ''}`}
+              ? 'h-[72px] w-[72px] bg-gradient-to-b from-[#FDE68A] via-[#F5B942] to-[#D99B26] text-slate-900 border border-[#FEF3C7]/60 shadow-[0_6px_0_#9A6910,0_10px_24px_-6px_rgba(245,185,66,0.55)]'
+              : 'h-[72px] w-[72px] border border-border bg-secondary text-muted-foreground shadow-[0_6px_0_rgba(15,23,42,0.18)] dark:border-[#334155] dark:bg-[#151D2E] dark:text-[#94A3B8] dark:shadow-[0_6px_0_#0A0F1C] hover:border-primary/40'
+          } ${isSelected ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''}`}
         >
           {/* Top Lantern Cap */}
           <span
@@ -180,7 +181,7 @@ export function LanternNode({
 
           {/* Progress count chip (x/6) on current lantern */}
           {isCurrent && (
-            <span className="absolute -bottom-3 rounded-full border border-white/[0.12] bg-[#0A0F1C] px-2 py-0.5 text-[10px] font-extrabold text-[#F5B942] shadow-md">
+            <span className="absolute -bottom-3 rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-extrabold text-amber-600 dark:text-[#F5B942] shadow-md">
               {completedCount}/6
             </span>
           )}
@@ -193,12 +194,12 @@ export function LanternNode({
           }`}
         >
           <span
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold shadow-md backdrop-blur-sm ${
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold shadow-sm backdrop-blur-sm ${
               isCurrent
-                ? 'border-[#FF5A1F]/40 bg-[#111827]/95 text-[#FF5A1F]'
+                ? 'border-[#FF5A1F]/40 bg-card/95 text-[#FF5A1F]'
                 : isCompleted
-                ? 'border-white/[0.08] bg-[#111827]/90 text-[#F1F5F9]'
-                : 'border-white/[0.06] bg-[#111827]/85 text-[#94A3B8]'
+                ? 'border-border bg-card/90 text-foreground'
+                : 'border-border bg-card/85 text-muted-foreground'
             }`}
           >
             {node.lessonNumber}-dars

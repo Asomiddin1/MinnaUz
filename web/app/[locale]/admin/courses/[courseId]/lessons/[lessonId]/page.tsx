@@ -12,14 +12,16 @@ import {
   FileText,
   PenTool,
   HelpCircle,
-  Save,
-  Check,
-  Volume2,
+  Layers,
+  ArrowUp,
+  ArrowDown,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, LessonReviewSectionItem } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
 
-type AdminTab = 'kotoba' | 'bunpou' | 'kanji' | 'renshuu';
+type AdminTab = 'kotoba' | 'bunpou' | 'kanji' | 'renshuu' | 'reviews';
 
 export default function AdminLessonContentEditor() {
   const { lang } = useLang();
@@ -73,6 +75,19 @@ export default function AdminLessonContentEditor() {
     correctAnswer: '',
     explanation: '',
   });
+
+  // Review section form
+  const [reviewModal, setReviewModal] = React.useState(false);
+  const [reviewForm, setReviewForm] = React.useState<Partial<LessonReviewSectionItem>>({
+    title: '',
+    content: '',
+    japaneseNote: '',
+    uzbekNote: '',
+    afterQuestionOrder: 5,
+    order: 0,
+    isPublished: true,
+  });
+  const [savingReview, setSavingReview] = React.useState(false);
 
   const loadContent = async () => {
     try {
@@ -181,6 +196,85 @@ export default function AdminLessonContentEditor() {
     }
   };
 
+  // Review Section handlers
+  const handleSaveReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewForm.title?.trim() || !reviewForm.content?.trim() || savingReview) return;
+    setSavingReview(true);
+    try {
+      await api.saveAdminLessonReview(courseId, lessonId, {
+        ...(reviewForm.id ? { id: reviewForm.id } : {}),
+        title: reviewForm.title.trim(),
+        content: reviewForm.content.trim(),
+        japaneseNote: reviewForm.japaneseNote?.trim() || undefined,
+        uzbekNote: reviewForm.uzbekNote?.trim() || undefined,
+        afterQuestionOrder: Number(reviewForm.afterQuestionOrder) || 5,
+        order: Number(reviewForm.order) || 0,
+        isPublished: reviewForm.isPublished !== false,
+      });
+      setReviewModal(false);
+      setReviewForm({
+        title: '',
+        content: '',
+        japaneseNote: '',
+        uzbekNote: '',
+        afterQuestionOrder: 5,
+        order: 0,
+        isPublished: true,
+      });
+      await loadContent();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setSavingReview(false);
+    }
+  };
+
+  const handleToggleReviewPublished = async (rev: LessonReviewSectionItem) => {
+    try {
+      await api.saveAdminLessonReview(courseId, lessonId, {
+        id: rev.id,
+        title: rev.title,
+        content: rev.content,
+        japaneseNote: rev.japaneseNote || undefined,
+        uzbekNote: rev.uzbekNote || undefined,
+        afterQuestionOrder: rev.afterQuestionOrder,
+        order: rev.order,
+        isPublished: !rev.isPublished,
+      });
+      await loadContent();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleMoveReview = async (index: number, direction: -1 | 1) => {
+    const list: LessonReviewSectionItem[] = [...(lesson?.reviewSections || [])];
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= list.length) return;
+    const [moved] = list.splice(index, 1);
+    list.splice(targetIdx, 0, moved);
+    try {
+      await api.reorderAdminLessonReviews(
+        courseId,
+        lessonId,
+        list.map((r) => r.id),
+      );
+      await loadContent();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleDeleteReview = async (id: string) => {
+    try {
+      await api.deleteAdminLessonReview(courseId, lessonId, id);
+      await loadContent();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   if (loading) {
     return (
       <div className="h-64 flex items-center justify-center">
@@ -223,12 +317,12 @@ export default function AdminLessonContentEditor() {
         </div>
       </div>
 
-      {/* 4 Tabs Selector */}
-      <div className="flex items-center gap-2 border-b border-border pb-3">
+      {/* 5 Tabs Selector */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
         <button
           type="button"
           onClick={() => setActiveTab('kotoba')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${
             activeTab === 'kotoba' ? 'bg-foreground text-background shadow-xs' : 'bg-secondary text-muted-foreground hover:text-foreground'
           }`}
         >
@@ -238,7 +332,7 @@ export default function AdminLessonContentEditor() {
         <button
           type="button"
           onClick={() => setActiveTab('bunpou')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${
             activeTab === 'bunpou' ? 'bg-foreground text-background shadow-xs' : 'bg-secondary text-muted-foreground hover:text-foreground'
           }`}
         >
@@ -248,7 +342,7 @@ export default function AdminLessonContentEditor() {
         <button
           type="button"
           onClick={() => setActiveTab('kanji')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${
             activeTab === 'kanji' ? 'bg-foreground text-background shadow-xs' : 'bg-secondary text-muted-foreground hover:text-foreground'
           }`}
         >
@@ -258,12 +352,22 @@ export default function AdminLessonContentEditor() {
         <button
           type="button"
           onClick={() => setActiveTab('renshuu')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${
             activeTab === 'renshuu' ? 'bg-foreground text-background shadow-xs' : 'bg-secondary text-muted-foreground hover:text-foreground'
           }`}
         >
           <HelpCircle className="h-4 w-4" />
           <span>4. Renshuu ({lesson?.renshuuItems?.length || 0})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('reviews')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${
+            activeTab === 'reviews' ? 'bg-foreground text-background shadow-xs' : 'bg-secondary text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Layers className="h-4 w-4" />
+          <span>5. Takrorlash ({lesson?.reviewSections?.length || 0})</span>
         </button>
       </div>
 
@@ -304,13 +408,36 @@ export default function AdminLessonContentEditor() {
                     <td className="p-3 font-semibold text-foreground">{k.meaningUz}</td>
                     <td className="p-3 text-muted-foreground">{k.partOfSpeech}</td>
                     <td className="p-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteKotoba(k.id)}
-                        className="p-1 text-muted-foreground hover:text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setKotobaForm({
+                              id: k.id,
+                              word: k.word || '',
+                              furigana: k.furigana || '',
+                              romaji: k.romaji || '',
+                              meaningUz: k.meaningUz || '',
+                              partOfSpeech: k.partOfSpeech || 'Ot',
+                              sampleSentence: k.sampleSentence || '',
+                              sampleSentenceUz: k.sampleSentenceUz || '',
+                            });
+                            setKotobaModal(true);
+                          }}
+                          className="p-1 text-muted-foreground hover:text-primary cursor-pointer"
+                          title="Tahrirlash"
+                        >
+                          <Edit2 className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteKotoba(k.id)}
+                          className="p-1 text-muted-foreground hover:text-destructive cursor-pointer"
+                          title="Oʻchirish"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -343,13 +470,36 @@ export default function AdminLessonContentEditor() {
               <div key={b.id} className="rounded-2xl border border-border bg-card p-4 space-y-2">
                 <div className="flex items-center justify-between">
                   <h4 className="font-bold text-[15px] text-foreground">{b.title}</h4>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteBunpou(b.id)}
-                    className="p-1 text-muted-foreground hover:text-destructive"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBunpouForm({
+                          id: b.id,
+                          title: b.title || '',
+                          structure: b.structure || '',
+                          explanationUz: b.explanationUz || '',
+                          examples:
+                            Array.isArray(b.examples) && b.examples.length > 0
+                              ? b.examples
+                              : [{ japanese: '', romaji: '', uzbek: '' }],
+                        });
+                        setBunpouModal(true);
+                      }}
+                      className="p-1 text-muted-foreground hover:text-primary cursor-pointer"
+                      title="Tahrirlash"
+                    >
+                      <Edit2 className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteBunpou(b.id)}
+                      className="p-1 text-muted-foreground hover:text-destructive cursor-pointer"
+                      title="Oʻchirish"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
                 {b.structure && (
                   <div className="text-[12px] font-mono text-primary bg-primary/10 px-2 py-1 rounded-md w-fit">
@@ -393,13 +543,39 @@ export default function AdminLessonContentEditor() {
                     <p className="text-[12px] text-muted-foreground">On: {k.onyomi || '—'} | Kun: {k.kunyomi || '—'}</p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteKanji(k.id)}
-                  className="p-1 text-muted-foreground hover:text-destructive"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKanjiForm({
+                        id: k.id,
+                        character: k.character || '',
+                        onyomi: k.onyomi || '',
+                        kunyomi: k.kunyomi || '',
+                        meaningUz: k.meaningUz || '',
+                        strokeCount: k.strokeCount || 4,
+                        radical: k.radical || '',
+                        examples:
+                          Array.isArray(k.examples) && k.examples.length > 0
+                            ? k.examples
+                            : [{ word: '', reading: '', meaning: '' }],
+                      });
+                      setKanjiModal(true);
+                    }}
+                    className="p-1 text-muted-foreground hover:text-primary cursor-pointer"
+                    title="Tahrirlash"
+                  >
+                    <Edit2 className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteKanji(k.id)}
+                    className="p-1 text-muted-foreground hover:text-destructive cursor-pointer"
+                    title="Oʻchirish"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -431,13 +607,37 @@ export default function AdminLessonContentEditor() {
                   <div className="font-bold text-[14px] text-foreground">
                     {idx + 1}. {r.question}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteRenshuu(r.id)}
-                    className="p-1 text-muted-foreground hover:text-destructive"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenshuuForm({
+                          id: r.id,
+                          type: r.type || 'QUIZ',
+                          question: r.question || '',
+                          options:
+                            Array.isArray(r.options) && r.options.length > 0
+                              ? r.options
+                              : ['', '', '', ''],
+                          correctAnswer: r.correctAnswer || '',
+                          explanation: r.explanation || '',
+                        });
+                        setRenshuuModal(true);
+                      }}
+                      className="p-1 text-muted-foreground hover:text-primary cursor-pointer"
+                      title="Tahrirlash"
+                    >
+                      <Edit2 className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRenshuu(r.id)}
+                      className="p-1 text-muted-foreground hover:text-destructive cursor-pointer"
+                      title="Oʻchirish"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
                 <div className="text-[12px] text-emerald-600 dark:text-emerald-400 font-semibold">
                   Toʻgʻri javob: {r.correctAnswer}
@@ -445,6 +645,154 @@ export default function AdminLessonContentEditor() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* TAB 5: TAKRORLASH (REVIEW SECTIONS) */}
+      {activeTab === 'reviews' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="font-bold text-[16px] text-foreground">
+                Takrorlash boʻlimlari (Har 5 savoldan keyin)
+              </h3>
+              <p className="text-[12px] text-muted-foreground">
+                Test savollari orasida chiqadigan qisqa qoida va xulosa eslatmalarini boshqaring.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const nextCheckpoint = Math.max(
+                  5,
+                  ((lesson?.reviewSections?.length || 0) + 1) * 5,
+                );
+                setReviewForm({
+                  title: '',
+                  content: '',
+                  japaneseNote: '',
+                  uzbekNote: '',
+                  afterQuestionOrder: nextCheckpoint,
+                  order: (lesson?.reviewSections?.length || 0) + 1,
+                  isPublished: true,
+                });
+                setReviewModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0071e3] text-white text-[12px] font-semibold hover:bg-[#0077ed] self-start sm:self-auto cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Takrorlash boʻlimi qoʻshish</span>
+            </button>
+          </div>
+
+          {!lesson?.reviewSections || lesson.reviewSections.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center space-y-2">
+              <Layers className="h-8 w-8 text-muted-foreground mx-auto" />
+              <p className="text-sm font-semibold text-foreground">
+                Hali takrorlash boʻlimlari qoʻshilmagan
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Har 5 ta Renshuu savolidan keyin oʻquvchilarga koʻrinadigan qisqa xulosa qoʻshing.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {lesson.reviewSections.map((rev: LessonReviewSectionItem, idx: number) => (
+                <div
+                  key={rev.id}
+                  className="rounded-2xl border border-border bg-card p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="rounded-lg bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary">
+                        {rev.afterQuestionOrder}-savoldan keyin
+                      </span>
+                      <span
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                          rev.isPublished
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                            : 'bg-secondary text-muted-foreground'
+                        }`}
+                      >
+                        {rev.isPublished ? 'Nashr qilingan' : 'Qoralama'}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">
+                        Tartib: #{idx + 1}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMoveReview(idx, -1)}
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
+                        title="Yuqoriga surish"
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === lesson.reviewSections.length - 1}
+                        onClick={() => handleMoveReview(idx, 1)}
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
+                        title="Pastga surish"
+                      >
+                        <ArrowDown className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleReviewPublished(rev)}
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-primary cursor-pointer"
+                        title={rev.isPublished ? 'Qoralamaga oʻtkazish' : 'Nashr qilish'}
+                      >
+                        {rev.isPublished ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReviewForm({ ...rev });
+                          setReviewModal(true);
+                        }}
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-primary cursor-pointer"
+                        title="Tahrirlash"
+                      >
+                        <Edit2 className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteReview(rev.id)}
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive cursor-pointer"
+                        title="Oʻchirish"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <h4 className="font-bold text-[15px] text-foreground">{rev.title}</h4>
+                  <p className="text-[13px] text-muted-foreground whitespace-pre-line">
+                    {rev.content}
+                  </p>
+
+                  {(rev.japaneseNote || rev.uzbekNote) && (
+                    <div className="grid gap-2 sm:grid-cols-2 pt-1">
+                      {rev.japaneseNote && (
+                        <div className="rounded-xl bg-secondary/60 px-3 py-2 text-[12px] font-japanese text-foreground">
+                          {rev.japaneseNote}
+                        </div>
+                      )}
+                      {rev.uzbekNote && (
+                        <div className="uzbek-translation-box px-3 py-2 text-[12px]">
+                          {rev.uzbekNote}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -754,6 +1102,147 @@ export default function AdminLessonContentEditor() {
                   className="px-4 py-2 rounded-xl bg-[#0071e3] text-white text-[12px] font-semibold"
                 >
                   Saqlash
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* REVIEW SECTION MODAL */}
+      {reviewModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[18px] font-bold text-foreground">
+                {reviewForm.id ? 'Takrorlash boʻlimini tahrirlash' : 'Yangi takrorlash boʻlimi'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReviewModal(false)}
+                className="text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <form onSubmit={handleSaveReview} className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                  Sarlavha *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={reviewForm.title || ''}
+                  onChange={(e) => setReviewForm({ ...reviewForm, title: e.target.value })}
+                  placeholder="1–5-savollar boʻyicha qisqa takrorlash"
+                  className="w-full px-3.5 py-2 rounded-xl bg-secondary/40 border border-border text-[13px] text-foreground focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                    Qaysi savoldan keyin? *
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={reviewForm.afterQuestionOrder ?? 5}
+                    onChange={(e) =>
+                      setReviewForm({ ...reviewForm, afterQuestionOrder: Number(e.target.value) })
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl bg-secondary/40 border border-border text-[13px] text-foreground focus:outline-none focus:border-primary"
+                  />
+                  <div className="flex gap-1 mt-1.5">
+                    {[5, 10, 15, 20].map((num) => (
+                      <button
+                        key={num}
+                        type="button"
+                        onClick={() => setReviewForm({ ...reviewForm, afterQuestionOrder: num })}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer ${
+                          reviewForm.afterQuestionOrder === num
+                            ? 'bg-primary text-primary-foreground'
+                            : 'bg-secondary text-muted-foreground'
+                        }`}
+                      >
+                        {num}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                    Holati
+                  </label>
+                  <select
+                    value={reviewForm.isPublished === false ? 'draft' : 'published'}
+                    onChange={(e) =>
+                      setReviewForm({ ...reviewForm, isPublished: e.target.value === 'published' })
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl bg-secondary/40 border border-border text-[13px] text-foreground focus:outline-none focus:border-primary"
+                  >
+                    <option value="published">Nashr qilingan</option>
+                    <option value="draft">Qoralama</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                  Asosiy mazmuni *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={reviewForm.content || ''}
+                  onChange={(e) => setReviewForm({ ...reviewForm, content: e.target.value })}
+                  placeholder="は (wa) koʻmakchisi gap mavzusini koʻrsatadi, です (desu) esa gapni yakunlaydi..."
+                  className="w-full px-3.5 py-2 rounded-xl bg-secondary/40 border border-border text-[13px] text-foreground focus:outline-none focus:border-primary resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                  Yaponcha misol / eslatma
+                </label>
+                <textarea
+                  rows={2}
+                  value={reviewForm.japaneseNote || ''}
+                  onChange={(e) => setReviewForm({ ...reviewForm, japaneseNote: e.target.value })}
+                  placeholder="わたしは がくせいです。"
+                  className="w-full px-3.5 py-2 rounded-xl bg-secondary/40 border border-border text-[13px] text-foreground focus:outline-none focus:border-primary font-japanese resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                  Oʻzbekcha izoh / tarjima
+                </label>
+                <textarea
+                  rows={2}
+                  value={reviewForm.uzbekNote || ''}
+                  onChange={(e) => setReviewForm({ ...reviewForm, uzbekNote: e.target.value })}
+                  placeholder="Men talabaman."
+                  className="w-full px-3.5 py-2 rounded-xl bg-secondary/40 border border-border text-[13px] text-foreground focus:outline-none focus:border-primary resize-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReviewModal(false)}
+                  className="px-3.5 py-2 rounded-xl border border-border text-[12px] font-semibold cursor-pointer"
+                >
+                  Bekor qilish
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingReview}
+                  className="px-4 py-2 rounded-xl bg-[#0071e3] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {savingReview ? 'Saqlanmoqda...' : 'Saqlash'}
                 </button>
               </div>
             </form>

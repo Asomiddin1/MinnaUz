@@ -6,9 +6,13 @@ import {
   IsArray,
   IsInt,
   IsEnum,
+  IsIn,
+  ArrayMaxSize,
+  ValidateNested,
   Min,
   Max,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class LogStudyTimeDto {
@@ -25,28 +29,83 @@ export class LogStudyTimeDto {
 
 export class UpdateProgressDto {
   @ApiPropertyOptional({
-    description: 'Tugatilgan boʻlimlar roʻyxati',
+    description: 'Tugatilgan oʻquv boʻlimlari roʻyxati (faqat video, kotoba, bunpou, kanji, kaiwa)',
     example: ['kotoba', 'bunpou', 'kanji'],
   })
   @IsOptional()
   @IsArray()
+  @IsString({ each: true })
   completedSections?: string[];
 
   @ApiPropertyOptional({
-    description: 'Renshuu test bali (0-100)',
-    example: 100,
+    description: 'Oxirgi koʻrilgan boʻlim (Resume Learning uchun)',
+    example: 'kotoba',
+  })
+  @IsOptional()
+  @IsString()
+  @IsIn(['video', 'kotoba', 'bunpou', 'kanji', 'kaiwa', 'renshuu'])
+  lastSection?: string;
+
+  @ApiPropertyOptional({
+    description: 'Deprecated/blocked: server test natijasisiz qabul qilmaydi',
   })
   @IsOptional()
   @IsNumber()
   quizScore?: number;
 
   @ApiPropertyOptional({
-    description: 'Dars toʻliq tugatilganmi',
-    example: true,
+    description: 'Deprecated/blocked: server test topshirilmasdan yakunlashga ruxsat bermaydi',
   })
   @IsOptional()
   @IsBoolean()
   isCompleted?: boolean;
+}
+
+export class LessonQuizAnswerItemDto {
+  @ApiProperty({ description: 'Savol ID', example: 'uuid' })
+  @IsString()
+  questionId: string;
+
+  @ApiProperty({ description: 'Tanlangan javob', example: 'わたし' })
+  @IsString()
+  selectedAnswer: string;
+}
+
+export class SubmitLessonQuizDto {
+  @ApiProperty({
+    description: 'Talabaning test javoblari roʻyxati',
+    type: [LessonQuizAnswerItemDto],
+  })
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => LessonQuizAnswerItemDto)
+  answers: LessonQuizAnswerItemDto[];
+
+  @ApiPropertyOptional({
+    description: 'Takroriy yuborishdan himoyalovchi noyob kalit (idempotency)',
+    example: 'attempt-1734271200000',
+  })
+  @IsOptional()
+  @IsString()
+  idempotencyKey?: string;
+}
+
+export class SubmitStageReviewDto {
+  @ApiProperty({
+    description: 'Bosqich testi javoblari [{ questionIndex, selectedAnswer }]',
+    example: [{ questionIndex: 0, selectedAnswer: 'は (wa)' }],
+  })
+  @IsArray()
+  @ArrayMaxSize(50)
+  answers: Array<{ questionIndex: number; selectedAnswer: string }>;
+
+  @ApiPropertyOptional({
+    description: 'Idempotency kaliti',
+  })
+  @IsOptional()
+  @IsString()
+  idempotencyKey?: string;
 }
 
 export class CreateCourseDto {
@@ -311,4 +370,48 @@ export class BatchKanjiFlashcardDto {
   @IsOptional()
   @IsEnum(['LEARNING', 'MASTERED'])
   status?: 'LEARNING' | 'MASTERED';
+}
+
+export class SaveKanaProgressDto {
+  @ApiProperty({ description: 'Kana belgisi', example: 'あ' })
+  @IsString()
+  kana: string;
+
+  @ApiProperty({
+    description: 'Alifbo turi: HIRAGANA yoki KATAKANA',
+    enum: ['HIRAGANA', 'KATAKANA'],
+    example: 'HIRAGANA',
+  })
+  @IsIn(['HIRAGANA', 'KATAKANA'])
+  script: 'HIRAGANA' | 'KATAKANA';
+
+  @ApiProperty({ description: 'Romaji oʻqilishi', example: 'a' })
+  @IsString()
+  romaji: string;
+
+  @ApiPropertyOptional({
+    description: 'Holat: UNLEARNED, LEARNING, LEARNED yoki MASTERED',
+    enum: ['UNLEARNED', 'LEARNING', 'LEARNED', 'MASTERED'],
+    example: 'LEARNED',
+  })
+  @IsOptional()
+  @IsIn(['UNLEARNED', 'LEARNING', 'LEARNED', 'MASTERED'])
+  status?: 'UNLEARNED' | 'LEARNING' | 'LEARNED' | 'MASTERED';
+
+  @ApiPropertyOptional({
+    description: 'Mashq sonini oshirish (canvas / talaffuz mashqi)',
+    example: true,
+  })
+  @IsOptional()
+  @IsBoolean()
+  practiced?: boolean;
+}
+
+export class SaveKanaProgressBatchDto {
+  @ApiProperty({ type: [SaveKanaProgressDto] })
+  @IsArray()
+  @ArrayMaxSize(60)
+  @ValidateNested({ each: true })
+  @Type(() => SaveKanaProgressDto)
+  items: SaveKanaProgressDto[];
 }

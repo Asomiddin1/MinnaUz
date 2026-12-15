@@ -136,7 +136,6 @@ export class NotificationsService {
     const notifications = await (this.prisma as any).notification.findMany({
       include: {
         userReceipts: true,
-        banners: true,
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -156,7 +155,7 @@ export class NotificationsService {
       isPublished: n.isPublished,
       createdAt: n.createdAt,
       readCount: (n.userReceipts || []).filter((r: any) => r.isRead).length,
-      hasBanner: (n.banners || []).length > 0,
+      hasBanner: false,
     }));
   }
 

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import { api } from '@/lib/api';
+import { invalidateDashboardCache } from '@/lib/dashboard-cache';
 
 function YoutubeIcon({ className = 'h-4 w-4' }: { className?: string }) {
   return (
@@ -69,6 +70,7 @@ export default function TeacherCourseModulesPage() {
   const [deleteReason, setDeleteReason] = React.useState('');
 
   const [submitting, setSubmitting] = React.useState(false);
+  const [settingUpBeginner, setSettingUpBeginner] = React.useState(false);
   const [alertMsg, setAlertMsg] = React.useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const loadCourseData = React.useCallback(async () => {
@@ -86,6 +88,33 @@ export default function TeacherCourseModulesPage() {
   React.useEffect(() => {
     loadCourseData();
   }, [loadCourseData]);
+
+  const handleSetupBeginnerModules = async () => {
+    if (settingUpBeginner) return;
+    try {
+      setSettingUpBeginner(true);
+      await api.createTeacherModule(courseId, {
+        title: '1-modul: Hiragana (ひらがな)',
+        description: 'Hiragana harflari, talaffuz va yozish tartibi',
+        order: 1,
+      });
+      await api.createTeacherModule(courseId, {
+        title: '2-modul: Katakana (カタカナ)',
+        description: 'Katakana harflari, uzun unlilar va oʻzlashma soʻzlar',
+        order: 2,
+      });
+      invalidateDashboardCache('BEGINNER');
+      setAlertMsg({
+        type: 'success',
+        text: 'Hiragana va Katakana modullari tayyorlandi! Endi har biriga video darslar qoʻshishingiz mumkin.',
+      });
+      await loadCourseData();
+    } catch (err: any) {
+      setAlertMsg({ type: 'error', text: err?.message || 'Modullarni yaratishda xatolik yuz berdi' });
+    } finally {
+      setSettingUpBeginner(false);
+    }
+  };
 
   // Add Module
   const handleAddModule = async (e: React.FormEvent) => {
@@ -116,7 +145,8 @@ export default function TeacherCourseModulesPage() {
     setUploadProgress(null);
     if (lesson) {
       setEditingLessonId(lesson.id);
-      const isUpload = lesson.videoUrl && lesson.videoUrl.startsWith('/uploads/');
+      const isUpload =
+        Boolean(lesson.videoUrl) && !String(lesson.videoUrl).toLowerCase().includes('youtu');
       setVideoSourceType(isUpload ? 'upload' : 'youtube');
       setLessonForm({
         title: lesson.title || '',
@@ -343,13 +373,30 @@ export default function TeacherCourseModulesPage() {
             <p className="text-xs text-muted-foreground max-w-sm mx-auto">
               Darslarni joylash uchun avval modul yarating (masalan: "1-qism: Asosiy darslar").
             </p>
-            <button
-              type="button"
-              onClick={() => setAddModuleModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-primary text-xs font-bold text-primary-foreground cursor-pointer shadow-xs"
-            >
-              Modul yaratish
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              {course.level === 'BEGINNER' && (
+                <button
+                  type="button"
+                  onClick={handleSetupBeginnerModules}
+                  disabled={settingUpBeginner}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF5A1F] hover:bg-[#FF7A45] text-xs font-bold text-white cursor-pointer shadow-xs disabled:opacity-50"
+                >
+                  {settingUpBeginner ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Layers className="h-3.5 w-3.5" />
+                  )}
+                  <span>Hiragana va Katakana modullarini tayyorlash</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setAddModuleModalOpen(true)}
+                className="px-4 py-2 rounded-xl bg-primary text-xs font-bold text-primary-foreground cursor-pointer shadow-xs"
+              >
+                Modul yaratish
+              </button>
+            </div>
           </div>
         ) : (
           course.modules?.map((mod: any, idx: number) => (

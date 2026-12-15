@@ -16,7 +16,6 @@ import {
   ArrowLeft,
   ShieldCheck,
   ShieldAlert,
-  Sliders,
   Bell,
   ShoppingBag,
   Crown,
@@ -66,11 +65,6 @@ export function AdminSidebar({
       label: t?.admin?.sidebar?.dashboard || 'Boshqaruv paneli',
       href: `/${lang}/admin`,
       icon: LayoutDashboard,
-    },
-    {
-      label: t?.admin?.sidebar?.banners || 'Bannerlar',
-      href: `/${lang}/admin/banners`,
-      icon: Sliders,
     },
     {
       label: t?.admin?.sidebar?.courses || 'Kurslar & Darslar',

@@ -16,6 +16,8 @@ import {
 import { CoursesService } from './courses.service';
 import {
   UpdateProgressDto,
+  SubmitLessonQuizDto,
+  SubmitStageReviewDto,
   LogStudyTimeDto,
   SaveStudyPlanDto,
   SaveOnboardingDto,
@@ -24,6 +26,8 @@ import {
   BatchFlashcardDto,
   ToggleKanjiFlashcardDto,
   BatchKanjiFlashcardDto,
+  SaveKanaProgressDto,
+  SaveKanaProgressBatchDto,
 } from './dto/course.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { UnifiedJwtAuthGuard } from '../oauth/guards/unified-jwt-auth.guard';
@@ -86,6 +90,45 @@ export class CoursesController {
   @ApiOperation({ summary: 'Haftalik reyting (Top 5 va joriy oʻquvchi oʻrni)' })
   async getWeeklyLeaderboard(@CurrentUser('id') userId?: string) {
     return this.coursesService.getWeeklyLeaderboard(userId);
+  }
+
+  @Get('user/kana-progress')
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('read:progress')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Hiragana va Katakana alifbosi boʻyicha oʻquvchi jarayonini olish',
+  })
+  async getKanaProgress(@CurrentUser('id') userId: string) {
+    return this.coursesService.getKanaProgress(userId);
+  }
+
+  @Post('user/kana-progress')
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Hiragana yoki Katakana belgisini oʻzlashtirilgan/mashq qilingan deb saqlash',
+  })
+  async saveKanaProgress(
+    @CurrentUser('id') userId: string,
+    @Body() body: SaveKanaProgressDto,
+  ) {
+    return this.coursesService.saveKanaProgress(userId, body);
+  }
+
+  @Post('user/kana-progress/batch')
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Bir nechta Hiragana yoki Katakana belgisini bir vaqtda saqlash',
+  })
+  async saveKanaProgressBatch(
+    @CurrentUser('id') userId: string,
+    @Body() body: SaveKanaProgressBatchDto,
+  ) {
+    return this.coursesService.saveKanaProgressBatch(userId, body);
   }
 
   @Get('user/study-plan')
@@ -357,7 +400,8 @@ export class CoursesController {
   @McpScopes('write:progress')
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Dars boʻlimi yoki test natijasi progressini saqlash',
+    summary:
+      'Dars oʻquv boʻlimlari progressini saqlash (yakunlash faqat test orqali)',
   })
   async updateProgress(
     @Param('lessonId') lessonId: string,
@@ -365,5 +409,56 @@ export class CoursesController {
     @Body() dto: UpdateProgressDto,
   ) {
     return this.coursesService.updateProgress(userId, lessonId, dto);
+  }
+
+  @Post(':courseId/lessons/:lessonId/renshuu/submit')
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Dars testini serverda tekshirish, xatolar tahlilini qaytarish va 70%+ da darsni yakunlash',
+  })
+  async submitLessonQuiz(
+    @Param('lessonId') lessonId: string,
+    @CurrentUser('id') userId: string,
+    @Body() dto: SubmitLessonQuizDto,
+  ) {
+    return this.coursesService.submitLessonQuiz(userId, lessonId, dto);
+  }
+
+  @Get(':courseId/lessons/:lessonId/renshuu/attempts')
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('read:progress')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Talabaning ushbu dars boʻyicha oldingi test urinishlari tarixi',
+  })
+  async getLessonQuizAttempts(
+    @Param('lessonId') lessonId: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.coursesService.getLessonQuizAttempts(userId, lessonId);
+  }
+
+  @Post(':courseId/stages/:stageNumber/submit')
+  @UseGuards(UnifiedJwtAuthGuard, McpScopesGuard)
+  @McpScopes('write:progress')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: '5-darslik bosqich takrorlash testini (Stage Review) topshirish',
+  })
+  async submitStageReview(
+    @Param('courseId') courseId: string,
+    @Param('stageNumber') stageNumber: string,
+    @CurrentUser('id') userId: string,
+    @Body() dto: SubmitStageReviewDto,
+  ) {
+    return this.coursesService.submitStageReview(
+      userId,
+      courseId,
+      Number(stageNumber),
+      dto,
+    );
   }
 }

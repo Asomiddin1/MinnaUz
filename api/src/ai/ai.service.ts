@@ -335,31 +335,68 @@ JAVOBNI FAQAT SHU JSON FORMATIDA QAYTARING:
       summary: parsed.summary || undefined,
     };
 
-    // Agar so'nggi qadam bo'lsa va foydalanuvchi tizimga kirgan bo'lsa, faqat birinchi marta shu dars uchun tanga berish
-    if (response.isCompleted && userId) {
+    // Agar so'nggi qadam bo'lsa va foydalanuvchi tizimga kirgan bo'lsa, faqat birinchi marta shu dars uchun tanga berish (atomik tranzaksiya)
+    if (response.isCompleted && userId && dto.lessonId) {
       try {
-        const progress = await this.prisma.userLessonProgress.findUnique({
-          where: {
-            userId_lessonId: {
-              userId,
-              lessonId: dto.lessonId,
+        const rewardResult = await this.prisma.$transaction(async (tx) => {
+          const progress = await tx.userLessonProgress.findUnique({
+            where: {
+              userId_lessonId: {
+                userId,
+                lessonId: dto.lessonId!,
+              },
             },
-          },
-        });
+          });
 
-        const currentSections = Array.isArray(progress?.completedSections)
-          ? (progress.completedSections as string[])
-          : [];
+          const currentSections = Array.isArray(progress?.completedSections)
+            ? (progress.completedSections as string[])
+            : [];
 
-        if (!currentSections.includes('kaiwa')) {
+          if (currentSections.includes('kaiwa')) {
+            return { coinsAwarded: 0, newBalance: undefined };
+          }
+
+          // Double-check coinTransaction to prevent duplicate reward under concurrent calls
+          const alreadyRewarded = await tx.coinTransaction.findFirst({
+            where: {
+              userId,
+              type: 'KAIWA_REWARD',
+              description: { contains: `[lesson:${dto.lessonId}]` },
+            },
+            select: { id: true },
+          });
+          if (alreadyRewarded) {
+            return { coinsAwarded: 0, newBalance: undefined };
+          }
+
           const multiplied = await applyCoinMultiplier(
-            this.prisma,
+            tx as any,
             userId,
             COIN_ECONOMY.KAIWA_COMPLETE_COINS,
           );
           const rewardCoins = multiplied.amount;
 
-          const updatedUser = await this.prisma.user.update({
+          const newSections = [...currentSections, 'kaiwa'];
+          await tx.userLessonProgress.upsert({
+            where: {
+              userId_lessonId: {
+                userId,
+                lessonId: dto.lessonId!,
+              },
+            },
+            create: {
+              userId,
+              lessonId: dto.lessonId!,
+              completedSections: newSections,
+              lastSection: 'kaiwa',
+            },
+            update: {
+              completedSections: newSections,
+              lastSection: 'kaiwa',
+            },
+          });
+
+          const updatedUser = await tx.user.update({
             where: { id: userId },
             data: {
               coins: { increment: rewardCoins },
@@ -367,37 +404,24 @@ JAVOBNI FAQAT SHU JSON FORMATIDA QAYTARING:
             select: { coins: true },
           });
 
-          await this.prisma.coinTransaction.create({
+          await tx.coinTransaction.create({
             data: {
               userId,
               amount: rewardCoins,
               type: 'KAIWA_REWARD',
-              description: `"${dto.lessonTitle || 'Dars'}" boʻyicha AI muloqotni yakunlaganlik uchun mukofot${multiplied.boosted ? ' [2x Booster]' : ''}`,
+              description: `"${dto.lessonTitle || 'Dars'}" boʻyicha AI muloqotni yakunlaganlik uchun mukofot [lesson:${dto.lessonId}]${multiplied.boosted ? ' [2x Booster]' : ''}`,
             },
           });
 
-          const newSections = [...currentSections, 'kaiwa'];
-          await this.prisma.userLessonProgress.upsert({
-            where: {
-              userId_lessonId: {
-                userId,
-                lessonId: dto.lessonId,
-              },
-            },
-            create: {
-              userId,
-              lessonId: dto.lessonId,
-              completedSections: newSections,
-            },
-            update: {
-              completedSections: newSections,
-            },
-          });
+          return {
+            coinsAwarded: rewardCoins,
+            newBalance: updatedUser.coins,
+          };
+        });
 
-          response.coinsAwarded = rewardCoins;
-          response.newBalance = updatedUser.coins;
-        } else {
-          response.coinsAwarded = 0;
+        response.coinsAwarded = rewardResult.coinsAwarded;
+        if (rewardResult.newBalance !== undefined) {
+          response.newBalance = rewardResult.newBalance;
         }
       } catch (e) {
         this.logger.error('Failed to reward coins for kaiwa', e);

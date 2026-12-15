@@ -211,6 +211,14 @@ const KANJI_CARDS_BY_LEVEL: Record<
   JlptLevel,
   { id: string; kanji: string; matchId: string; text: string }[]
 > = {
+  BEGINNER: [
+    { id: '1', kanji: 'あ', matchId: 'm1', text: 'a (Hiragana)' },
+    { id: '2', kanji: 'か', matchId: 'm2', text: 'ka (Hiragana)' },
+    { id: '3', kanji: 'さ', matchId: 'm3', text: 'sa (Hiragana)' },
+    { id: '4', kanji: 'ア', matchId: 'm4', text: 'a (Katakana)' },
+    { id: '5', kanji: 'カ', matchId: 'm5', text: 'ka (Katakana)' },
+    { id: '6', kanji: 'サ', matchId: 'm6', text: 'sa (Katakana)' },
+  ],
   N5: [
     { id: '1', kanji: '日', matchId: 'm1', text: 'Kun / Quyosh' },
     { id: '2', kanji: '月', matchId: 'm2', text: 'Oy / Dushanba' },
@@ -257,6 +265,13 @@ const KOTOBA_RUSH_BY_LEVEL: Record<
   JlptLevel,
   { ja: string; uz: string; wrong: string[] }[]
 > = {
+  BEGINNER: [
+    { ja: 'あさ (asa)', uz: 'Ertalab', wrong: ['Kechqurun', 'Dengiz', 'Kitob'] },
+    { ja: 'いぬ (inu)', uz: 'It', wrong: ['Mushuk', 'Qush', 'Baliq'] },
+    { ja: 'さくら (sakura)', uz: 'Sakura guli', wrong: ['Togʻ', 'Osmon', 'Qor'] },
+    { ja: 'パン (pan)', uz: 'Non', wrong: ['Choy', 'Suv', 'Olma'] },
+    { ja: 'ねこ (neko)', uz: 'Mushuk', wrong: ['It', 'Ot', 'Quyon'] },
+  ],
   N5: [
     { ja: '先生 (せんせい)', uz: 'Oʻqituvchi', wrong: ['Talaba', 'Shifokor', 'Muhandis'] },
     { ja: '学生 (がくせい)', uz: 'Talaba', wrong: ['Oʻqituvchi', 'Haydovchi', 'Direktor'] },

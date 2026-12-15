@@ -21,6 +21,7 @@ interface HeroBannerProps {
   completedLessons: number;
   totalLessons: number;
   isNewLearner: boolean;
+  onOpenAlphabet?: () => void;
 }
 
 function getJapaneseGreeting(): string {
@@ -41,6 +42,7 @@ export function HeroBanner({
   completedLessons,
   totalLessons,
   isNewLearner,
+  onOpenAlphabet,
 }: HeroBannerProps) {
   const { reducedMotion, enableParallax } = useAdaptiveQuality();
   const meta = LEVEL_HERO_META[level];
@@ -75,7 +77,10 @@ export function HeroBanner({
     }
   };
 
-  const greeting = getJapaneseGreeting();
+  const [greeting, setGreeting] = React.useState('こんにちは');
+  React.useEffect(() => {
+    setGreeting(getJapaneseGreeting());
+  }, []);
   const firstName = userName?.trim().split(' ')[0] || 'doʻstim';
   const safeGoal = Math.max(1, dailyGoalMinutes || 35);
   const goalReached = todayMinutes >= safeGoal;
@@ -137,9 +142,13 @@ export function HeroBanner({
               </span>
             </div>
             <h1 className="text-xl sm:text-[28px] font-bold tracking-tight leading-[1.16] text-[#F1F5F9]">
-              {isNewLearner
-                ? 'Birinchi darsdan boshlaymiz!'
-                : `Bugun ${currentLessonNumber}-darsni yakunlaymizmi?`}
+              {totalLessons === 0
+                ? level === 'BEGINNER'
+                  ? 'Hiragana va Katakana — Boshlangʻich kurs'
+                  : `${meta.bookTitle} — Tez kunda`
+                : isNewLearner
+                  ? 'Birinchi darsdan boshlaymiz!'
+                  : `Bugun ${currentLessonNumber}-darsni yakunlaymizmi?`}
             </h1>
           </div>
 
@@ -190,7 +199,9 @@ export function HeroBanner({
             <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#151D2E]/85 backdrop-blur-md px-3 py-1.5 text-xs font-semibold text-[#F1F5F9]">
               <BookOpen className="h-3.5 w-3.5 text-[#22C55E]" />
               <span>
-                {completedLessons}/{totalLessons} dars
+                {totalLessons === 0
+                  ? 'Darslar tayyorlanmoqda'
+                  : `${completedLessons}/${totalLessons} dars`}
               </span>
             </div>
           </div>
@@ -204,8 +215,17 @@ export function HeroBanner({
           </div>
 
           {/* Primary CTA (Full orange ONLY for primary actions) */}
-          <div className="pt-0.5">
-            {currentLessonHref ? (
+          <div className="pt-0.5 flex flex-wrap items-center gap-2.5">
+            {totalLessons === 0 && level === 'BEGINNER' && onOpenAlphabet ? (
+              <button
+                type="button"
+                onClick={onOpenAlphabet}
+                className="inline-flex items-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#FF7A45] px-5 py-2.5 text-sm font-bold text-white transition-transform duration-200 hover:-translate-y-0.5 active:scale-95 cursor-pointer"
+              >
+                <span>Yapon alifbosini boshlash</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            ) : currentLessonHref ? (
               <Link
                 href={currentLessonHref}
                 className="inline-flex items-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#FF7A45] px-5 py-2.5 text-sm font-bold text-white transition-transform duration-200 hover:-translate-y-0.5 active:scale-95"
@@ -218,7 +238,7 @@ export function HeroBanner({
                 href="#lesson-path"
                 className="inline-flex items-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#FF7A45] px-5 py-2.5 text-sm font-bold text-white transition-transform duration-200 hover:-translate-y-0.5 active:scale-95"
               >
-                <span>{isNewLearner ? 'Boshlash' : 'Davom ettirish'}</span>
+                <span>{totalLessons === 0 ? 'Yoʻl xaritasini koʻrish' : isNewLearner ? 'Boshlash' : 'Davom ettirish'}</span>
                 <ArrowRight className="h-4 w-4" />
               </a>
             )}
@@ -259,5 +279,34 @@ export function HeroBanner({
         </div>
       </div>
     </motion.section>
+  );
+}
+
+export function HeroBannerSkeleton() {
+  return (
+    <section
+      aria-label="Yuklanmoqda"
+      className="relative overflow-hidden rounded-[24px] border border-border bg-card min-h-[220px] sm:h-[224px] flex items-stretch p-5 sm:p-8 shadow-sm animate-pulse"
+    >
+      <div className="flex w-full items-center justify-between gap-6">
+        <div className="max-w-xl flex-1 space-y-4">
+          <div className="flex items-center gap-2">
+            <div className="h-4 w-28 rounded-full bg-secondary" />
+            <div className="h-5 w-36 rounded-full bg-secondary" />
+          </div>
+          <div className="h-8 w-3/4 rounded-xl bg-secondary" />
+          <div className="flex flex-wrap gap-2">
+            <div className="h-7 w-28 rounded-full bg-secondary" />
+            <div className="h-7 w-28 rounded-full bg-secondary" />
+            <div className="h-7 w-24 rounded-full bg-secondary" />
+          </div>
+          <div className="h-10 w-36 rounded-full bg-secondary" />
+        </div>
+        <div className="hidden sm:flex items-end gap-4 shrink-0">
+          <div className="hidden lg:block h-12 w-56 rounded-2xl bg-secondary mb-16" />
+          <div className="h-40 w-40 rounded-3xl bg-secondary" />
+        </div>
+      </div>
+    </section>
   );
 }

@@ -19,6 +19,12 @@ import { useDashboardTab, type JlptLevel } from '@/components/dashboard/tab-cont
 import { LEVEL_HERO_META } from '@/lib/lesson-path-data';
 
 const QUICK_PROMPTS_JA_BY_LEVEL: Record<JlptLevel, string[]> = {
+  BEGINNER: [
+    'こんにちは',
+    'ありがとうございます',
+    'あさごはん',
+    'さくらが きれいですね',
+  ],
   N5: [
     'こんにちは、お元気ですか？',
     '初めまして、よろしくお願いします。',
@@ -52,6 +58,12 @@ const QUICK_PROMPTS_JA_BY_LEVEL: Record<JlptLevel, string[]> = {
 };
 
 const QUICK_PROMPTS_UZ_BY_LEVEL: Record<JlptLevel, string[]> = {
+  BEGINNER: [
+    'Salom!',
+    'Katta rahmat!',
+    'Mening ismim Ali.',
+    'Bu kitob.',
+  ],
   N5: [
     'Assalomu alaykum, ishlaringiz yaxshimi?',
     'Tanishganimdan juda xursandman.',

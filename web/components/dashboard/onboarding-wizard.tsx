@@ -35,9 +35,9 @@ interface OnboardingWizardProps {
   initialPlan?: UserStudyPlan | null;
 }
 
-type TargetLevel = 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
+type TargetLevel = 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
 
-const TARGET_LEVELS: TargetLevel[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
+const TARGET_LEVELS: TargetLevel[] = ['BEGINNER', 'N5', 'N4', 'N3', 'N2', 'N1'];
 
 const JAPAN_REASONS = [
   { id: 'career', icon: Briefcase, color: 'text-blue-500 bg-blue-500/10 border-blue-500/30' },
@@ -67,19 +67,19 @@ const LEVEL_OPTIONS: {
 }[] = [
   {
     id: 'beginner',
-    levelTag: '0 → N5',
-    recommendedLevel: 'N5',
+    levelTag: '0 → Alifbo',
+    recommendedLevel: 'BEGINNER',
     kitsune: '/kitsune/darajalar/L01_kana.png',
     fallbackTitle: 'Noldan boshlayman',
     fallbackDesc: 'Hiragana va katakana ham yangi.',
   },
   {
     id: 'kana',
-    levelTag: 'Kana → N5',
-    recommendedLevel: 'N5',
+    levelTag: 'Kana → Alifbo',
+    recommendedLevel: 'BEGINNER',
     kitsune: '/kitsune/darajalar/L02_N5.png',
     fallbackTitle: 'Kana bilaman',
-    fallbackDesc: 'Oʻqiy olaman, lekin grammatika yangi.',
+    fallbackDesc: 'Harflarni mustahkamlab, grammatikaga oʻtaman.',
   },
   {
     id: 'n5',
@@ -228,7 +228,14 @@ export function OnboardingWizard({
 
   const getEstimatedMonths = () => {
     const lvl = getTargetLevel();
-    const hoursNeededMap: Record<TargetLevel, number> = { N5: 120, N4: 220, N3: 380, N2: 600, N1: 850 };
+    const hoursNeededMap: Record<TargetLevel, number> = {
+      BEGINNER: 40,
+      N5: 120,
+      N4: 220,
+      N3: 380,
+      N2: 600,
+      N1: 850,
+    };
     const hours = hoursNeededMap[lvl] || 150;
     const weekly = Math.max(1, weeklyHours);
     return Math.max(2, Math.min(24, Math.round(hours / (weekly * 4.33))));
@@ -747,10 +754,15 @@ export function OnboardingWizard({
                     {oDict.result?.changeLevel || 'Bosh sahifada ochiladigan darajani tanlang:'}
                   </span>
                   <span className="text-[11px] font-semibold text-muted-foreground">
-                    Tavsiya: <strong className="text-[var(--torii)]">JLPT {getRecommendedLevel()}</strong>
+                    Tavsiya:{' '}
+                    <strong className="text-[var(--torii)]">
+                      {getRecommendedLevel() === 'BEGINNER'
+                        ? 'Boshlangʻich (Kana)'
+                        : `JLPT ${getRecommendedLevel()}`}
+                    </strong>
                   </span>
                 </div>
-                <div className="grid grid-cols-5 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                   {TARGET_LEVELS.map((lvl) => {
                     const active = getTargetLevel() === lvl;
                     return (
@@ -758,13 +770,13 @@ export function OnboardingWizard({
                         key={lvl}
                         type="button"
                         onClick={() => setCustomTargetLevel(lvl)}
-                        className={`py-2 rounded-xl text-xs font-extrabold border border-b-[3px] transition-all cursor-pointer ${
+                        className={`py-2 px-1 rounded-xl text-xs font-extrabold border border-b-[3px] transition-all cursor-pointer truncate ${
                           active
                             ? 'border-[var(--torii-shadow)] bg-[var(--torii)] text-white shadow-sm'
                             : 'border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary'
                         }`}
                       >
-                        {lvl}
+                        {lvl === 'BEGINNER' ? 'Kana' : lvl}
                       </button>
                     );
                   })}
@@ -774,15 +786,17 @@ export function OnboardingWizard({
               {/* Course recommendation banner */}
               <div className="rounded-2xl border border-[var(--torii)]/30 bg-gradient-to-r from-[var(--torii-soft)] via-card to-card p-5 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                  <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[var(--torii)] text-white font-black text-lg shadow-[0_4px_0_var(--torii-shadow)]">
-                    {getTargetLevel()}
+                  <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[var(--torii)] text-white font-black text-base shadow-[0_4px_0_var(--torii-shadow)]">
+                    {getTargetLevel() === 'BEGINNER' ? 'あ' : getTargetLevel()}
                   </div>
                   <div>
                     <span className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--torii)]">
                       {oDict.result?.courseLabel || 'Asosiy kurs'}
                     </span>
                     <h3 className="text-base font-bold text-foreground mt-0.5">
-                      Minna no Nihongo ({getTargetLevel()})
+                      {getTargetLevel() === 'BEGINNER'
+                        ? 'Boshlangʻich · Hiragana va Katakana'
+                        : `Minna no Nihongo (${getTargetLevel()})`}
                     </h3>
                     <p className="text-xs text-muted-foreground">
                       {oDict.result?.summary || 'Sizning maqsadingiz va vaqtingiz asosida tanlandi. Keyinchalik kurslar boʻlimidan almashtirishingiz mumkin.'}

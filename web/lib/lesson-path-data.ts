@@ -1,4 +1,5 @@
 import type { JlptLevel } from '@/components/dashboard/tab-context';
+import type { StageReviewItem } from '@/lib/api';
 import {
   CURRICULUM_CONFIGS,
   getCurriculumConfig,
@@ -45,8 +46,9 @@ export interface PathLessonNode {
 export interface StageQuizQuestion {
   prompt: string;
   options: string[];
-  correctIndex: number;
+  correctIndex?: number;
   explanation: string;
+  grammarRef?: string | null;
 }
 
 export interface PathStage {
@@ -62,6 +64,8 @@ export interface PathStage {
   theme: StageThemeConfig;
   lessons: PathLessonNode[];
   stageTestPassed: boolean;
+  hasBackendReview?: boolean;
+  passingPercent: number;
   rewardCoins: number;
   quizQuestions: StageQuizQuestion[];
 }
@@ -100,6 +104,7 @@ function buildHeroMeta(level: JlptLevel): LevelHeroMeta {
 }
 
 export const LEVEL_HERO_META: Record<JlptLevel, LevelHeroMeta> = {
+  BEGINNER: buildHeroMeta('BEGINNER'),
   N5: buildHeroMeta('N5'),
   N4: buildHeroMeta('N4'),
   N3: buildHeroMeta('N3'),
@@ -263,49 +268,35 @@ export function buildStagesFromLessons(
     courseSlug?: string;
   }[],
   passedStages: number[],
+  stageReviews?: StageReviewItem[],
 ): PathStage[] {
   const cfg = getCurriculumConfig(level);
-  if (cfg.isPlaceholder || cfg.stages.length === 0 || cfg.lessonCount === 0) {
+  // Faqat bazada real darslar mavjud boʻlgandagina yoʻl xaritasi bosqichlari quriladi (soxta mock darslar chiqarilmaydi)
+  if (!rawLessons || rawLessons.length === 0) {
     return [];
   }
 
   const startNumber = cfg.lessonStart;
-  const totalCount = cfg.lessonCount;
   const stageSize = Math.max(1, cfg.stageSize);
 
-  const nodes: PathLessonNode[] = Array.from({ length: totalCount }, (_, i) => {
+  const nodes: PathLessonNode[] = rawLessons.map((raw, i) => {
     const lessonNumber = startNumber + i;
-    const raw = rawLessons[i];
+    const status: NodeStatus = raw.isCompleted
+      ? 'completed'
+      : raw.isLocked
+      ? 'locked'
+      : 'current';
 
-    if (raw) {
-      const status: NodeStatus = raw.isCompleted
-        ? 'completed'
-        : raw.isLocked
-        ? 'locked'
-        : 'current';
-
-      return {
-        id: raw.id,
-        lessonNumber,
-        japaneseCode: raw.japaneseTitle || `第${lessonNumber}課`,
-        title: cleanLessonTitle(raw.title, lessonNumber),
-        estimatedMinutes: 25,
-        status,
-        completedSteps: mapCompletedSectionsToSteps(raw.completedSections, raw.isCompleted),
-        href: raw.href,
-        courseSlug: raw.courseSlug,
-      };
-    }
-
-    const isFirstFallback = i === 0 && rawLessons.length === 0;
     return {
-      id: `mock-${level}-${lessonNumber}`,
+      id: raw.id,
       lessonNumber,
-      japaneseCode: `第${lessonNumber}課`,
-      title: getMockLessonTitle(level, i),
+      japaneseCode: raw.japaneseTitle || `第${lessonNumber}課`,
+      title: cleanLessonTitle(raw.title, lessonNumber),
       estimatedMinutes: 25,
-      status: isFirstFallback ? 'current' : 'locked',
-      completedSteps: [],
+      status,
+      completedSteps: mapCompletedSectionsToSteps(raw.completedSections, raw.isCompleted),
+      href: raw.href,
+      courseSlug: raw.courseSlug,
     };
   });
 
@@ -316,24 +307,55 @@ export function buildStagesFromLessons(
     }
   }
 
-  return cfg.stages.map((stageCfg, idx) => {
-    const stageNumber = stageCfg.stageNumber;
+  const reviewByStage = new Map<number, StageReviewItem>();
+  for (const rev of stageReviews || []) {
+    if (rev.isPublished !== false && !reviewByStage.has(rev.stageNumber)) {
+      reviewByStage.set(rev.stageNumber, rev);
+    }
+  }
+
+  const totalStages = Math.ceil(nodes.length / stageSize);
+  const fallbackTheme = cfg.stages[0]?.theme || {
+    roadStyle: 'tokyo-asphalt' as const,
+    particles: 'sakura' as const,
+    accentColor: '#FF5A1F',
+    diorama: 'tokyo-tower' as const,
+    islandAsset: '/images/islands/n5-tokyo.webp',
+  };
+
+  return Array.from({ length: totalStages }, (_, idx) => {
+    const stageNumber = idx + 1;
+    const stageCfg = cfg.stages[idx];
     const slice = nodes.slice(idx * stageSize, idx * stageSize + stageSize);
+    const dbReview = reviewByStage.get(stageNumber);
+    const hasBackendReview = Boolean(dbReview && dbReview.questions && dbReview.questions.length > 0);
+    const fallbackName = stageCfg?.name || `${stageNumber}-bosqich`;
+    const fallbackLandmark = stageCfg?.landmark || `${cfg.bookName}`;
+
     return {
       stageNumber,
-      placeName: stageCfg.name,
-      landmark: stageCfg.landmark,
-      placeJapanese: stageCfg.japaneseName,
-      region: stageCfg.region,
-      title: `${stageCfg.name} — ${stageCfg.landmark}`,
-      subtitle: stageCfg.subtitle,
-      illustration: stageCfg.illustration,
-      stageTestLabel: stageCfg.stageTestLabel || 'Bosqich testi',
-      theme: stageCfg.theme,
+      placeName: fallbackName,
+      landmark: fallbackLandmark,
+      placeJapanese: stageCfg?.japaneseName || `第${stageNumber}段階`,
+      region: stageCfg?.region || cfg.regionName,
+      title: `${fallbackName} — ${fallbackLandmark}`,
+      subtitle: dbReview?.subtitle || stageCfg?.subtitle || `${cfg.bookName} · ${stageNumber}-qism`,
+      illustration: stageCfg?.illustration || '/kitsune/darajalar/L01_kana.png',
+      stageTestLabel: dbReview?.title || stageCfg?.stageTestLabel || `${stageNumber}-bosqich testi`,
+      theme: stageCfg?.theme || fallbackTheme,
       lessons: slice,
       stageTestPassed: passedStages.includes(stageNumber),
-      rewardCoins: 50,
-      quizQuestions: STAGE_QUIZZES[((stageNumber - 1) % 5) + 1] || STAGE_QUIZZES[1],
+      hasBackendReview,
+      passingPercent: dbReview?.passingPercent ?? 70,
+      rewardCoins: dbReview?.rewardCoins ?? 50,
+      quizQuestions: hasBackendReview
+        ? dbReview!.questions.map((q) => ({
+            prompt: q.prompt,
+            options: q.options,
+            explanation: q.explanation || '',
+            grammarRef: q.grammarRef || null,
+          }))
+        : STAGE_QUIZZES[((stageNumber - 1) % 5) + 1] || STAGE_QUIZZES[1],
     };
   });
 }

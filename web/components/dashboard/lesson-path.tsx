@@ -10,6 +10,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
+import { api, type StageReviewSubmitResponse } from '@/lib/api';
 import { CoinIcon } from '@/components/shared/coin-icon';
 import { StageSign } from '@/components/dashboard/stage-header';
 import { LanternNode } from '@/components/dashboard/path-node';
@@ -25,10 +26,15 @@ import { useAdaptiveQuality } from '@/lib/use-adaptive-quality';
 interface LessonPathProps {
   level: JlptLevel;
   stages: PathStage[];
+  courseSlug?: string | null;
+  highlightLessonId?: string | null;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
   onStagePassed: (stageNumber: number) => void;
+  onOpenAlphabet?: () => void;
+  onSwitchLevel?: (level: JlptLevel) => void;
+  onCustomLessonSelect?: (lesson: PathLessonNode, stage: PathStage) => void;
 }
 
 const DESKTOP_ROW_STEP = 142;
@@ -429,10 +435,15 @@ function VirtualizedStageSection({
 export function LessonPath({
   level,
   stages,
+  courseSlug,
+  highlightLessonId,
   loading,
   error,
   onRetry,
   onStagePassed,
+  onOpenAlphabet,
+  onSwitchLevel,
+  onCustomLessonSelect,
 }: LessonPathProps) {
   const { reducedMotion } = useAdaptiveQuality();
   const cfg = getCurriculumConfig(level);
@@ -446,10 +457,16 @@ export function LessonPath({
   const [activeTestStage, setActiveTestStage] = React.useState<PathStage | null>(null);
   const [testAnswers, setTestAnswers] = React.useState<Record<number, number>>({});
   const [testSubmitted, setTestSubmitted] = React.useState(false);
+  const [submittingTest, setSubmittingTest] = React.useState(false);
+  const [testSubmitError, setTestSubmitError] = React.useState<string | null>(null);
+  const [serverStageResult, setServerStageResult] = React.useState<StageReviewSubmitResponse | null>(null);
   const [celebrateCoins, setCelebrateCoins] = React.useState<number | null>(null);
+  const stageIdempotencyRef = React.useRef<string>('');
+  const stageReqSeqRef = React.useRef(0);
 
   const pathContainerRef = React.useRef<HTMLDivElement | null>(null);
   const currentNodeRef = React.useRef<HTMLButtonElement | null>(null);
+  const highlightedNodeRef = React.useRef<HTMLButtonElement | null>(null);
   const nodeButtonRefs = React.useRef<Map<string, HTMLButtonElement>>(new Map());
   const autoScrolledKeyRef = React.useRef<string | null>(null);
 
@@ -499,7 +516,24 @@ export function LessonPath({
   }, [loading, currentLessonNode, level]);
 
   React.useEffect(() => {
-    if (loading || !currentLessonNode) return;
+    if (loading || !highlightLessonId || stages.length === 0) return;
+    const scrollTimer = setTimeout(() => {
+      setJustAdvancedNodeId(highlightLessonId);
+      const target = highlightedNodeRef.current || currentNodeRef.current;
+      target?.scrollIntoView({
+        behavior: reducedMotion ? 'auto' : 'smooth',
+        block: 'center',
+      });
+    }, 260);
+    const clearTimer = setTimeout(() => setJustAdvancedNodeId(null), 3200);
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(clearTimer);
+    };
+  }, [loading, highlightLessonId, stages.length, reducedMotion]);
+
+  React.useEffect(() => {
+    if (loading || !currentLessonNode || highlightLessonId) return;
     const key = `${level}-${currentLessonNode.id}`;
     if (autoScrolledKeyRef.current === key) return;
     autoScrolledKeyRef.current = key;
@@ -511,7 +545,7 @@ export function LessonPath({
       });
     }, 240);
     return () => clearTimeout(timer);
-  }, [loading, currentLessonNode, level, reducedMotion]);
+  }, [loading, currentLessonNode, highlightLessonId, level, reducedMotion]);
 
   React.useEffect(() => {
     const target = currentNodeRef.current;
@@ -552,16 +586,53 @@ export function LessonPath({
     setActiveTestStage(stage);
     setTestAnswers({});
     setTestSubmitted(false);
+    setSubmittingTest(false);
+    setTestSubmitError(null);
+    setServerStageResult(null);
     setCelebrateCoins(null);
+    stageReqSeqRef.current += 1;
+    stageIdempotencyRef.current =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `stage-${stage.stageNumber}-${stageReqSeqRef.current}`;
   };
 
-  const handleTestSubmit = () => {
-    if (!activeTestStage) return;
+  const handleTestSubmit = async () => {
+    if (!activeTestStage || submittingTest) return;
+
+    if (activeTestStage.hasBackendReview && courseSlug) {
+      setSubmittingTest(true);
+      setTestSubmitError(null);
+      try {
+        const res = await api.submitStageReview(courseSlug, activeTestStage.stageNumber, {
+          answers: activeTestStage.quizQuestions.map((q, idx) => ({
+            questionIndex: idx,
+            selectedAnswer: q.options[testAnswers[idx] ?? -1] ?? '',
+          })),
+          idempotencyKey: stageIdempotencyRef.current,
+        });
+        setServerStageResult(res);
+        setTestSubmitted(true);
+        if (res.passed) {
+          setCelebrateCoins(res.earnedCoins || activeTestStage.rewardCoins);
+          setWalkingThroughStage(activeTestStage.stageNumber);
+          onStagePassed(activeTestStage.stageNumber);
+          setTimeout(() => setWalkingThroughStage(null), 2200);
+        }
+      } catch (err: any) {
+        setTestSubmitError(err?.message || 'Bosqich testini tekshirishda xatolik yuz berdi');
+      } finally {
+        setSubmittingTest(false);
+      }
+      return;
+    }
+
     setTestSubmitted(true);
     const correctCount = activeTestStage.quizQuestions.filter(
       (q, idx) => testAnswers[idx] === q.correctIndex,
     ).length;
-    if (correctCount >= Math.ceil(activeTestStage.quizQuestions.length * 0.67)) {
+    const minNeeded = Math.ceil((activeTestStage.quizQuestions.length * (activeTestStage.passingPercent || 70)) / 100);
+    if (correctCount >= minNeeded) {
       setCelebrateCoins(activeTestStage.rewardCoins);
       setWalkingThroughStage(activeTestStage.stageNumber);
       onStagePassed(activeTestStage.stageNumber);
@@ -570,21 +641,49 @@ export function LessonPath({
   };
 
   if (loading) {
+    const skeletonOffsets = [0, 74, 108, 60, -48];
     return (
-      <div id="lesson-path" className="space-y-10 pt-1">
-        {[1, 2].map((s) => (
-          <div key={s} className="space-y-8">
-            <div className="mx-auto h-20 max-w-[540px] rounded-[16px] border border-white/[0.06] bg-[#111827] animate-pulse" />
-            <div className="flex flex-col items-center gap-12 py-4">
-              {[0, 1, 2, 3, 4].map((n) => (
-                <div
-                  key={n}
-                  className="h-[72px] w-[72px] rounded-[26px] bg-[#151D2E] animate-pulse"
-                />
-              ))}
+      <div id="lesson-path" className="space-y-10 pt-2" aria-label="Darslar yuklanmoqda">
+        <div className="mx-auto w-full max-w-[540px] rounded-[18px] border border-border bg-card p-4 shadow-xs animate-pulse">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 flex-1">
+              <div className="h-11 w-11 rounded-xl bg-secondary shrink-0" />
+              <div className="space-y-2 flex-1">
+                <div className="flex items-center gap-2">
+                  <div className="h-5 w-36 rounded-full bg-secondary" />
+                  <div className="h-4 w-12 rounded-full bg-secondary/80" />
+                </div>
+                <div className="h-4 w-3/4 rounded-lg bg-secondary" />
+              </div>
             </div>
+            <div className="h-7 w-20 rounded-full bg-secondary shrink-0" />
           </div>
-        ))}
+        </div>
+
+        <div className="relative mx-auto flex max-w-[540px] flex-col items-center gap-10 py-4">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-4 w-1 rounded-full bg-border/60"
+          />
+          {skeletonOffsets.map((x, idx) => (
+            <div
+              key={idx}
+              style={{ transform: `translateX(${isMobile ? Math.round(x * 0.55) : x}px)` }}
+              className="relative z-10 flex items-center gap-3 animate-pulse"
+            >
+              <div
+                className={`border border-border bg-card shadow-sm flex items-center justify-center ${
+                  idx === 0
+                    ? 'h-[84px] w-[84px] rounded-[26px]'
+                    : 'h-[72px] w-[72px] rounded-[24px]'
+                }`}
+              >
+                <div className="h-8 w-8 rounded-full bg-secondary" />
+              </div>
+              <div className="h-6 w-16 rounded-full border border-border bg-card" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -593,12 +692,12 @@ export function LessonPath({
     return (
       <div
         id="lesson-path"
-        className="rounded-[16px] border border-white/[0.06] bg-[#111827] p-10 text-center space-y-4"
+        className="rounded-[20px] border border-border bg-card p-10 text-center space-y-4 shadow-xs"
       >
-        <p className="text-sm font-semibold text-[#F1F5F9]">
+        <p className="text-sm font-semibold text-foreground">
           Darslar yoʻlini yuklashda xatolik yuz berdi
         </p>
-        <p className="text-xs text-[#94A3B8]">{error}</p>
+        <p className="text-xs text-muted-foreground">{error}</p>
         <button
           type="button"
           onClick={onRetry}
@@ -611,21 +710,51 @@ export function LessonPath({
     );
   }
 
-  if (cfg.isPlaceholder || stages.length === 0) {
+  if (stages.length === 0) {
     return (
       <div
         id="lesson-path"
-        className="rounded-[20px] border border-white/[0.06] bg-[#111827] p-10 text-center space-y-3"
+        className="rounded-[24px] border border-border bg-card p-8 sm:p-12 text-center space-y-4 shadow-xs"
       >
-        <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-white/[0.08] bg-[#151D2E]">
-          <Sparkles className="h-6 w-6 text-[#FF5A1F]" />
+        <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-border bg-secondary">
+          <Sparkles className="h-7 w-7 text-[#FF5A1F]" />
         </div>
-        <h3 className="text-base font-bold text-[#F1F5F9]">
-          {level} darajasi — {cfg.bookName}
-        </h3>
-        <p className="mx-auto max-w-md text-xs leading-relaxed text-[#94A3B8]">
-          {level} bosqichi uchun Yaponiya boʻylab maxsus oʻquv yoʻli va materiallari tez kunda qoʻshiladi. Hozircha N5–N2 darajalarida sayohatni davom ettirishingiz mumkin.
-        </p>
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5A1F]/10 px-3 py-1 text-[11px] font-bold text-[#FF5A1F]">
+            <span className="font-japanese">{cfg.regionJapanese}</span>
+            <span>·</span>
+            <span>{cfg.bookName}</span>
+          </div>
+          <h3 className="text-lg font-extrabold text-foreground">
+            Bu daraja uchun darslar tez kunda qoʻshiladi
+          </h3>
+          <p className="mx-auto max-w-md text-xs sm:text-sm leading-relaxed text-muted-foreground">
+            {level === 'BEGINNER'
+              ? 'Boshlangʻich Hiragana va Katakana video darslari tayyorlanmoqda. Ungacha Boshlangʻich (Kana) darajasidagi interaktiv xarita orqali barcha harflarni oʻrganishingiz mumkin.'
+              : `${cfg.bookName} bosqichi darslari tez orada platformaga joylanadi. Hozircha mavjud kurslar orqali oʻqishni davom ettirishingiz mumkin.`}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+          {level === 'BEGINNER' && onOpenAlphabet && (
+            <button
+              type="button"
+              onClick={onOpenAlphabet}
+              className="inline-flex items-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#FF7A45] px-5 py-2.5 text-xs font-bold text-white transition-colors cursor-pointer shadow-sm"
+            >
+              <span>Yapon alifbosini ochish (Hiragana / Katakana)</span>
+            </button>
+          )}
+          {level !== 'N5' && onSwitchLevel && (
+            <button
+              type="button"
+              onClick={() => onSwitchLevel('N5')}
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary hover:bg-secondary/80 px-5 py-2.5 text-xs font-bold text-foreground transition-colors cursor-pointer"
+            >
+              <span>JLPT N5 darslariga oʻtish</span>
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -638,7 +767,10 @@ export function LessonPath({
       <div className="relative z-10 space-y-12">
         {stages.map((stage, stageIdx) => {
           const isStageActive = stage.lessons.some((l) => l.status === 'current');
-          const eagerRender = stageIdx === currentStageIndex || stageIdx === currentStageIndex + 1;
+          const eagerRender =
+            stageIdx === currentStageIndex ||
+            stageIdx === currentStageIndex + 1 ||
+            Boolean(highlightLessonId && stage.lessons.some((l) => l.id === highlightLessonId));
           const dir: 1 | -1 = stageIdx % 2 === 0 ? 1 : -1;
 
           const { entry, points } = buildStageCurvePoints(
@@ -751,29 +883,36 @@ export function LessonPath({
                             if (el) nodeButtonRefs.current.set(lesson.id, el);
                             else nodeButtonRefs.current.delete(lesson.id);
                             if (isCurrentNode) currentNodeRef.current = el;
+                            if (highlightLessonId === lesson.id) highlightedNodeRef.current = el;
                           }}
                           onNavigateArrow={(direction) =>
                             handleNavigateArrow(lesson.id, direction)
                           }
-                          onSelect={() =>
-                            setSelectedNodeId((prev) => (prev === lesson.id ? null : lesson.id))
-                          }
+                          onSelect={() => {
+                            if (onCustomLessonSelect) {
+                              onCustomLessonSelect(lesson, stage);
+                              return;
+                            }
+                            setSelectedNodeId((prev) => (prev === lesson.id ? null : lesson.id));
+                          }}
                         />
 
-                        <AnimatePresence>
-                          {isSelected && (
-                            <div
-                              style={{ transform: `translateX(${isMobile ? 0 : offset * 0.45}px)` }}
-                              className="absolute top-[116px] z-30 flex justify-center"
-                            >
-                              <LessonPopover
-                                node={lesson}
-                                onClose={() => setSelectedNodeId(null)}
-                                onSkipViaStageTest={() => openStageTest(stage)}
-                              />
-                            </div>
-                          )}
-                        </AnimatePresence>
+                        {!onCustomLessonSelect && (
+                          <AnimatePresence>
+                            {isSelected && (
+                              <div
+                                style={{ transform: `translateX(${isMobile ? 0 : offset * 0.45}px)` }}
+                                className="absolute top-[116px] z-30 flex justify-center"
+                              >
+                                <LessonPopover
+                                  node={lesson}
+                                  onClose={() => setSelectedNodeId(null)}
+                                  onSkipViaStageTest={() => openStageTest(stage)}
+                                />
+                              </div>
+                            )}
+                          </AnimatePresence>
+                        )}
                       </div>
                     );
                   })}
@@ -806,7 +945,7 @@ export function LessonPath({
               exit={reducedMotion ? undefined : { opacity: 0, y: 12 }}
               transition={{ duration: 0.25 }}
               aria-label="Joriy darsga qaytish"
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-[#151D2E]/95 backdrop-blur-md px-4 py-2.5 text-xs font-bold text-[#F1F5F9] shadow-[0_12px_32px_rgba(0,0,0,0.65)] hover:border-[#FF5A1F] hover:text-[#FF5A1F] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A1F]"
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-border bg-card/95 backdrop-blur-md px-4 py-2.5 text-xs font-bold text-foreground shadow-lg hover:border-[#FF5A1F] hover:text-[#FF5A1F] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A1F]"
             >
               <ArrowUp className="h-3.5 w-3.5 text-[#FF5A1F]" />
               <span>Joriy dars</span>
@@ -818,7 +957,7 @@ export function LessonPath({
       {/* Stage Test + Confetti Modal */}
       <AnimatePresence>
         {activeTestStage && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
             <motion.div
               role="dialog"
               aria-modal="true"
@@ -827,7 +966,7 @@ export function LessonPath({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={reducedMotion ? undefined : { opacity: 0, scale: 0.95 }}
               transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-              className="relative w-full max-w-lg overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#111827] p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto"
+              className="relative w-full max-w-lg overflow-hidden rounded-[20px] border border-border bg-card p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto"
             >
               {celebrateCoins && !reducedMotion && (
                 <div
@@ -853,17 +992,17 @@ export function LessonPath({
                 </div>
               )}
 
-              <div className="flex items-center justify-between border-b border-white/[0.06] pb-3.5">
+              <div className="flex items-center justify-between border-b border-border pb-3.5">
                 <div className="flex items-center gap-2.5">
-                  <div className="grid h-9 w-9 place-items-center rounded-xl bg-[#F5B942]/15 text-[#F5B942]">
+                  <div className="grid h-9 w-9 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-[#F5B942]">
                     <Trophy className="h-5 w-5" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-[#F1F5F9]">
+                    <h3 className="text-base font-bold text-foreground">
                       {activeTestStage.placeName} · {activeTestStage.stageTestLabel}
                     </h3>
-                    <p className="text-[11px] text-[#94A3B8]">
-                      Mukofot: +{activeTestStage.rewardCoins} tanga
+                    <p className="text-[11px] text-muted-foreground">
+                      Mukofot: +{activeTestStage.rewardCoins} tanga • Oʻtish: {activeTestStage.passingPercent}%+
                     </p>
                   </div>
                 </div>
@@ -871,26 +1010,32 @@ export function LessonPath({
                   type="button"
                   onClick={() => setActiveTestStage(null)}
                   aria-label="Testni yopish"
-                  className="grid h-8 w-8 place-items-center rounded-full border border-white/[0.06] bg-[#151D2E] text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+                  className="grid h-8 w-8 place-items-center rounded-full border border-border bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
+              {testSubmitError && (
+                <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive">
+                  {testSubmitError}
+                </div>
+              )}
+
               {celebrateCoins ? (
                 <div className="py-6 text-center space-y-4">
-                  <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#22C55E]/15 text-[#22C55E]">
+                  <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-[#22C55E]">
                     <CheckCircle2 className="h-9 w-9" />
                   </div>
                   <div className="space-y-1">
-                    <h4 className="text-xl font-bold text-[#F1F5F9]">
+                    <h4 className="text-xl font-bold text-foreground">
                       Torii darvozasidan oʻtdingiz!
                     </h4>
-                    <p className="text-xs text-[#94A3B8]">
+                    <p className="text-xs text-muted-foreground">
                       Keyingi hudud ochildi va hisobingizga tangalar qoʻshildi.
                     </p>
                   </div>
-                  <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.06] bg-[#151D2E] px-4 py-2 text-sm font-bold text-[#F5B942]">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary px-4 py-2 text-sm font-bold text-amber-600 dark:text-[#F5B942]">
                     <CoinIcon size={16} />
                     <span>+{celebrateCoins} tanga</span>
                   </div>
@@ -909,25 +1054,28 @@ export function LessonPath({
                   <div className="space-y-4">
                     {activeTestStage.quizQuestions.map((q, qIdx) => {
                       const chosen = testAnswers[qIdx];
+                      const srvAns = serverStageResult?.answers?.find((a) => a.questionIndex === qIdx);
                       return (
                         <div
                           key={qIdx}
-                          className="rounded-2xl border border-white/[0.06] bg-[#151D2E] p-4 space-y-2.5"
+                          className="rounded-2xl border border-border bg-secondary/40 p-4 space-y-2.5"
                         >
-                          <p className="text-xs sm:text-sm font-semibold text-[#F1F5F9]">
+                          <p className="text-xs sm:text-sm font-semibold text-foreground">
                             {qIdx + 1}. {q.prompt}
                           </p>
                           <div className="space-y-1.5">
                             {q.options.map((opt, optIdx) => {
                               const selected = chosen === optIdx;
-                              const isRight = q.correctIndex === optIdx;
+                              const isRight = srvAns
+                                ? srvAns.correctAnswer === opt
+                                : q.correctIndex === optIdx;
                               let cls =
-                                'border-white/[0.06] bg-[#111827] text-[#F1F5F9] hover:border-white/20';
+                                'border-border bg-card text-foreground hover:border-primary/40';
                               if (testSubmitted) {
                                 if (isRight) {
-                                  cls = 'border-[#22C55E] bg-[#22C55E]/15 text-[#22C55E]';
+                                  cls = 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
                                 } else if (selected && !isRight) {
-                                  cls = 'border-rose-500 bg-rose-500/15 text-rose-400';
+                                  cls = 'border-destructive bg-destructive/15 text-destructive';
                                 }
                               } else if (selected) {
                                 cls = 'border-[#FF5A1F] bg-[#FF5A1F]/15 text-[#FF5A1F]';
@@ -948,10 +1096,10 @@ export function LessonPath({
                               );
                             })}
                           </div>
-                          {testSubmitted && (
-                            <p className="text-[11px] text-[#94A3B8] pt-1">
-                              Izoh: {q.explanation}
-                            </p>
+                          {testSubmitted && (srvAns?.explanation || q.explanation) && (
+                            <div className="uzbek-translation-box px-3 py-2 text-[11px] leading-relaxed">
+                              <strong>Izoh:</strong> {srvAns?.explanation || q.explanation}
+                            </div>
                           )}
                         </div>
                       );
@@ -959,9 +1107,9 @@ export function LessonPath({
                   </div>
 
                   {testSubmitted ? (
-                    <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
-                      <p className="text-xs font-semibold text-[#94A3B8]">
-                        Oʻtish uchun kamida 2 ta toʻgʻri javob kerak.
+                    <div className="flex items-center justify-between pt-2 border-t border-border">
+                      <p className="text-xs font-semibold text-muted-foreground">
+                        Oʻtish uchun kamida {activeTestStage.passingPercent}% natija kerak.
                       </p>
                       <button
                         type="button"
@@ -975,12 +1123,13 @@ export function LessonPath({
                     <button
                       type="button"
                       disabled={
+                        submittingTest ||
                         Object.keys(testAnswers).length < activeTestStage.quizQuestions.length
                       }
                       onClick={handleTestSubmit}
                       className="w-full rounded-full bg-[#FF5A1F] hover:bg-[#FF7A45] py-3 text-xs font-bold text-white transition-colors cursor-pointer disabled:opacity-45"
                     >
-                      Testni yakunlash
+                      {submittingTest ? 'Tekshirilmoqda...' : 'Testni yakunlash'}
                     </button>
                   )}
                 </>

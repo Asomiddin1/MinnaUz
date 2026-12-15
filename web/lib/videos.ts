@@ -10,7 +10,7 @@ export type Cue = { t: number; ja: string; uz: string; ru: string; en: string }
 export type Video = {
   id: string
   youtubeId: string
-  level: 'N5' | 'N4' | 'N3' | 'N2' | 'N1'
+  level: 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1'
   kana: string
   minutes: number
   views: number
@@ -19,13 +19,13 @@ export type Video = {
   cues: Cue[]
 }
 
-export const levels = ['N5', 'N4', 'N3', 'N2', 'N1'] as const
+export const levels = ['BEGINNER', 'N5', 'N4', 'N3', 'N2', 'N1'] as const
 
 export const videos: Video[] = [
   {
     id: 'hiragana-1',
     youtubeId: '6p9Il_j0zjc',
-    level: 'N5',
+    level: 'BEGINNER',
     kana: 'あ',
     minutes: 14,
     views: 128400,

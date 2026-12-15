@@ -15,6 +15,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api, UserStudyPlan } from '@/lib/api';
+import { invalidateDashboardCache } from '@/lib/dashboard-cache';
 import { getNextJLPTExamDate } from '@/lib/jlpt';
 import { useLang } from '@/lib/i18n';
 
@@ -27,6 +28,14 @@ interface StudyPlanModalProps {
 }
 
 const JLPT_LEVELS = [
+  {
+    id: 'BEGINNER',
+    title: 'Boshlangʻich (Kana)',
+    tag: 'Hiragana & Katakana',
+    desc: 'Yapon alifbosi (46+46 belgi), toʻgʻri talaffuz va boshlangʻich video darslar.',
+    hours: '≈ 40 soat',
+    color: 'from-[#FF5A1F]/20 to-[#FF5A1F]/5 text-[#FF5A1F] border-[#FF5A1F]/30',
+  },
   {
     id: 'N5',
     title: 'JLPT N5',
@@ -120,7 +129,7 @@ export function StudyPlanModal({
   isOnboarding = false,
 }: StudyPlanModalProps) {
   const [step, setStep] = React.useState<1 | 2 | 3>(1);
-  const [targetLevel, setTargetLevel] = React.useState<'N5' | 'N4' | 'N3' | 'N2' | 'N1'>(
+  const [targetLevel, setTargetLevel] = React.useState<'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1'>(
     (initialPlan?.targetLevel as any) || 'N5',
   );
   const [weeklyHours, setWeeklyHours] = React.useState<number>(
@@ -166,6 +175,7 @@ export function StudyPlanModal({
         isConfigured: true,
       };
       await api.saveStudyPlan(planData);
+      invalidateDashboardCache();
       if (onSaved) onSaved(planData);
       onClose();
     } catch (e) {

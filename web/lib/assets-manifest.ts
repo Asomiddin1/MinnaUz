@@ -60,6 +60,15 @@ function buildStageSlots(
 }
 
 export const LEVEL_ASSETS_MANIFEST: Record<JlptLevel, LevelAssetSlot> = {
+  BEGINNER: {
+    level: 'BEGINNER',
+    hero: '/assets/levels/n5/hero.webp',
+    fallbackHero: '/images/levels/n5-hero.webp',
+    stages: buildStageSlots('BEGINNER', 2, [
+      '/kitsune/darajalar/L01_kana.png',
+      '/kitsune/pozalar/P02_oqish.png',
+    ]),
+  },
   N5: {
     level: 'N5',
     hero: '/assets/levels/n5/hero.webp',

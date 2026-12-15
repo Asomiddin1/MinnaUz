@@ -24,8 +24,23 @@ describe('AdminCoursesService — bulk lesson content', () => {
       bunpouItem: delegate(),
       kanjiItem: delegate(),
       renshuuItem: delegate(),
+      lessonReviewSection: {
+        ...delegate(),
+        findMany: jest.fn(),
+        delete: jest.fn(),
+      },
+      stageReview: {
+        ...delegate(),
+        findMany: jest.fn(),
+        upsert: jest.fn(),
+        delete: jest.fn(),
+      },
+      course: { findUnique: jest.fn() },
+      courseModule: { findUnique: jest.fn() },
     };
-    prisma.$transaction.mockImplementation(async (cb: any) => cb(prisma));
+    prisma.$transaction.mockImplementation(async (arg: any) =>
+      typeof arg === 'function' ? arg(prisma) : Promise.all(arg),
+    );
     prisma.kotobaItem.create.mockResolvedValue({ id: 'created' });
     prisma.bunpouItem.create.mockResolvedValue({ id: 'created' });
     prisma.kanjiItem.create.mockResolvedValue({ id: 'created' });
@@ -131,6 +146,40 @@ describe('AdminCoursesService — bulk lesson content', () => {
   it('single create requires word and meaningUz', async () => {
     await expect(
       service.saveKotobaItem('l1', { word: '私' } as any),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('creates and reorders lesson review sections for a lesson', async () => {
+    prisma.lesson.findUnique.mockResolvedValue({ id: 'l1' });
+    prisma.lessonReviewSection.create.mockResolvedValue({
+      id: 'rev-1',
+      lessonId: 'l1',
+      title: '1-5 savollar takrorlash',
+    });
+
+    const created: any = await service.saveLessonReviewSection('l1', {
+      title: '1-5 savollar takrorlash',
+      content: 'は va が farqi',
+      afterQuestionOrder: 5,
+    });
+    expect(created.id).toBe('rev-1');
+
+    prisma.lessonReviewSection.findMany.mockResolvedValue([
+      { id: 'rev-1' },
+      { id: 'rev-2' },
+    ]);
+    await service.reorderLessonReviewSections('l1', ['rev-2', 'rev-1']);
+    expect(prisma.lessonReviewSection.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects deleting a review section that belongs to a different lesson', async () => {
+    prisma.lessonReviewSection.findUnique.mockResolvedValue({
+      id: 'rev-1',
+      lessonId: 'other-lesson',
+    });
+
+    await expect(
+      service.deleteLessonReviewSection('l1', 'rev-1'),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

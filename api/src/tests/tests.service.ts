@@ -31,6 +31,7 @@ import {
   normalizeQuestionOptionsAndAnswer,
   stableJsonHash,
 } from './question-normalization';
+import { buildLessonMistakeAnalysis } from '../courses/lesson-mistake-analyzer';
 
 export interface StagedQuestionItem {
   id?: string;
@@ -353,6 +354,19 @@ export class TestsService {
       }
 
       const imgs = normalizeQuestionImages(q.imageUrl, (q as any).imageUrls);
+      const optionsArr = Array.isArray(q.options)
+        ? (q.options as unknown[]).map((o) => String(o ?? ''))
+        : [];
+      const analysis = buildLessonMistakeAnalysis({
+        question: q.questionText,
+        options: optionsArr,
+        selectedAnswer,
+        correctAnswer: q.correctAnswer,
+        explanation: q.explanation,
+        bunpouItems: [],
+        kotobaItems: [],
+      });
+
       return {
         questionId: q.id,
         section: q.section,
@@ -365,6 +379,9 @@ export class TestsService {
         selectedAnswer,
         correctAnswer: q.correctAnswer,
         explanation: q.explanation,
+        whyWrong: isCorrect ? null : analysis.whyWrong,
+        whyCorrect: analysis.whyCorrect,
+        relatedRule: analysis.relatedRule,
         isCorrect,
         points: q.points,
       };
