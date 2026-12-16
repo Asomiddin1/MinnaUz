@@ -2,11 +2,16 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, BookOpen, CheckCircle2, Crown, Gift, ShieldCheck } from 'lucide-react'
+import { ArrowRight, BookOpen, CheckCircle2, Crown, Gift, Send, ShieldCheck } from 'lucide-react'
 import { Reveal } from './primitives'
 import { useLang } from '../../lib/i18n'
 import { useAuth } from '../../lib/auth-context'
 import { api, type SubscriptionPlanItem } from '../../lib/api'
+import {
+  buildProTelegramUrl,
+  PRO_TELEGRAM_BASE_URL,
+  PRO_TELEGRAM_USERNAME,
+} from '../../lib/subscription-contact'
 
 // Oylik tarifning roʻyxat narxi. Sahifada 199 000 soʻm ustidan chizilib,
 // 50% chegirma bilan 99 000 soʻm koʻrsatiladi.
@@ -14,7 +19,7 @@ const MONTHLY_LIST_PRICE = 199000
 
 export default function Premium() {
   const { t, lang } = useLang()
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, user } = useAuth()
   const [livePlans, setLivePlans] = useState<SubscriptionPlanItem[]>([])
 
   useEffect(() => {
@@ -34,7 +39,6 @@ export default function Premium() {
 
   const p = t.landing.pricing
   const freeTarget = isAuthenticated ? `/${lang}/dashboard` : `/${lang}/auth/login`
-  const proTarget = isAuthenticated ? `/${lang}/dashboard/premium` : `/${lang}/auth/login`
 
   const monthlyLive = livePlans.find((item) => item.tier === 'MONTHLY')
   const annualLive = livePlans.find((item) => item.tier === 'ANNUAL')
@@ -186,13 +190,19 @@ export default function Premium() {
               </div>
 
               <div className="mt-8 pt-5 border-t border-border/60">
-                <Link
-                  href={proTarget}
+                <a
+                  href={buildProTelegramUrl({
+                    planName: monthlyName,
+                    priceText: monthlyPrice,
+                    userEmail: user?.email,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="btn-3d btn-3d-torii flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[14px] font-bold"
                 >
+                  <Send className="h-4 w-4" />
                   <span>{p.plans.monthly.cta}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
+                </a>
               </div>
             </div>
           </Reveal>
@@ -241,13 +251,19 @@ export default function Premium() {
               </div>
 
               <div className="mt-8 pt-5 border-t border-border/60">
-                <Link
-                  href={proTarget}
+                <a
+                  href={buildProTelegramUrl({
+                    planName: annualName,
+                    priceText: annualPrice,
+                    userEmail: user?.email,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="btn-3d btn-3d-gold flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[14px] font-extrabold"
                 >
+                  <Send className="h-4 w-4" />
                   <span>{p.plans.annual.cta}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
+                </a>
               </div>
             </div>
           </Reveal>
@@ -303,6 +319,14 @@ export default function Premium() {
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-[12.5px] font-medium text-muted-foreground">
             <ShieldCheck className="h-4 w-4 text-[var(--duo-green)]" />
             <span>{p.payments}</span>
+            <a
+              href={PRO_TELEGRAM_BASE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-[var(--torii)] hover:underline"
+            >
+              @{PRO_TELEGRAM_USERNAME}
+            </a>
           </div>
         </Reveal>
       </div>

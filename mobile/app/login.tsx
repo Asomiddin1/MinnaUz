@@ -13,8 +13,9 @@ import {
 } from 'react-native';
 import type { TextInputInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Google from 'expo-auth-session/providers/google';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import {
   ArrowLeft,
   ArrowRight,
@@ -33,13 +34,28 @@ import { useThemePreference } from '../components/ThemeProvider';
 import { getErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
+WebBrowser.maybeCompleteAuthSession();
+
 const foxMascot = require('../assets/images/home/fox-mascot.png');
 
 const CODE_LENGTH = 6;
 const RESEND_SECONDS = 45;
 
+const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() || undefined;
+const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() || undefined;
+const GOOGLE_ANDROID_CLIENT_ID =
+  process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID?.trim() || undefined;
+
+const HAS_GOOGLE_CLIENT_ID = Boolean(
+  Platform.select({
+    ios: GOOGLE_IOS_CLIENT_ID,
+    android: GOOGLE_ANDROID_CLIENT_ID,
+    default: GOOGLE_WEB_CLIENT_ID,
+  })
+);
+
 type Step = 'email' | 'code' | 'done';
-type Busy = null | 'email' | 'code' | 'resend';
+type Busy = null | 'email' | 'code' | 'resend' | 'google';
 
 function GoogleLogo() {
   return (
@@ -64,10 +80,101 @@ function GoogleLogo() {
   );
 }
 
+type GoogleLoginButtonProps = {
+  busy: Busy;
+  onBusyChange: (busy: Busy) => void;
+  onError: (message: string | null) => void;
+  onSuccessToken: (token: string) => Promise<void>;
+};
+
+function GoogleOAuthButton({
+  busy,
+  onBusyChange,
+  onError,
+  onSuccessToken,
+}: GoogleLoginButtonProps) {
+  const isDark = useColorScheme() === 'dark';
+  const [request, response, promptAsync] = Google.useAuthRequest({
+    webClientId: GOOGLE_WEB_CLIENT_ID,
+    iosClientId: GOOGLE_IOS_CLIENT_ID,
+    androidClientId: GOOGLE_ANDROID_CLIENT_ID,
+    scopes: ['openid', 'profile', 'email'],
+  });
+
+  useEffect(() => {
+    if (!response) {
+      return;
+    }
+
+    if (response.type === 'cancel' || response.type === 'dismiss') {
+      onBusyChange(null);
+      return;
+    }
+
+    if (response.type === 'error') {
+      onBusyChange(null);
+      onError(
+        response.error?.description ||
+          response.params?.error_description ||
+          'Google orqali kirishda xatolik yuz berdi.'
+      );
+      return;
+    }
+
+    if (response.type === 'success') {
+      const token =
+        response.authentication?.idToken ??
+        response.authentication?.accessToken ??
+        response.params?.id_token ??
+        response.params?.access_token;
+
+      if (!token) {
+        onBusyChange(null);
+        onError('Google hisobidan tasdiqlash tokeni olinmadi.');
+        return;
+      }
+
+      onBusyChange('google');
+      void onSuccessToken(token).catch((caught) => {
+        onError(getErrorMessage(caught));
+        onBusyChange(null);
+      });
+    }
+  }, [response, onBusyChange, onError, onSuccessToken]);
+
+  const handlePress = async () => {
+    onError(null);
+    onBusyChange('google');
+    try {
+      await promptAsync();
+    } catch (caught) {
+      onBusyChange(null);
+      onError(getErrorMessage(caught));
+    }
+  };
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={busy !== null || !request}
+      onPress={handlePress}
+      className="mt-6 flex-row items-center justify-center gap-3 rounded-2xl border border-[#e4e7ec] bg-white px-5 py-3.5 active:opacity-80 disabled:opacity-60 dark:border-[#2c3b55] dark:bg-[#151e2e]">
+      {busy === 'google' ? (
+        <ActivityIndicator color={isDark ? '#f5f7fc' : '#101828'} size="small" />
+      ) : (
+        <GoogleLogo />
+      )}
+      <Text className="text-[14px] font-semibold text-[#101828] dark:text-[#f5f7fc]">
+        {busy === 'google' ? 'Google bilan ulanmoqda…' : 'Google orqali kirish'}
+      </Text>
+    </Pressable>
+  );
+}
+
 export default function LoginScreen() {
   const isDark = useColorScheme() === 'dark';
   const { setPreference } = useThemePreference();
-  const { sendOtp, verifyOtp } = useAuth();
+  const { sendOtp, verifyOtp, loginWithGoogle } = useAuth();
 
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
@@ -95,30 +202,12 @@ export default function LoginScreen() {
     return () => clearTimeout(id);
   }, [cooldown]);
 
-  useEffect(() => {
-    if (step !== 'done') {
-      return;
-    }
-
-    const id = setTimeout(() => router.replace('/(tabs)'), 1400);
-    return () => clearTimeout(id);
-  }, [step]);
-
-  const goBack = () => {
-    if (step !== 'email') {
-      setStep('email');
-      setCode(Array(CODE_LENGTH).fill(''));
-      setError(null);
-      setNotice(null);
-      setDevCode(null);
-      return;
-    }
-
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/(tabs)');
-    }
+  const goBackToEmail = () => {
+    setStep('email');
+    setCode(Array(CODE_LENGTH).fill(''));
+    setError(null);
+    setNotice(null);
+    setDevCode(null);
   };
 
   const submitEmail = async () => {
@@ -188,9 +277,10 @@ export default function LoginScreen() {
     setBusy('code');
 
     try {
-      await verifyOtp(email.trim(), enteredCode);
       setStep('done');
+      await verifyOtp(email.trim(), enteredCode);
     } catch (caught) {
+      setStep('code');
       setError(getErrorMessage(caught));
       setCode(Array(CODE_LENGTH).fill(''));
       codeRefs.current[0]?.focus();
@@ -220,19 +310,23 @@ export default function LoginScreen() {
     }
   };
 
-  const continueWithGoogle = () => {
-    setError(null);
-    setNotice(
-      'Google orqali kirish hozircha sozlanmagan. Email bilan davom eting — parol kerak emas.'
-    );
+  const handleGoogleSuccessToken = async (token: string) => {
+    setStep('done');
+    try {
+      await loginWithGoogle(token);
+    } catch (caught) {
+      setStep('email');
+      throw caught;
+    } finally {
+      setBusy(null);
+    }
   };
 
-  const changeEmail = () => {
-    setStep('email');
-    setCode(Array(CODE_LENGTH).fill(''));
+  const handleUnconfiguredGoogle = () => {
     setError(null);
-    setNotice(null);
-    setDevCode(null);
+    setNotice(
+      'Google Client ID hali .env faylida sozlanmagan (EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID / ANDROID / WEB). Hozircha email kodi bilan kiring.'
+    );
   };
 
   const progress = step === 'email' ? 1 : 2;
@@ -262,13 +356,17 @@ export default function LoginScreen() {
           showsVerticalScrollIndicator={false}>
           {/* Header */}
           <View className="mb-5 flex-row items-center justify-between">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Orqaga"
-              onPress={goBack}
-              className="h-10 w-10 items-center justify-center rounded-full border border-[#e4e7ec] bg-white/80 active:opacity-70 dark:border-[#233048] dark:bg-[#151e2e]/80">
-              <ArrowLeft color={strong} size={18} />
-            </Pressable>
+            {step === 'code' ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Emailga qaytish"
+                onPress={goBackToEmail}
+                className="h-10 w-10 items-center justify-center rounded-full border border-[#e4e7ec] bg-white/80 active:opacity-70 dark:border-[#233048] dark:bg-[#151e2e]/80">
+                <ArrowLeft color={strong} size={18} />
+              </Pressable>
+            ) : (
+              <View className="h-10 w-10" />
+            )}
 
             <View className="flex-row items-center gap-1.5 rounded-full border border-[#ff5b28]/20 bg-[#fff1eb] px-3 py-1.5 dark:border-[#ff885f]/25 dark:bg-[#31261f]">
               <Sparkles color={torii} size={13} />
@@ -402,19 +500,28 @@ export default function LoginScreen() {
                   Xush kelibsiz!
                 </Text>
                 <Text className="mt-2 text-[13px] leading-5 text-[#667085] dark:text-[#a2aec4]">
-                  Kiring yoki bir daqiqada roʻyxatdan oʻting — parol kerak emas.
+                  Davom etish uchun hisobingizga kiring — parol kerak emas.
                 </Text>
 
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busy !== null}
-                  onPress={continueWithGoogle}
-                  className="mt-6 flex-row items-center justify-center gap-3 rounded-2xl border border-[#e4e7ec] bg-white px-5 py-3.5 active:opacity-80 disabled:opacity-60 dark:border-[#2c3b55] dark:bg-[#151e2e]">
-                  <GoogleLogo />
-                  <Text className="text-[14px] font-semibold text-[#101828] dark:text-[#f5f7fc]">
-                    Google orqali kirish
-                  </Text>
-                </Pressable>
+                {HAS_GOOGLE_CLIENT_ID ? (
+                  <GoogleOAuthButton
+                    busy={busy}
+                    onBusyChange={setBusy}
+                    onError={setError}
+                    onSuccessToken={handleGoogleSuccessToken}
+                  />
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={busy !== null}
+                    onPress={handleUnconfiguredGoogle}
+                    className="mt-6 flex-row items-center justify-center gap-3 rounded-2xl border border-[#e4e7ec] bg-white px-5 py-3.5 active:opacity-80 disabled:opacity-60 dark:border-[#2c3b55] dark:bg-[#151e2e]">
+                    <GoogleLogo />
+                    <Text className="text-[14px] font-semibold text-[#101828] dark:text-[#f5f7fc]">
+                      Google orqali kirish
+                    </Text>
+                  </Pressable>
+                )}
 
                 {notice ? (
                   <View className="mt-3 rounded-2xl border border-[#fec84b] bg-[#fffaeb] px-3.5 py-2.5 dark:border-[#854a0e] dark:bg-[#2f2212]">
@@ -496,7 +603,7 @@ export default function LoginScreen() {
                       gap: 8,
                     }}>
                     <Text className="text-[15px] font-bold text-white">
-                      {busy === 'email' ? 'Yuborilmoqda…' : 'Menga kod yuboring'}
+                      {busy === 'email' ? 'Yuborilmoqda…' : 'Kirish kodi yuborish'}
                     </Text>
                     {busy === 'email' ? (
                       <ActivityIndicator color="#ffffff" size="small" />
@@ -509,7 +616,7 @@ export default function LoginScreen() {
                 <View className="mt-4 flex-row items-center justify-center gap-1.5">
                   <ShieldCheck color="#26c983" size={14} />
                   <Text className="text-center text-[11.5px] font-medium text-[#667085] dark:text-[#a2aec4]">
-                    Roʻyxatdan oʻtish bepul — karta talab qilinmaydi.
+                    Bir martalik 6 xonali kod orqali xavfsiz kirish.
                   </Text>
                 </View>
               </>
@@ -593,7 +700,7 @@ export default function LoginScreen() {
                       gap: 8,
                     }}>
                     <Text className="text-[15px] font-bold text-white">
-                      {busy === 'code' ? 'Tekshirilmoqda…' : 'Tasdiqlash va davom etish'}
+                      {busy === 'code' ? 'Tekshirilmoqda…' : 'Tasdiqlash va kirish'}
                     </Text>
                     {busy === 'code' ? (
                       <ActivityIndicator color="#ffffff" size="small" />
@@ -622,7 +729,7 @@ export default function LoginScreen() {
 
                   <Pressable
                     accessibilityRole="button"
-                    onPress={changeEmail}
+                    onPress={goBackToEmail}
                     hitSlop={6}
                     className="flex-row items-center gap-1">
                     <ArrowLeft color={muted} size={13} />
@@ -636,7 +743,7 @@ export default function LoginScreen() {
           </View>
 
           <Text className="mt-4 px-2 text-center text-[11.5px] leading-relaxed text-[#667085] dark:text-[#a2aec4]">
-            Davom etish orqali Foydalanish shartlari va Maxfiylik siyosatiga rozilik bildirasiz.
+            Kirish orqali Foydalanish shartlari va Maxfiylik siyosatiga rozilik bildirasiz.
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>

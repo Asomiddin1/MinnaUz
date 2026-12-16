@@ -4,8 +4,8 @@ import { Tabs } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import FloatingTabBar from 'components/FloatingTabBar';
 
-const MINNAUZ_BLUE = '#2563eb';
-const MINNAUZ_BLUE_DARK = '#60a5fa';
+const MINNAUZ_TORII = '#FF5A1F';
+const MINNAUZ_TORII_DARK = '#FF7A45';
 const ICON_INACTIVE = '#8e8e93';
 
 export default function TabsLayout() {
@@ -16,7 +16,7 @@ export default function TabsLayout() {
       <NativeTabs
         iconColor={{
           default: ICON_INACTIVE,
-          selected: isDark ? MINNAUZ_BLUE_DARK : MINNAUZ_BLUE,
+          selected: isDark ? MINNAUZ_TORII_DARK : MINNAUZ_TORII,
         }}>
         <NativeTabs.Trigger name="index">
           <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
