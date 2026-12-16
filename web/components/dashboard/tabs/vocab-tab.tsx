@@ -6,23 +6,19 @@ import {
   Search,
   Volume2,
   BookA,
-  Sparkles,
   ChevronRight,
   ChevronLeft,
   RotateCw,
   Layers,
-  Filter,
   CheckCircle2,
-  XCircle,
   Crown,
-  Lock,
   Plus,
   Trash2,
   Shuffle,
   ChevronDown,
   ChevronUp,
   BookmarkCheck,
-  GraduationCap,
+  Bookmark,
   Loader2,
   Check,
 } from 'lucide-react';
@@ -32,17 +28,21 @@ import {
   UserKotobaWordItem,
   FlashcardStatus,
   VocabStatsResponse,
+  type PersonalVocabularyItem,
 } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
 import { useDashboardTab } from '@/components/dashboard/tab-context';
+import { MyVocabPanel } from './my-vocab-panel';
 
 export function VocabTab() {
   const { lang, t } = useLang();
   const { activeLevel, vocabModeIntent, clearVocabModeIntent } = useDashboardTab();
   const vDict = t?.vocab;
 
-  // Mode: 'CATALOG' (Lugʻatlar roʻyxati) or 'FLASHCARDS' (Yodlash xonasi)
-  const [activeMode, setActiveMode] = React.useState<'CATALOG' | 'FLASHCARDS'>('CATALOG');
+  // Mode: 'CATALOG' | 'FLASHCARDS' | 'MY_VOCAB'
+  const [activeMode, setActiveMode] = React.useState<'CATALOG' | 'FLASHCARDS' | 'MY_VOCAB'>(
+    vocabModeIntent === 'MY_VOCAB' ? 'MY_VOCAB' : 'CATALOG',
+  );
 
   // Server Data
   const [words, setWords] = React.useState<UserKotobaWordItem[]>([]);
@@ -54,25 +54,18 @@ export function VocabTab() {
   const [lockedWordCount, setLockedWordCount] = React.useState(0);
   const [isPro, setIsPro] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
+  const [personalItems, setPersonalItems] = React.useState<PersonalVocabularyItem[]>([]);
+  const [personalStats, setPersonalStats] = React.useState({
+    total: 0,
+    learning: 0,
+    mastered: 0,
+  });
+  const [personalLoading, setPersonalLoading] = React.useState(true);
 
   // Filters (sync with Level Bar)
   const [search, setSearch] = React.useState('');
   const [selectedLevel, setSelectedLevel] = React.useState<string>(activeLevel);
   const [selectedStatusFilter, setSelectedStatusFilter] = React.useState<string>('ALL');
-
-  React.useEffect(() => {
-    setSelectedLevel(activeLevel);
-    setCurrentCardIndex(0);
-  }, [activeLevel]);
-
-  React.useEffect(() => {
-    if (vocabModeIntent === 'FLASHCARDS') {
-      setActiveMode('FLASHCARDS');
-      setFlashcardFilter('ALL');
-      setCurrentCardIndex(0);
-      clearVocabModeIntent();
-    }
-  }, [vocabModeIntent, clearVocabModeIntent]);
 
   // Expand row for example sentence in catalog
   const [expandedWordId, setExpandedWordId] = React.useState<string | null>(null);
@@ -88,28 +81,74 @@ export function VocabTab() {
   const [isCardFlipped, setIsCardFlipped] = React.useState(false);
   const [cardAnimation, setCardAnimation] = React.useState<'none' | 'success' | 'retry'>('none');
 
-  // Load vocabulary from backend
-  const loadVocabData = async () => {
-    try {
-      setLoading(true);
-      const [vocabRes, statsRes] = await Promise.all([
-        api.getAllVocab(),
-        api.getVocabStats().catch(() => ({ totalLearning: 0, totalMastered: 0, totalSaved: 0 })),
-      ]);
-      setWords(vocabRes.words || []);
-      setLockedWordCount(vocabRes.lockedWordCount || 0);
-      setIsPro(vocabRes.isPro);
-      setStats(statsRes);
-    } catch (err) {
-      console.error('Failed to load vocab:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  React.useEffect(() => {
+    const rafId = requestAnimationFrame(() => {
+      setSelectedLevel(activeLevel);
+      setCurrentCardIndex(0);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [activeLevel]);
 
   React.useEffect(() => {
-    loadVocabData();
+    const rafId = requestAnimationFrame(() => {
+      if (vocabModeIntent === 'FLASHCARDS') {
+        setActiveMode('FLASHCARDS');
+        setFlashcardFilter('ALL');
+        setCurrentCardIndex(0);
+        clearVocabModeIntent();
+      } else if (vocabModeIntent === 'MY_VOCAB') {
+        setActiveMode('MY_VOCAB');
+        clearVocabModeIntent();
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [vocabModeIntent, clearVocabModeIntent]);
+
+  React.useEffect(() => {
+    let active = true;
+    Promise.all([
+      api.getAllVocab(),
+      api.getVocabStats().catch(() => ({ totalLearning: 0, totalMastered: 0, totalSaved: 0 })),
+    ])
+      .then(([vocabRes, statsRes]) => {
+        if (!active) return;
+        setWords(vocabRes.words || []);
+        setLockedWordCount(vocabRes.lockedWordCount || 0);
+        setIsPro(vocabRes.isPro);
+        setStats(statsRes);
+      })
+      .catch((err) => {
+        console.error('Failed to load vocab:', err);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    api
+      .getMyPersonalVocabulary()
+      .then((res) => {
+        if (!active) return;
+        setPersonalItems(res.items || []);
+        setPersonalStats(res.stats || { total: 0, learning: 0, mastered: 0 });
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setPersonalLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const handlePersonalItemsChange = (nextItems: PersonalVocabularyItem[]) => {
+    setPersonalItems(nextItems);
+    setPersonalStats({
+      total: nextItems.length,
+      learning: nextItems.filter((i) => i.status === 'LEARNING').length,
+      mastered: nextItems.filter((i) => i.status === 'MASTERED').length,
+    });
+  };
 
   // Audio Player
   const playWordAudio = (word: UserKotobaWordItem, e?: React.MouseEvent) => {
@@ -213,40 +252,36 @@ export function VocabTab() {
   };
 
   // Filter words for catalog
-  const filteredWords = React.useMemo(() => {
-    return words.filter((w) => {
-      const matchLevel = selectedLevel === 'ALL' || w.courseLevel === selectedLevel;
-      const matchStatus =
-        selectedStatusFilter === 'ALL' ||
-        (selectedStatusFilter === 'SAVED' && !!w.flashcardStatus) ||
-        (selectedStatusFilter === 'LEARNING' && w.flashcardStatus === 'LEARNING') ||
-        (selectedStatusFilter === 'MASTERED' && w.flashcardStatus === 'MASTERED') ||
-        (selectedStatusFilter === 'UNSAVED' && !w.flashcardStatus);
+  const filteredWords = words.filter((w) => {
+    const matchLevel = selectedLevel === 'ALL' || w.courseLevel === selectedLevel;
+    const matchStatus =
+      selectedStatusFilter === 'ALL' ||
+      (selectedStatusFilter === 'SAVED' && !!w.flashcardStatus) ||
+      (selectedStatusFilter === 'LEARNING' && w.flashcardStatus === 'LEARNING') ||
+      (selectedStatusFilter === 'MASTERED' && w.flashcardStatus === 'MASTERED') ||
+      (selectedStatusFilter === 'UNSAVED' && !w.flashcardStatus);
 
-      const q = search.toLowerCase().trim();
-      const matchSearch =
-        !q ||
-        w.word.toLowerCase().includes(q) ||
-        w.furigana.toLowerCase().includes(q) ||
-        w.romaji.toLowerCase().includes(q) ||
-        w.meaningUz.toLowerCase().includes(q) ||
-        (w.meaningRu && w.meaningRu.toLowerCase().includes(q));
+    const q = search.toLowerCase().trim();
+    const matchSearch =
+      !q ||
+      w.word.toLowerCase().includes(q) ||
+      w.furigana.toLowerCase().includes(q) ||
+      w.romaji.toLowerCase().includes(q) ||
+      w.meaningUz.toLowerCase().includes(q) ||
+      (w.meaningRu && w.meaningRu.toLowerCase().includes(q));
 
-      return matchLevel && matchStatus && matchSearch;
-    });
-  }, [words, selectedLevel, selectedStatusFilter, search]);
+    return matchLevel && matchStatus && matchSearch;
+  });
 
   // Flashcards collection (re-filtered by selectedLevel / activeLevel)
-  const flashcardWords = React.useMemo(() => {
-    return words.filter((w) => {
-      const matchLevel = selectedLevel === 'ALL' || w.courseLevel === selectedLevel;
-      if (!matchLevel) return false;
-      if (flashcardFilter === 'ALL') return !!w.flashcardStatus;
-      if (flashcardFilter === 'LEARNING') return w.flashcardStatus === 'LEARNING';
-      if (flashcardFilter === 'MASTERED') return w.flashcardStatus === 'MASTERED';
-      return false;
-    });
-  }, [words, flashcardFilter, selectedLevel]);
+  const flashcardWords = words.filter((w) => {
+    const matchLevel = selectedLevel === 'ALL' || w.courseLevel === selectedLevel;
+    if (!matchLevel) return false;
+    if (flashcardFilter === 'ALL') return !!w.flashcardStatus;
+    if (flashcardFilter === 'LEARNING') return w.flashcardStatus === 'LEARNING';
+    if (flashcardFilter === 'MASTERED') return w.flashcardStatus === 'MASTERED';
+    return false;
+  });
 
   const currentFlashcard = flashcardWords[currentCardIndex] || null;
 
@@ -313,7 +348,7 @@ export function VocabTab() {
         </div>
 
         {/* Mode Switch Buttons */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-secondary/60 border border-border/60 self-start md:self-auto shrink-0 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-secondary/60 border border-border/60 self-start md:self-auto shrink-0 shadow-2xs">
           <button
             type="button"
             onClick={() => setActiveMode('CATALOG')}
@@ -344,6 +379,23 @@ export function VocabTab() {
             {stats.totalSaved > 0 && (
               <span className="px-1.5 py-0.2 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-black">
                 {stats.totalSaved}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveMode('MY_VOCAB')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              activeMode === 'MY_VOCAB'
+                ? 'bg-card text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Bookmark className="h-4 w-4 text-[var(--torii)]" />
+            <span>Mening lugʻatim</span>
+            {personalStats.total > 0 && (
+              <span className="px-1.5 py-0.2 rounded-md bg-[var(--torii)]/15 text-[var(--torii)] text-[10px] font-black">
+                {personalStats.total}
               </span>
             )}
           </button>
@@ -432,8 +484,15 @@ export function VocabTab() {
         </div>
       )}
 
-      {/* Loading state */}
-      {loading ? (
+      {/* Content Switcher */}
+      {activeMode === 'MY_VOCAB' ? (
+        <MyVocabPanel
+          items={personalItems}
+          stats={personalStats}
+          loading={personalLoading}
+          onItemsChange={handlePersonalItemsChange}
+        />
+      ) : loading ? (
         <div className="py-16 text-center space-y-3">
           <Loader2 className="h-8 w-8 animate-spin mx-auto text-primary" />
           <p className="text-xs font-semibold text-muted-foreground">

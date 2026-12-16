@@ -20,6 +20,7 @@ import {
   ShoppingBag,
   Crown,
   GraduationCap,
+  Video,
 } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth-context';
@@ -70,6 +71,11 @@ export function AdminSidebar({
       label: t?.admin?.sidebar?.courses || 'Kurslar & Darslar',
       href: `/${lang}/admin/courses`,
       icon: BookOpen,
+    },
+    {
+      label: t?.admin?.sidebar?.videos || 'Media & Videolar',
+      href: `/${lang}/admin/videos`,
+      icon: Video,
     },
     {
       label: t?.admin?.sidebar?.teachers || 'Oʻqituvchilar',

@@ -109,6 +109,8 @@ model User {
   oauthGrants       OAuthGrant[]
   oauthCodes        OAuthCode[]
   testImportSessions TestImportSession[]
+  mediaVideoProgress UserMediaVideoProgress[]
+  personalVocabulary UserPersonalVocabulary[]
 
   @@map("users")
 }
@@ -1086,5 +1088,134 @@ model UserKanaProgress {
   @@index([userId, script])
   @@map("user_kana_progress")
 }
+
+// ==========================================
+// MEDIA VIDEOS (PODCASTS, ANIME, SONGS) & SUBTITLES
+// ==========================================
+
+enum MediaCategory {
+  PODCAST
+  ANIME
+  SONG
+}
+
+enum SubtitleLanguage {
+  JA
+  UZ
+  EN
+  RU
+}
+
+model MediaVideo {
+  id              String        @id @default(uuid())
+  slug            String        @unique
+  category        MediaCategory
+  level           CourseLevel   @default(N5)
+  title           String
+  titleRu         String?
+  titleEn         String?
+  japaneseTitle   String?
+  description     String?
+  descriptionRu   String?
+  descriptionEn   String?
+  videoUrl        String
+  youtubeId       String?
+  thumbnailUrl    String?
+  channelTitle          String?
+  channelId             String?
+  channelUrl            String?
+  publishedAt           DateTime?
+  defaultAudioLanguage  String?
+  hasCaptions           Boolean       @default(false)
+  youtubeMeta           Json?
+  durationSeconds       Int           @default(0)
+  defaultSpeed          Float         @default(1.0)
+  shadowingPauseSeconds Int           @default(3)
+  shadowingTip          String?
+  vocabulary            Json          @default("[]")
+  order           Int           @default(0)
+  isPublished     Boolean       @default(true)
+  isFeatured      Boolean       @default(false)
+  viewCount       Int           @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  subtitleTracks     MediaSubtitleTrack[]
+  userProgress       UserMediaVideoProgress[]
+  personalVocabulary UserPersonalVocabulary[]
+
+  @@index([category, level, isPublished])
+  @@index([isPublished, order])
+  @@map("media_videos")
+}
+
+model MediaSubtitleTrack {
+  id        String           @id @default(uuid())
+  videoId   String
+  language  SubtitleLanguage
+  label     String?
+  cues      Json             @default("[]")
+  isDefault Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  video     MediaVideo       @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@unique([videoId, language])
+  @@index([videoId])
+  @@map("media_subtitle_tracks")
+}
+
+model UserMediaVideoProgress {
+  id              String     @id @default(uuid())
+  userId          String
+  videoId         String
+  watchedSeconds  Int        @default(0)
+  durationSeconds Int        @default(0)
+  progressPercent   Int        @default(0)
+  isCompleted       Boolean    @default(false)
+  shadowedCuesCount Int        @default(0)
+  lastWatchedAt     DateTime   @default(now())
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video           MediaVideo @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, videoId])
+  @@index([userId, lastWatchedAt])
+  @@map("user_media_video_progress")
+}
+
+model UserPersonalVocabulary {
+  id                    String          @id @default(uuid())
+  userId                String
+  videoId               String?
+  word                  String
+  baseForm              String?
+  reading               String?
+  romaji                String?
+  meaningUz             String
+  meaningRu             String?
+  meaningEn             String?
+  partOfSpeech          String?
+  exampleSentence       String?
+  exampleTranslationUz  String?
+  cueTimestamp          Int?
+  status                FlashcardStatus @default(LEARNING)
+  reviewCount           Int             @default(0)
+  lastReviewedAt        DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  user                  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video                 MediaVideo?     @relation(fields: [videoId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, word])
+  @@index([userId, status, createdAt])
+  @@index([userId, videoId])
+  @@map("user_personal_vocabulary")
+}
+
 
 

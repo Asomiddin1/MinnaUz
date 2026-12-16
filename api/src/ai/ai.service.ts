@@ -52,10 +52,68 @@ export interface GeneratedDokkaiResponse {
   };
 }
 
+export interface AiVideoMetadataSuggestion {
+  isAiSuggestion: true;
+  suggestedLevel: 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
+  suggestedCategory: 'PODCAST' | 'ANIME' | 'SONG';
+  isLikelyJapanese: boolean;
+  languageNote: string;
+  suggestedTitleUz: string;
+  suggestedDescriptionUz: string;
+  suggestedShadowingTip: string;
+  confidenceNote: string;
+}
+
+export interface AiTranscriptLearningPoints {
+  isAiSuggestion: true;
+  vocabulary: {
+    word: string;
+    reading?: string;
+    romaji?: string;
+    meaningUz: string;
+    meaningEn?: string;
+    meaningRu?: string;
+    exampleSentence?: string;
+  }[];
+  grammarPoints: {
+    pattern: string;
+    explanationUz: string;
+    example?: string;
+  }[];
+}
+
+export interface AiTranslatedSubtitleItem {
+  index: number;
+  furiganaText?: string;
+  romaji?: string;
+  uz?: string;
+  en?: string;
+  ru?: string;
+}
+
+export interface AiBatchSubtitleTranslationResult {
+  items: AiTranslatedSubtitleItem[];
+  batchesProcessed: number;
+}
+
+export interface AiWordContextLookupResult {
+  word: string;
+  baseForm: string;
+  reading: string;
+  romaji: string;
+  meaningUz: string;
+  meaningRu?: string;
+  meaningEn?: string;
+  partOfSpeech?: string;
+  exampleTranslationUz?: string;
+  source: 'groq_ai';
+}
+
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
   private cachedModel: string | null = null;
+  private readonly wordLookupCache = new Map<string, AiWordContextLookupResult>();
 
   constructor(
     private readonly configService: ConfigService,
@@ -514,6 +572,360 @@ JAVOBNI FAQAT QUYIDAGI JSON FORMATIDA QAYTARING:
     } catch {
       throw new HttpException(
         "Dokkai matnini yaratishda xatolik yuz berdi. Iltimos qaytadan urinib ko'ring.",
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  // === 5. AI-ASSISTED VIDEO METADATA & LEARNING POINTS ===
+  async suggestVideoLearningMetadata(input: {
+    title: string;
+    description?: string;
+    channelTitle?: string;
+    defaultAudioLanguage?: string;
+    transcriptSample?: string;
+  }): Promise<AiVideoMetadataSuggestion> {
+    const allowedLevels = new Set(['N5', 'N4', 'N3', 'N2', 'N1']);
+    const allowedCategories = new Set(['PODCAST', 'ANIME', 'SONG']);
+
+    const systemPrompt = `Siz Yapon tili (JLPT N5–N1) va Shadowing metodikasi bo'yicha mutaxassissiz.
+YouTube videosi metama'lumotlari asosida o'quvchilar uchun taxminiy tasnif va o'zbekcha o'quv tavsifi taklif qiling.
+Bu faqat tahrirlanadigan AI tavsiyasidir — aniq fakt sifatida emas, taxmin sifatida yozing.
+
+FAQAT QUYIDAGI JSON FORMATIDA QAYTARING:
+{
+  "suggestedLevel": "N5" | "N4" | "N3" | "N2" | "N1",
+  "suggestedCategory": "PODCAST" | "ANIME" | "SONG",
+  "isLikelyJapanese": true,
+  "languageNote": "Audio/sarlavha tili haqida qisqa izoh (o'zbekcha)",
+  "suggestedTitleUz": "O'quvchilar uchun tushunarli qisqa o'zbekcha sarlavha",
+  "suggestedDescriptionUz": "Shadowing o'rganish uchun 1-2 gapli o'zbekcha tavsif",
+  "suggestedShadowingTip": "Tezlik va talaffuz bo'yicha 1 gapli amaliy shadowing maslahati",
+  "confidenceNote": "Nima asosida bu daraja/kategoriya taxmin qilingani (1 gap)"
+}`;
+
+    const userPrompt = [
+      `Sarlavha: ${input.title}`,
+      input.channelTitle ? `Kanal: ${input.channelTitle}` : '',
+      input.defaultAudioLanguage ? `Audio tili: ${input.defaultAudioLanguage}` : '',
+      input.description ? `Tavsif: ${input.description.slice(0, 700)}` : '',
+      input.transcriptSample ? `Transkript namunasi: ${input.transcriptSample.slice(0, 800)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const raw = await this.callGroq(systemPrompt, userPrompt, 0.3);
+    try {
+      const parsed = this.cleanJson(raw);
+      const level = String(parsed?.suggestedLevel || 'N5').toUpperCase();
+      const cat = String(parsed?.suggestedCategory || 'PODCAST').toUpperCase();
+      return {
+        isAiSuggestion: true,
+        suggestedLevel: (allowedLevels.has(level) ? level : 'N5') as AiVideoMetadataSuggestion['suggestedLevel'],
+        suggestedCategory: (allowedCategories.has(cat) ? cat : 'PODCAST') as AiVideoMetadataSuggestion['suggestedCategory'],
+        isLikelyJapanese: Boolean(parsed?.isLikelyJapanese ?? true),
+        languageNote: String(parsed?.languageNote || 'Sarlavha va metadata asosida baholandi.'),
+        suggestedTitleUz: String(parsed?.suggestedTitleUz || input.title),
+        suggestedDescriptionUz: String(
+          parsed?.suggestedDescriptionUz || 'Yaponcha eshitib tushunish va shadowing mashqi.',
+        ),
+        suggestedShadowingTip: String(
+          parsed?.suggestedShadowingTip || 'Avval 0.85x tezlikda tinglang, soʻng pauzada ovoz chiqarib takrorlang.',
+        ),
+        confidenceNote: String(parsed?.confidenceNote || 'AI taxminiy tavsiyasi — saqlashdan oldin tekshiring.'),
+      };
+    } catch {
+      throw new HttpException(
+        'AI video tavsiyasini yaratishda xatolik yuz berdi.',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  async extractLearningPointsFromTranscript(input: {
+    transcriptText: string;
+    level?: string;
+    title?: string;
+  }): Promise<AiTranscriptLearningPoints> {
+    const systemPrompt = `Siz Yapon tili o'qituvchisisiz.
+Berilgan yaponcha transkriptdan JLPT ${input.level || 'N5'} darajasi uchun eng foydali 4–8 ta so'z (vocabulary) va 2–4 ta grammatika nuqtasini ajrating.
+
+JAVOBNI FAQAT QUYIDAGI JSON FORMATIDA QAYTARING:
+{
+  "vocabulary": [
+    {
+      "word": "天気",
+      "reading": "てんき",
+      "romaji": "tenki",
+      "meaningUz": "Ob-havo",
+      "meaningEn": "Weather",
+      "meaningRu": "Погода",
+      "exampleSentence": "今日もいい天気ですね。"
+    }
+  ],
+  "grammarPoints": [
+    {
+      "pattern": "〜てみる",
+      "explanationUz": "Biror ishni sinab ko'rmoq ma'nosini bildiradi.",
+      "example": "毎日聞いてみましょう。"
+    }
+  ]
+}`;
+
+    const userPrompt = [
+      input.title ? `Video: ${input.title}` : '',
+      `Transkript:\n${input.transcriptText.slice(0, 3500)}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const raw = await this.callGroq(systemPrompt, userPrompt, 0.3);
+    try {
+      const parsed = this.cleanJson(raw);
+      const rawVocab = Array.isArray(parsed?.vocabulary) ? parsed.vocabulary : [];
+      const rawGrammar = Array.isArray(parsed?.grammarPoints) ? parsed.grammarPoints : [];
+
+      return {
+        isAiSuggestion: true,
+        vocabulary: rawVocab
+          .filter((v: any) => v?.word && v?.meaningUz)
+          .slice(0, 10)
+          .map((v: any) => ({
+            word: String(v.word).trim(),
+            ...(v.reading ? { reading: String(v.reading).trim() } : {}),
+            ...(v.romaji ? { romaji: String(v.romaji).trim() } : {}),
+            meaningUz: String(v.meaningUz).trim(),
+            ...(v.meaningEn ? { meaningEn: String(v.meaningEn).trim() } : {}),
+            ...(v.meaningRu ? { meaningRu: String(v.meaningRu).trim() } : {}),
+            ...(v.exampleSentence ? { exampleSentence: String(v.exampleSentence).trim() } : {}),
+          })),
+        grammarPoints: rawGrammar
+          .filter((g: any) => g?.pattern && g?.explanationUz)
+          .slice(0, 6)
+          .map((g: any) => ({
+            pattern: String(g.pattern).trim(),
+            explanationUz: String(g.explanationUz).trim(),
+            ...(g.example ? { example: String(g.example).trim() } : {}),
+          })),
+      };
+    } catch {
+      throw new HttpException(
+        'Transkriptdan lugʻat va grammatika ajratishda xatolik yuz berdi.',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  // === 6. BATCH SUBTITLE AUTO-TRANSLATION & FURIGANA ENRICHMENT ===
+  async translateSubtitleCues(input: {
+    cues: { index: number; text: string }[];
+    sourceLanguage: 'JA' | 'UZ' | 'EN' | 'RU';
+    targetLanguages: ('UZ' | 'EN' | 'RU')[];
+    generateFurigana: boolean;
+    generateRomaji: boolean;
+    videoTitle?: string;
+    level?: string;
+  }): Promise<AiBatchSubtitleTranslationResult> {
+    if (!input.cues || input.cues.length === 0) {
+      return { items: [], batchesProcessed: 0 };
+    }
+
+    const BATCH_SIZE = 20;
+    const allItems: AiTranslatedSubtitleItem[] = [];
+    let batchesProcessed = 0;
+
+    const wantUz = input.targetLanguages.includes('UZ');
+    const wantEn = input.targetLanguages.includes('EN');
+    const wantRu = input.targetLanguages.includes('RU');
+    const wantFurigana = input.sourceLanguage === 'JA' && input.generateFurigana;
+    const wantRomaji = input.sourceLanguage === 'JA' && input.generateRomaji;
+
+    const fieldRules: string[] = ['"index": raqam (kirishdagi index bilan bir xil)'];
+    if (wantFurigana) {
+      fieldRules.push(
+        '"furiganaText": "Kanjilarga qavs ichida hiragana oʻqilishi qoʻyilgan yaponcha matn, masalan: 今日[きょう]もいい天気[てんき]ですね。"',
+      );
+    }
+    if (wantRomaji) {
+      fieldRules.push('"romaji": "Lotin alifbosidagi toʻgʻri romaji oʻqilishi"');
+    }
+    if (wantUz) {
+      fieldRules.push('"uz": "Tabiiy va ravon oʻzbekcha tarjima"');
+    }
+    if (wantEn) {
+      fieldRules.push('"en": "Natural English translation"');
+    }
+    if (wantRu) {
+      fieldRules.push('"ru": "Естественный перевод на русский язык"');
+    }
+
+    const systemPrompt = `Siz Yapon tili (JLPT ${input.level || 'N5'}), Oʻzbek, Ingliz va Rus tillari boʻyicha professional subtitr tarjimonisiz.
+Video: ${input.videoTitle || 'Yaponcha video'}
+Manba tili: ${input.sourceLanguage}
+
+Har bir subtitr qatori uchun quyidagi maydonlarni yarating:
+{
+  "items": [
+    {
+      ${fieldRules.join(',\n      ')}
+    }
+  ]
+}
+
+MUHIM QOIDALAR:
+- Har bir kirish indexi uchun aynan bitta natija qaytaring.
+- Qatorlar sonini oʻzgartirmang va barcha indexlarni saqlang.
+- Furigana faqat kanjidan keyin kvadrat qavsda yozilsin (masalan: 日本語[にほんご]). Hiragana/katakanaga qavs qoʻymang.
+- Javobni FAQAT toza JSON koʻrinishida qaytaring.`;
+
+    for (let start = 0; start < input.cues.length; start += BATCH_SIZE) {
+      const batch = input.cues.slice(start, start + BATCH_SIZE);
+      const userPrompt = JSON.stringify({ cues: batch });
+
+      const raw = await this.callGroq(systemPrompt, userPrompt, 0.25);
+      batchesProcessed += 1;
+
+      try {
+        const parsed = this.cleanJson(raw);
+        const rows = Array.isArray(parsed?.items)
+          ? parsed.items
+          : Array.isArray(parsed)
+            ? parsed
+            : [];
+
+        for (const row of rows) {
+          const idx = Number(row?.index);
+          if (!Number.isFinite(idx)) continue;
+          allItems.push({
+            index: idx,
+            ...(wantFurigana && typeof row.furiganaText === 'string' && row.furiganaText.trim()
+              ? { furiganaText: row.furiganaText.trim() }
+              : {}),
+            ...(wantRomaji && typeof row.romaji === 'string' && row.romaji.trim()
+              ? { romaji: row.romaji.trim() }
+              : {}),
+            ...(wantUz && typeof row.uz === 'string' && row.uz.trim()
+              ? { uz: row.uz.trim() }
+              : {}),
+            ...(wantEn && typeof row.en === 'string' && row.en.trim()
+              ? { en: row.en.trim() }
+              : {}),
+            ...(wantRu && typeof row.ru === 'string' && row.ru.trim()
+              ? { ru: row.ru.trim() }
+              : {}),
+          });
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Failed to parse Groq subtitle translation batch starting at ${start}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+        throw new HttpException(
+          'Groq AI subtitr tarjimasi javobini oʻqishda xatolik yuz berdi. Qayta urinib koʻring.',
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
+      }
+    }
+
+    return { items: allItems, batchesProcessed };
+  }
+
+  // === 8. CONTEXTUAL WORD DICTIONARY LOOKUP ===
+  async lookupWordInContext(input: {
+    word: string;
+    reading?: string;
+    sentence?: string;
+    translationHint?: string;
+    level?: string;
+  }): Promise<AiWordContextLookupResult> {
+    const cleanWord = input.word.trim();
+    const cleanSentence = (input.sentence || '').trim();
+    const cacheKey = `${cleanWord}::${cleanSentence}`;
+    const cached = this.wordLookupCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const systemPrompt = `Siz yapon tili oʻqituvchisi va ikki tilli lugʻat mutaxassisisiz.
+Talaba video subtitrida uchratgan yaponcha soʻz yoki qisqa iboraning gapdagi aniq maʼnosi, lugʻatdagi bosh shakli (dictionary/base form), hiragana oʻqilishi (reading), romaji va oʻzbek/rus/ingliz tarjimasini tayyorlang.
+
+Talaba darajasi: ${input.level || 'N5'}.
+
+FAQAT QUYIDAGI TOZA JSON FORMATIDA JAVOB QAYTARING:
+{
+  "word": "${cleanWord}",
+  "baseForm": "Agar feʼl/sifat tuslangan boʻlsa lugʻat shakli (masalan: 食べる), aks holda soʻzning oʻzi",
+  "reading": "Hiragana/katakana oʻqilishi (masalan: たべる)",
+  "romaji": "Lotincha oʻqilishi (masalan: taberu)",
+  "partOfSpeech": "Soʻz turkumi oʻzbek tilida (masalan: Feʼl, Ot, Sifat, Ravish, Iboralar)",
+  "meaningUz": "Gap kontekstiga mos aniq oʻzbekcha maʼnosi (1-5 soʻz)",
+  "meaningRu": "Ruscha maʼnosi",
+  "meaningEn": "Inglizcha maʼnosi",
+  "exampleTranslationUz": "Agar gap berilgan boʻlsa, oʻsha gapning qisqa oʻzbekcha tarjimasi"
+}`;
+
+    const userPrompt = [
+      `Soʻz: ${cleanWord}`,
+      input.reading ? `Oʻqilish koʻrsatmasi: ${input.reading}` : '',
+      cleanSentence ? `Kontekst gap: ${cleanSentence}` : '',
+      input.translationHint ? `Subtitr tarjima ishorasi: ${input.translationHint}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const raw = await this.callGroq(systemPrompt, userPrompt, 0.2);
+
+    try {
+      const parsed = this.cleanJson(raw);
+      const result: AiWordContextLookupResult = {
+        word: cleanWord,
+        baseForm:
+          typeof parsed.baseForm === 'string' && parsed.baseForm.trim()
+            ? parsed.baseForm.trim()
+            : cleanWord,
+        reading:
+          typeof parsed.reading === 'string' && parsed.reading.trim()
+            ? parsed.reading.trim()
+            : input.reading?.trim() || '',
+        romaji:
+          typeof parsed.romaji === 'string' && parsed.romaji.trim()
+            ? parsed.romaji.trim()
+            : '',
+        meaningUz:
+          typeof parsed.meaningUz === 'string' && parsed.meaningUz.trim()
+            ? parsed.meaningUz.trim()
+            : 'Maʼno aniqlanmadi',
+        ...(typeof parsed.meaningRu === 'string' && parsed.meaningRu.trim()
+          ? { meaningRu: parsed.meaningRu.trim() }
+          : {}),
+        ...(typeof parsed.meaningEn === 'string' && parsed.meaningEn.trim()
+          ? { meaningEn: parsed.meaningEn.trim() }
+          : {}),
+        ...(typeof parsed.partOfSpeech === 'string' && parsed.partOfSpeech.trim()
+          ? { partOfSpeech: parsed.partOfSpeech.trim() }
+          : {}),
+        ...(typeof parsed.exampleTranslationUz === 'string' &&
+        parsed.exampleTranslationUz.trim()
+          ? { exampleTranslationUz: parsed.exampleTranslationUz.trim() }
+          : {}),
+        source: 'groq_ai',
+      };
+
+      if (this.wordLookupCache.size >= 400) {
+        const oldestKey = this.wordLookupCache.keys().next().value;
+        if (oldestKey) this.wordLookupCache.delete(oldestKey);
+      }
+      this.wordLookupCache.set(cacheKey, result);
+      return result;
+    } catch (err) {
+      this.logger.warn(
+        `Failed to parse Groq lookupWordInContext response for "${cleanWord}": ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+      throw new HttpException(
+        'AI lugʻat maʼlumotini oʻqib boʻlmadi. Qayta urinib koʻring.',
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
     }
