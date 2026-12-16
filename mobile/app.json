@@ -31,16 +31,26 @@
         {
           "enforceContrast": false
         }
-      ]
+      ],
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Profil rasmini yuklash uchun galereyaga ruxsat kerak."
+        }
+      ],
+      "expo-video"
     ],
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "assetBundlePatterns": ["**/*"],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "uz.minna.app"
     },
     "android": {
+      "package": "uz.minna.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"

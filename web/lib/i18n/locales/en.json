@@ -624,7 +624,7 @@
       "title": "Questions",
       "items": [
         ["Can I cancel whenever I want?", "Yes. Cancel in Settings and you keep access until the paid period ends."],
-        ["How do I pay?", "Uzcard, Humo and Visa through Payme or Click. Payment is charged in UZS."],
+        ["How do I pay?", "Online checkout is temporarily disabled. Message @Mira1_08 on Telegram to get Pro."],
         ["Does Family need separate emails?", "Each learner signs in with their own email, but the bill stays on one card."],
         ["What happens to my progress if I downgrade?", "Nothing is deleted. Locked lessons simply wait until you upgrade again."]
       ]
@@ -1589,7 +1589,7 @@
             "Daily-updated vocabulary database",
             "Ad-free experience"
           ],
-          "cta": "Choose Monthly Pro"
+          "cta": "Buy via Telegram"
         },
         "annual": {
           "title": "Learn with a Teacher",
@@ -1607,7 +1607,7 @@
             "Study & work in Japan consultation",
             "Priority 24/7 support"
           ],
-          "cta": "Start with a Teacher"
+          "cta": "Message on Telegram"
         }
       },
       "tableHeaders": ["Feature", "Free", "Monthly Pro", "With a Teacher"],
@@ -1620,7 +1620,7 @@
         ["PDF guides", "—", "✓", "✓"],
         ["Lessons with a personal teacher", "—", "—", "✓"]
       ],
-      "payments": "Payme · Click · Uzum Bank · Visa · Mastercard"
+      "payments": "Pro subscriptions are activated via Telegram:"
     },
     "faq": {
       "heading": "Frequently asked questions",
@@ -1635,7 +1635,7 @@
         },
         {
           "q": "How do I pay?",
-          "a": "You can pay securely in seconds with Payme, Click, Uzum Bank, Visa, or Mastercard."
+          "a": "Online payments are temporarily paused. To purchase and activate Pro, please message @Mira1_08 on Telegram."
         },
         {
           "q": "Can I use the platform without paying?",

@@ -11,31 +11,32 @@ import {
   Check,
   AlertCircle,
   Loader2,
-  ArrowRight,
   Clock,
   Calendar,
   X,
-  CreditCard,
   Gift,
   BookOpen,
+  Send,
 } from 'lucide-react';
 import {
   api,
   SubscriptionPlanItem,
   SubscriptionTier,
-  PaymentProvider,
   MySubscriptionResponse,
-  CheckoutResponse,
-  AvailableDiscountItem,
 } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
+import {
+  buildProTelegramUrl,
+  PRO_TELEGRAM_USERNAME,
+} from '@/lib/subscription-contact';
 
 export function PremiumTab() {
+  const { user } = useAuth();
   const [plans, setPlans] = React.useState<SubscriptionPlanItem[]>([]);
   const [mySub, setMySub] = React.useState<MySubscriptionResponse | null>(null);
   const [loading, setLoading] = React.useState(true);
 
   const [selectedTier, setSelectedTier] = React.useState<SubscriptionTier>('ANNUAL');
-  const [selectedProvider, setSelectedProvider] = React.useState<PaymentProvider>('PAYME');
 
   // Promokod & Do'kon chegirmalari
   const [promoCodeInput, setPromoCodeInput] = React.useState('');
@@ -47,12 +48,6 @@ export function PremiumTab() {
   } | null>(null);
   const [codeValidating, setCodeValidating] = React.useState(false);
   const [codeError, setCodeError] = React.useState<string | null>(null);
-
-  // To'lov jarayoni
-  const [checkoutModalOpen, setCheckoutModalOpen] = React.useState(false);
-  const [activeCheckout, setActiveCheckout] = React.useState<CheckoutResponse | null>(null);
-  const [isProcessingPayment, setIsProcessingPayment] = React.useState(false);
-  const [paymentSuccess, setPaymentSuccess] = React.useState(false);
 
   // Ma'lumotlarni yuklash
   const loadData = React.useCallback(async () => {
@@ -129,38 +124,6 @@ export function PremiumTab() {
       handleApplyCode(appliedDiscount.code);
     }
   }, [selectedTier]);
-
-  // Checkout boshlash
-  const handleStartCheckout = async (tier: SubscriptionTier) => {
-    setSelectedTier(tier);
-    try {
-      const res = await api.checkoutSubscription({
-        tier,
-        provider: selectedProvider,
-        promoCode: appliedDiscount?.code,
-      });
-      setActiveCheckout(res);
-      setCheckoutModalOpen(true);
-      setPaymentSuccess(false);
-    } catch (err: any) {
-      alert(err?.message || 'Toʻlovni boshlashda xatolik yuz berdi');
-    }
-  };
-
-  // To'lovni simulyatsiya / tasdiqlash
-  const handleConfirmPayment = async () => {
-    if (!activeCheckout) return;
-    setIsProcessingPayment(true);
-    try {
-      await api.simulatePayment(activeCheckout.transactionId);
-      setPaymentSuccess(true);
-      await loadData();
-    } catch (err: any) {
-      alert(err?.message || 'Toʻlovni amalga oshirishda xatolik yuz berdi');
-    } finally {
-      setIsProcessingPayment(false);
-    }
-  };
 
   // Obunani bekor qilish
   const handleCancelAutoRenew = async () => {
@@ -555,21 +518,28 @@ export function PremiumTab() {
                 </div>
 
                 <div className="mt-8 pt-6 border-t border-border/60">
-                  <button
-                    type="button"
+                  <a
+                    href={buildProTelegramUrl({
+                      planName: plan.name,
+                      priceText: hasDiscount ? discountedPrice : displayPrice,
+                      promoCode: appliedDiscount?.code,
+                      userEmail: user?.email,
+                    })}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleStartCheckout(plan.tier);
+                      setSelectedTier(plan.tier);
                     }}
-                    className={`w-full py-3.5 rounded-2xl font-black text-xs sm:text-sm transition-all cursor-pointer shadow-sm flex items-center justify-center gap-2 ${
+                    className={`w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm transition-all cursor-pointer shadow-sm flex items-center justify-center gap-2 ${
                       plan.popular
                         ? 'bg-yellow-500 text-black hover:bg-yellow-400 active:scale-95'
                         : 'bg-primary text-primary-foreground hover:opacity-90 active:scale-95'
                     }`}
                   >
-                    <span>Obunani faollashtirish</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
+                    <Send className="h-4 w-4 shrink-0" />
+                    <span>Telegram orqali olish (@{PRO_TELEGRAM_USERNAME})</span>
+                  </a>
                 </div>
               </div>
             );
@@ -577,147 +547,37 @@ export function PremiumTab() {
         </div>
       </div>
 
-      {/* 6. ISHONCH VA TO'LOV TIZIMLARI */}
-      <div className="rounded-3xl border border-border bg-card p-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left shadow-xs">
+      {/* 6. TELEGRAM ORQALI XARID MA'LUMOTI */}
+      <div className="rounded-3xl border border-sky-500/30 bg-sky-500/5 p-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left shadow-xs">
         <div className="space-y-1">
           <div className="text-sm font-black text-foreground flex items-center justify-center sm:justify-start gap-2">
-            <ShieldCheck className="h-4 w-4 text-emerald-500" />
-            <span>Xavfsiz va lahzali toʻlov kafolati</span>
+            <ShieldCheck className="h-4 w-4 text-sky-500" />
+            <span>Pro obunani faollashtirish Telegram orqali amalga oshiriladi</span>
           </div>
           <div className="text-xs text-muted-foreground">
-            Payme, Click, Uzum Bank va Visa orqali toʻlov qilganingiz zahoti obunangiz faollashadi.
+            Hozircha onlayn toʻlov tizimi vaqtincha toʻxtatilgan. Pro obuna sotib olish uchun{' '}
+            <strong className="text-foreground">@{PRO_TELEGRAM_USERNAME}</strong> Telegram
+            manziliga yozing — hisobingiz tezkor faollashtirib beriladi.
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-black text-foreground">
-          <span className="px-3.5 py-1.5 rounded-xl bg-secondary border border-border">Payme</span>
-          <span className="px-3.5 py-1.5 rounded-xl bg-secondary border border-border">Click</span>
-          <span className="px-3.5 py-1.5 rounded-xl bg-secondary border border-border">Uzum</span>
-          <span className="px-3.5 py-1.5 rounded-xl bg-secondary border border-border">Visa</span>
-        </div>
+        <a
+          href={buildProTelegramUrl({
+            planName: currentPlan?.name,
+            priceText: currentPlan
+              ? `${(appliedDiscount ? Math.max(0, currentPlan.priceUzs - Math.round((currentPlan.priceUzs * appliedDiscount.discountPercent) / 100)) : currentPlan.priceUzs).toLocaleString('uz-UZ')} so'm`
+              : undefined,
+            promoCode: appliedDiscount?.code,
+            userEmail: user?.email,
+          })}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-black transition-all shrink-0 shadow-sm"
+        >
+          <Send className="h-4 w-4" />
+          <span>@{PRO_TELEGRAM_USERNAME} ga yozish</span>
+        </a>
       </div>
-
-      {/* 7. TO'LOV MODALI (CHECKOUT MODAL) */}
-      {checkoutModalOpen && activeCheckout && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
-          <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 sm:p-8 space-y-6 shadow-2xl relative">
-            <button
-              type="button"
-              onClick={() => setCheckoutModalOpen(false)}
-              className="absolute top-5 right-5 h-8 w-8 rounded-full bg-secondary text-muted-foreground hover:text-foreground flex items-center justify-center cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-
-            {paymentSuccess ? (
-              <div className="text-center space-y-5 py-4 animate-in zoom-in duration-300">
-                <div className="grid h-16 w-16 place-items-center rounded-3xl bg-emerald-500/10 text-emerald-500 mx-auto">
-                  <Sparkles className="h-8 w-8" />
-                </div>
-                <div className="space-y-2">
-                  <h3 className="text-2xl font-black text-foreground">
-                    Tabriklaymiz! Pro Faollashtirildi 🎉
-                  </h3>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    Sizning toʻlovingiz qabul qilindi. Barcha darslar, AI Sensei va imkoniyatlar siz
-                    uchun ochildi. +50 sovgʻa tangalari ham balansingizga qoʻshildi!
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setCheckoutModalOpen(false)}
-                  className="w-full py-3 rounded-2xl bg-emerald-500 text-white font-black text-xs hover:bg-emerald-600 transition-all cursor-pointer"
-                >
-                  Darslarni boshlash 🚀
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-6">
-                <div className="text-center space-y-1">
-                  <div className="grid h-12 w-12 place-items-center rounded-2xl bg-yellow-500/10 text-yellow-500 mx-auto mb-2">
-                    <Crown className="h-6 w-6" />
-                  </div>
-                  <h3 className="text-xl font-black text-foreground">Toʻlovni amalga oshirish</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Tanlangan tarif: <strong className="text-foreground">{activeCheckout.plan.name}</strong>
-                  </p>
-                </div>
-
-                {/* Narx tafsilotlari */}
-                <div className="p-4 rounded-2xl border border-border bg-secondary/30 space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between text-muted-foreground">
-                    <span>Asl narx:</span>
-                    <span>{activeCheckout.originalAmount.toLocaleString('uz-UZ')} soʻm</span>
-                  </div>
-                  {activeCheckout.discountAmount > 0 && (
-                    <div className="flex items-center justify-between text-emerald-500 font-bold">
-                      <span>Chegirma ({activeCheckout.promoCode}):</span>
-                      <span>-{activeCheckout.discountAmount.toLocaleString('uz-UZ')} soʻm</span>
-                    </div>
-                  )}
-                  <div className="pt-2 border-t border-border/60 flex items-center justify-between text-foreground font-black text-sm">
-                    <span>Toʻlanadigan summa:</span>
-                    <span className="text-primary text-base">
-                      {activeCheckout.finalAmount.toLocaleString('uz-UZ')} soʻm
-                    </span>
-                  </div>
-                </div>
-
-                {/* To'lov usullari */}
-                <div className="space-y-2">
-                  <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    Toʻlov tizimini tanlang:
-                  </label>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {[
-                      { id: 'PAYME' as PaymentProvider, name: 'Payme' },
-                      { id: 'CLICK' as PaymentProvider, name: 'Click Up' },
-                      { id: 'UZUM' as PaymentProvider, name: 'Uzum Bank' },
-                      { id: 'STRIPE' as PaymentProvider, name: 'Visa / Card' },
-                    ].map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => setSelectedProvider(p.id)}
-                        className={`p-3 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                          selectedProvider === p.id
-                            ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-                            : 'border-border bg-card text-foreground hover:bg-secondary'
-                        }`}
-                      >
-                        <CreditCard className="h-3.5 w-3.5" />
-                        <span>{p.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Tasdiqlash tugmasi */}
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    disabled={isProcessingPayment}
-                    onClick={handleConfirmPayment}
-                    className="w-full py-3.5 rounded-2xl bg-yellow-500 hover:bg-yellow-400 text-black font-black text-xs sm:text-sm transition-all shadow-md cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    {isProcessingPayment ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Toʻlov tekshirilmoqda...</span>
-                      </>
-                    ) : (
-                      <span>Toʻlovni tasdiqlash ({selectedProvider})</span>
-                    )}
-                  </button>
-                  <p className="text-[11px] text-center text-muted-foreground">
-                    Test rejimida toʻlov darhol hisobga olinadi va obuna ochiladi.
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -29,8 +29,8 @@ const BORDER_DARK = 'rgba(255, 255, 255, 0.12)';
 const INDICATOR_BG_LIGHT = 'rgba(16, 24, 40, 0.06)';
 const INDICATOR_BG_DARK = 'rgba(255, 255, 255, 0.10)';
 
-const ACTIVE_BLUE_LIGHT = '#2563eb';
-const ACTIVE_BLUE_DARK = '#60a5fa';
+const ACTIVE_TORII_LIGHT = '#FF5A1F';
+const ACTIVE_TORII_DARK = '#FF7A45';
 const INACTIVE_LIGHT = '#000000';
 const INACTIVE_DARK = '#f5f7fc';
 
@@ -168,7 +168,7 @@ export default function FloatingTabBar({
 
   if (!state) return null;
 
-  const activeColor = isDark ? ACTIVE_BLUE_DARK : ACTIVE_BLUE_LIGHT;
+  const activeColor = isDark ? ACTIVE_TORII_DARK : ACTIVE_TORII_LIGHT;
   const inactiveColor = isDark ? INACTIVE_DARK : INACTIVE_LIGHT;
 
   return (

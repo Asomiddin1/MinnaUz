@@ -10,6 +10,7 @@ import {
   UseGuards,
   Headers,
   ForbiddenException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { SubscriptionsService } from './subscriptions.service';
@@ -67,6 +68,14 @@ export class SubscriptionsController {
     return this.subscriptionsService.validateDiscountCode(userId, dto);
   }
 
+  private ensureOnlinePurchaseEnabled() {
+    if (process.env.ENABLE_ONLINE_SUBSCRIPTION_PURCHASE !== 'true') {
+      throw new ServiceUnavailableException(
+        'Onlayn toʻlov vaqtincha toʻxtatilgan. Pro obuna olish uchun Telegram orqali @Mira1_08 ga murojaat qiling.',
+      );
+    }
+  }
+
   @Post('checkout')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -77,6 +86,7 @@ export class SubscriptionsController {
     @CurrentUser('id') userId: string,
     @Body() dto: CheckoutSubscriptionDto,
   ) {
+    this.ensureOnlinePurchaseEnabled();
     return this.subscriptionsService.initiateCheckout(userId, dto);
   }
 
@@ -88,6 +98,7 @@ export class SubscriptionsController {
     @CurrentUser('id') userId: string,
     @Body() dto: SimulatePaymentDto,
   ) {
+    this.ensureOnlinePurchaseEnabled();
     return this.subscriptionsService.simulatePayment(userId, dto.transactionId);
   }
 
@@ -99,6 +110,7 @@ export class SubscriptionsController {
     @CurrentUser('id') userId: string,
     @Body() dto: ConfirmPaymentSuccessDto,
   ) {
+    this.ensureOnlinePurchaseEnabled();
     return this.subscriptionsService.confirmPaymentSuccess(
       userId,
       dto.transactionId,

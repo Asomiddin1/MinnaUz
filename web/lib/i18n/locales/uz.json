@@ -624,7 +624,7 @@
       "title": "Savollar",
       "items": [
         ["Istalgan payt bekor qilsam boʻladimi?", "Ha. Sozlamalardan bekor qilasiz, toʻlangan davr oxirigacha kirish saqlanadi."],
-        ["Qanday toʻlayman?", "Payme yoki Click orqali Uzcard, Humo va Visa kartalari bilan. Toʻlov soʻmda yechiladi."],
+        ["Qanday toʻlayman?", "Hozircha onlayn toʻlov vaqtincha oʻchirilgan. Pro obuna olish uchun Telegram orqali @Mira1_08 ga murojaat qiling."],
         ["Oila tarifi uchun alohida emaillar kerakmi?", "Har bir oʻquvchi oʻz emaili bilan kiradi, lekin toʻlov bitta kartadan olinadi."],
         ["Tarifni pasaytirsam yutuqlarim nima boʻladi?", "Hech narsa oʻchmaydi. Yopiq darslar faqat obuna qayta tiklangunicha kutib turadi."]
       ]
@@ -1589,7 +1589,7 @@
             "Kunlik yangilanadigan lugʻat bazasi",
             "Reklamalarsiz interfeys"
           ],
-          "cta": "Oylik Pro tanlash"
+          "cta": "Telegram orqali olish"
         },
         "annual": {
           "title": "Ustoz bilan oʻrganish",
@@ -1607,7 +1607,7 @@
             "Yaponiyada oʻqish va ishlash konsultatsiyasi",
             "Ustuvor 24/7 qoʻllab-quvvatlash"
           ],
-          "cta": "Ustoz bilan boshlash"
+          "cta": "Telegram orqali boshlash"
         }
       },
       "tableHeaders": ["Imkoniyat", "Bepul", "Oylik Pro", "Ustoz bilan"],
@@ -1620,7 +1620,7 @@
         ["PDF qoʻllanmalar", "—", "✓", "✓"],
         ["Shaxsiy ustoz bilan darslar", "—", "—", "✓"]
       ],
-      "payments": "Payme · Click · Uzum Bank · Visa · Mastercard"
+      "payments": "Pro obuna Telegram orqali faollashtiriladi:"
     },
     "faq": {
       "heading": "Koʻp soʻraladigan savollar",
@@ -1635,7 +1635,7 @@
         },
         {
           "q": "Pulni qanday toʻlayman?",
-          "a": "Payme, Click, Uzum Bank hamda Visa va Mastercard kartalari orqali bir necha soniyada toʻlov qilishingiz mumkin."
+          "a": "Hozircha onlayn toʻlov vaqtincha toʻxtatilgan. Pro obunani rasmiylashtirish uchun Telegram orqali @Mira1_08 manziliga yozing."
         },
         {
           "q": "Pul toʻlamasdan foydalansam boʻladimi?",

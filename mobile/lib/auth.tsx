@@ -6,12 +6,20 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { Platform } from 'react-native';
 
-import { ApiError, authApi, type AuthSession, type AuthUser, type SendOtpResponse } from './api';
+import {
+  ApiError,
+  authApi,
+  type AuthSession,
+  type AuthUser,
+  type SendOtpResponse,
+  type UploadAvatarFile,
+} from './api';
 
 const ACCESS_TOKEN_KEY = 'minnauz_access_token';
 const REFRESH_TOKEN_KEY = 'minnauz_refresh_token';
@@ -28,6 +36,13 @@ type AuthContextValue = {
   isAuthenticated: boolean;
   sendOtp: (email: string) => Promise<SendOtpResponse>;
   verifyOtp: (email: string, code: string) => Promise<VerifyResult>;
+  loginWithGoogle: (token: string) => Promise<VerifyResult>;
+  authorizedRequest: <T>(executor: (token: string) => Promise<T>) => Promise<T>;
+  refreshProfile: () => Promise<AuthUser | null>;
+  updateProfile: (fullName: string) => Promise<AuthUser>;
+  uploadAvatar: (file: UploadAvatarFile) => Promise<AuthUser>;
+  selectGoogleAvatar: () => Promise<AuthUser>;
+  removeAvatar: () => Promise<AuthUser>;
   signOut: () => Promise<void>;
 };
 
@@ -110,6 +125,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const sessionRef = useRef<AuthSession | null>(null);
+  const refreshPromiseRef = useRef<Promise<AuthSession | null> | null>(null);
+
+  const commitSession = useCallback(async (next: AuthSession | null) => {
+    sessionRef.current = next;
+    setSession(next);
+
+    try {
+      if (next) {
+        await persistSession(next);
+      } else {
+        await clearStoredSession();
+      }
+    } catch (error) {
+      console.warn('[auth] sessiyani saqlab boʻlmadi', error);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
 
@@ -141,13 +174,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        setSession(next);
-
-        if (next) {
-          await persistSession(next);
-        } else {
-          await clearStoredSession();
-        }
+        await commitSession(next);
       } catch (error) {
         console.warn('[auth] sessiyani tiklab boʻlmadi', error);
       } finally {
@@ -162,63 +189,187 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [commitSession]);
+
+  const completeAuth = useCallback(
+    async (result: AuthSession): Promise<VerifyResult> => {
+      let user = result.user;
+
+      // /auth/me returns extra profile flags (e.g. isPro, coins, googleAvatarUrl)
+      // that the login response does not include.
+      try {
+        user = await authApi.me(result.accessToken);
+      } catch {
+        // Fall back to the basic user from the login response.
+      }
+
+      const nextSession: AuthSession = {
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+        user,
+      };
+
+      await commitSession(nextSession);
+
+      return { needsOnboarding: Boolean(result.needsOnboarding) };
+    },
+    [commitSession]
+  );
 
   const sendOtp = useCallback((email: string) => {
     return authApi.sendOtp(email.trim().toLowerCase());
   }, []);
 
-  const verifyOtp = useCallback(async (email: string, code: string): Promise<VerifyResult> => {
-    const result = await authApi.verifyOtp({
-      email: email.trim().toLowerCase(),
-      code: code.trim(),
-      deviceName: resolveDeviceName(),
-    });
+  const verifyOtp = useCallback(
+    async (email: string, code: string): Promise<VerifyResult> => {
+      const result = await authApi.verifyOtp({
+        email: email.trim().toLowerCase(),
+        code: code.trim(),
+        deviceName: resolveDeviceName(),
+      });
+      return completeAuth(result);
+    },
+    [completeAuth]
+  );
 
-    let user = result.user;
+  const loginWithGoogle = useCallback(
+    async (token: string): Promise<VerifyResult> => {
+      const result = await authApi.googleAuth({
+        token,
+        deviceName: resolveDeviceName(),
+      });
+      return completeAuth(result);
+    },
+    [completeAuth]
+  );
 
-    // /auth/me returns extra profile flags (e.g. isPro) that the login
-    // response does not include.
-    try {
-      user = await authApi.me(result.accessToken);
-    } catch {
-      // Fall back to the basic user from the login response.
+  const runTokenRefresh = useCallback(async (): Promise<AuthSession | null> => {
+    if (refreshPromiseRef.current) {
+      return refreshPromiseRef.current;
     }
 
-    const nextSession: AuthSession = {
-      accessToken: result.accessToken,
-      refreshToken: result.refreshToken,
-      user,
-    };
-
-    setSession(nextSession);
-
-    try {
-      await persistSession(nextSession);
-    } catch (error) {
-      console.warn('[auth] sessiyani saqlab boʻlmadi', error);
+    const current = sessionRef.current;
+    if (!current?.refreshToken) {
+      await commitSession(null);
+      return null;
     }
 
-    return { needsOnboarding: Boolean(result.needsOnboarding) };
-  }, []);
+    const task = (async () => {
+      try {
+        const refreshed = await authApi.refresh(current.refreshToken);
+        const nextSession: AuthSession = {
+          accessToken: refreshed.accessToken,
+          refreshToken: refreshed.refreshToken,
+          user: current.user,
+        };
+        await commitSession(nextSession);
+        return nextSession;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          await commitSession(null);
+          return null;
+        }
+        throw error;
+      } finally {
+        refreshPromiseRef.current = null;
+      }
+    })();
+
+    refreshPromiseRef.current = task;
+    return task;
+  }, [commitSession]);
+
+  const authorizedRequest = useCallback(
+    async <T,>(executor: (token: string) => Promise<T>): Promise<T> => {
+      const current = sessionRef.current;
+      if (!current?.accessToken) {
+        throw new ApiError('Tizimga kirish talab qilinadi.', 401);
+      }
+
+      try {
+        return await executor(current.accessToken);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) {
+          throw error;
+        }
+
+        const refreshed = await runTokenRefresh();
+        if (!refreshed) {
+          throw error;
+        }
+
+        return executor(refreshed.accessToken);
+      }
+    },
+    [runTokenRefresh]
+  );
+
+  const applyUpdatedUser = useCallback(
+    async (nextUser: AuthUser): Promise<AuthUser> => {
+      const current = sessionRef.current;
+      if (current) {
+        const mergedUser: AuthUser = {
+          ...current.user,
+          ...nextUser,
+        };
+        await commitSession({
+          ...current,
+          user: mergedUser,
+        });
+        return mergedUser;
+      }
+      return nextUser;
+    },
+    [commitSession]
+  );
+
+  const refreshProfile = useCallback(async (): Promise<AuthUser | null> => {
+    if (!sessionRef.current) {
+      return null;
+    }
+    const freshUser = await authorizedRequest((token) => authApi.me(token));
+    return applyUpdatedUser(freshUser);
+  }, [authorizedRequest, applyUpdatedUser]);
+
+  const updateProfile = useCallback(
+    async (fullName: string): Promise<AuthUser> => {
+      const updated = await authorizedRequest((token) =>
+        authApi.updateProfile(token, { fullName })
+      );
+      return applyUpdatedUser(updated);
+    },
+    [authorizedRequest, applyUpdatedUser]
+  );
+
+  const uploadAvatar = useCallback(
+    async (file: UploadAvatarFile): Promise<AuthUser> => {
+      const updated = await authorizedRequest((token) => authApi.uploadAvatar(token, file));
+      return applyUpdatedUser(updated);
+    },
+    [authorizedRequest, applyUpdatedUser]
+  );
+
+  const selectGoogleAvatar = useCallback(async (): Promise<AuthUser> => {
+    const updated = await authorizedRequest((token) => authApi.selectGoogleAvatar(token));
+    return applyUpdatedUser(updated);
+  }, [authorizedRequest, applyUpdatedUser]);
+
+  const removeAvatar = useCallback(async (): Promise<AuthUser> => {
+    const updated = await authorizedRequest((token) => authApi.removeAvatar(token));
+    return applyUpdatedUser(updated);
+  }, [authorizedRequest, applyUpdatedUser]);
 
   const signOut = useCallback(async () => {
-    const token = session?.accessToken ?? null;
+    const token = sessionRef.current?.accessToken ?? null;
 
-    setSession(null);
-
-    try {
-      await clearStoredSession();
-    } catch {
-      // Ignore storage failures; the in-memory session is already cleared.
-    }
+    await commitSession(null);
 
     if (token) {
       void authApi.logout(token).catch(() => {
         // The local session is already gone; server revocation is best-effort.
       });
     }
-  }, [session?.accessToken]);
+  }, [commitSession]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -228,9 +379,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: Boolean(session),
       sendOtp,
       verifyOtp,
+      loginWithGoogle,
+      authorizedRequest,
+      refreshProfile,
+      updateProfile,
+      uploadAvatar,
+      selectGoogleAvatar,
+      removeAvatar,
       signOut,
     }),
-    [session, isLoading, sendOtp, verifyOtp, signOut]
+    [
+      session,
+      isLoading,
+      sendOtp,
+      verifyOtp,
+      loginWithGoogle,
+      authorizedRequest,
+      refreshProfile,
+      updateProfile,
+      uploadAvatar,
+      selectGoogleAvatar,
+      removeAvatar,
+      signOut,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
