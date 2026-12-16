@@ -55,23 +55,37 @@ interface DashboardTabContextType {
 
 const DashboardTabContext = React.createContext<DashboardTabContextType | undefined>(undefined);
 
+function isDashboardHomePath(pathname: string | null | undefined): boolean {
+  return Boolean(pathname && /^\/([a-z]{2}\/)?dashboard\/?$/.test(pathname));
+}
+
 function DashboardTabSync({
-  setActiveTab,
+  setActiveTabState,
   onSelectLevelFromQuery,
 }: {
-  setActiveTab: React.Dispatch<React.SetStateAction<DashboardTabId>>;
+  setActiveTabState: React.Dispatch<React.SetStateAction<DashboardTabId>>;
   onSelectLevelFromQuery: (lvl: JlptLevel) => void;
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const lastAppliedLevelParamRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
     const tabParam = searchParams.get('tab');
     const levelParam = searchParams.get('level');
+    const onDashboardHome = isDashboardHomePath(pathname);
 
-    if (levelParam && isJlptLevel(levelParam.toUpperCase())) {
-      onSelectLevelFromQuery(levelParam.toUpperCase() as JlptLevel);
+    if (!onDashboardHome) {
+      lastAppliedLevelParamRef.current = null;
+    } else if (levelParam && isJlptLevel(levelParam.toUpperCase())) {
+      const normalizedLevel = levelParam.toUpperCase() as JlptLevel;
+      if (lastAppliedLevelParamRef.current !== normalizedLevel) {
+        lastAppliedLevelParamRef.current = normalizedLevel;
+        onSelectLevelFromQuery(normalizedLevel);
+      }
+    } else {
+      lastAppliedLevelParamRef.current = null;
     }
 
     if (tabParam === 'premium') {
@@ -81,22 +95,22 @@ function DashboardTabSync({
       return;
     }
     if (tabParam === 'kana') {
-      setActiveTab('home');
+      setActiveTabState('home');
       onSelectLevelFromQuery('BEGINNER');
       return;
     }
     if (tabParam && VALID_TABS.includes(tabParam as DashboardTabId)) {
-      setActiveTab(tabParam as DashboardTabId);
-    } else if (!tabParam && pathname && /^\/([a-z]{2}\/)?dashboard\/?$/.test(pathname)) {
-      setActiveTab('home');
+      setActiveTabState(tabParam as DashboardTabId);
+    } else if (!tabParam && onDashboardHome) {
+      setActiveTabState('home');
     }
-  }, [searchParams, setActiveTab, onSelectLevelFromQuery, router, pathname]);
+  }, [searchParams, setActiveTabState, onSelectLevelFromQuery, router, pathname]);
 
   return null;
 }
 
 export function DashboardTabProvider({ children }: { children: React.ReactNode }) {
-  const [activeTab, setActiveTab] = React.useState<DashboardTabId>('home');
+  const [activeTab, setActiveTabState] = React.useState<DashboardTabId>('home');
   const [activeLevel, setActiveLevel] = React.useState<JlptLevel>('N5');
   const [levelVersion, setLevelVersion] = React.useState(0);
   const [levelError, setLevelError] = React.useState<string | null>(null);
@@ -158,10 +172,34 @@ export function DashboardTabProvider({ children }: { children: React.ReactNode }
     }
   }, []);
 
+  const setActiveTab = React.useCallback((tab: DashboardTabId) => {
+    setActiveTabState(tab);
+    if (typeof window !== 'undefined' && isDashboardHomePath(window.location.pathname)) {
+      const url = new URL(window.location.href);
+      if (tab === 'home') {
+        url.searchParams.delete('tab');
+      } else {
+        url.searchParams.set('tab', tab);
+      }
+      const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+      const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (nextUrl !== currentUrl) {
+        window.history.replaceState(window.history.state, '', nextUrl);
+      }
+    }
+  }, []);
+
+  const handleSelectLevelFromQuery = React.useCallback(
+    (lvl: JlptLevel) => {
+      void changeLevel(lvl);
+    },
+    [changeLevel],
+  );
+
   const openVocabReview = React.useCallback(() => {
     setVocabModeIntent('FLASHCARDS');
     setActiveTab('vocab');
-  }, []);
+  }, [setActiveTab]);
 
   const clearVocabModeIntent = React.useCallback(() => {
     setVocabModeIntent('CATALOG');
@@ -191,10 +229,8 @@ export function DashboardTabProvider({ children }: { children: React.ReactNode }
     >
       <React.Suspense fallback={null}>
         <DashboardTabSync
-          setActiveTab={setActiveTab}
-          onSelectLevelFromQuery={(lvl) => {
-            void changeLevel(lvl);
-          }}
+          setActiveTabState={setActiveTabState}
+          onSelectLevelFromQuery={handleSelectLevelFromQuery}
         />
       </React.Suspense>
       {children}
