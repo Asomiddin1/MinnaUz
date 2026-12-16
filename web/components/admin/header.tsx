@@ -31,6 +31,12 @@ export function AdminHeader({
         sub: t?.admin?.header?.breadcrumbs?.coursesSub || 'Darslar va modullar',
       };
     }
+    if (pathname.includes('/admin/videos')) {
+      return {
+        title: t?.admin?.header?.breadcrumbs?.videos || 'Media & Videolar',
+        sub: t?.admin?.header?.breadcrumbs?.videosSub || 'Podkastlar, animelar, qoʻshiqlar va subtitrlar',
+      };
+    }
     if (pathname.includes('/admin/tests')) {
       return {
         title: t?.admin?.header?.breadcrumbs?.tests || 'JLPT Testlar',

@@ -3049,7 +3049,7 @@ const DashboardTabContext = /*#__PURE__*/ __TURBOPACK__imported__module__$5b$pro
 function isDashboardHomePath(pathname) {
     return Boolean(pathname && /^\/([a-z]{2}\/)?dashboard\/?$/.test(pathname));
 }
-function DashboardTabSync({ setActiveTabState, onSelectLevelFromQuery }) {
+function DashboardTabSync({ setActiveTabState, onSelectLevelFromQuery, onSelectVocabModeFromQuery }) {
     _s();
     const searchParams = (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$navigation$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useSearchParams"])();
     const router = (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$navigation$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useRouter"])();
@@ -3059,6 +3059,7 @@ function DashboardTabSync({ setActiveTabState, onSelectLevelFromQuery }) {
         "DashboardTabSync.useEffect": ()=>{
             const tabParam = searchParams.get('tab');
             const levelParam = searchParams.get('level');
+            const vocabModeParam = searchParams.get('vocabMode');
             const onDashboardHome = isDashboardHomePath(pathname);
             if (!onDashboardHome) {
                 lastAppliedLevelParamRef.current = null;
@@ -3070,6 +3071,9 @@ function DashboardTabSync({ setActiveTabState, onSelectLevelFromQuery }) {
                 }
             } else {
                 lastAppliedLevelParamRef.current = null;
+            }
+            if (vocabModeParam === 'MY_VOCAB' || vocabModeParam === 'FLASHCARDS' || vocabModeParam === 'CATALOG') {
+                onSelectVocabModeFromQuery(vocabModeParam);
             }
             if (tabParam === 'premium') {
                 const match = pathname ? pathname.match(/^\/([a-z]{2})\//) : null;
@@ -3092,6 +3096,7 @@ function DashboardTabSync({ setActiveTabState, onSelectLevelFromQuery }) {
         searchParams,
         setActiveTabState,
         onSelectLevelFromQuery,
+        onSelectVocabModeFromQuery,
         router,
         pathname
     ]);
@@ -3242,22 +3247,23 @@ function DashboardTabProvider({ children }) {
                 fallback: null,
                 children: /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(DashboardTabSync, {
                     setActiveTabState: setActiveTabState,
-                    onSelectLevelFromQuery: handleSelectLevelFromQuery
+                    onSelectLevelFromQuery: handleSelectLevelFromQuery,
+                    onSelectVocabModeFromQuery: setVocabModeIntent
                 }, void 0, false, {
                     fileName: "[project]/components/dashboard/tab-context.tsx",
-                    lineNumber: 231,
+                    lineNumber: 251,
                     columnNumber: 9
                 }, this)
             }, void 0, false, {
                 fileName: "[project]/components/dashboard/tab-context.tsx",
-                lineNumber: 230,
+                lineNumber: 250,
                 columnNumber: 7
             }, this),
             children
         ]
     }, void 0, true, {
         fileName: "[project]/components/dashboard/tab-context.tsx",
-        lineNumber: 213,
+        lineNumber: 233,
         columnNumber: 5
     }, this);
 }

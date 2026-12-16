@@ -37,6 +37,8 @@ const VALID_TABS: DashboardTabId[] = [
   'ai',
 ];
 
+export type VocabModeIntent = 'CATALOG' | 'FLASHCARDS' | 'MY_VOCAB';
+
 interface DashboardTabContextType {
   activeTab: DashboardTabId;
   setActiveTab: (tab: DashboardTabId) => void;
@@ -46,7 +48,7 @@ interface DashboardTabContextType {
   levelVersion: number;
   levelError: string | null;
   clearLevelError: () => void;
-  vocabModeIntent: 'CATALOG' | 'FLASHCARDS';
+  vocabModeIntent: VocabModeIntent;
   openVocabReview: () => void;
   clearVocabModeIntent: () => void;
   coinsVersion: number;
@@ -62,9 +64,11 @@ function isDashboardHomePath(pathname: string | null | undefined): boolean {
 function DashboardTabSync({
   setActiveTabState,
   onSelectLevelFromQuery,
+  onSelectVocabModeFromQuery,
 }: {
   setActiveTabState: React.Dispatch<React.SetStateAction<DashboardTabId>>;
   onSelectLevelFromQuery: (lvl: JlptLevel) => void;
+  onSelectVocabModeFromQuery: (mode: VocabModeIntent) => void;
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -74,6 +78,7 @@ function DashboardTabSync({
   React.useEffect(() => {
     const tabParam = searchParams.get('tab');
     const levelParam = searchParams.get('level');
+    const vocabModeParam = searchParams.get('vocabMode');
     const onDashboardHome = isDashboardHomePath(pathname);
 
     if (!onDashboardHome) {
@@ -86,6 +91,14 @@ function DashboardTabSync({
       }
     } else {
       lastAppliedLevelParamRef.current = null;
+    }
+
+    if (
+      vocabModeParam === 'MY_VOCAB' ||
+      vocabModeParam === 'FLASHCARDS' ||
+      vocabModeParam === 'CATALOG'
+    ) {
+      onSelectVocabModeFromQuery(vocabModeParam);
     }
 
     if (tabParam === 'premium') {
@@ -104,7 +117,14 @@ function DashboardTabSync({
     } else if (!tabParam && onDashboardHome) {
       setActiveTabState('home');
     }
-  }, [searchParams, setActiveTabState, onSelectLevelFromQuery, router, pathname]);
+  }, [
+    searchParams,
+    setActiveTabState,
+    onSelectLevelFromQuery,
+    onSelectVocabModeFromQuery,
+    router,
+    pathname,
+  ]);
 
   return null;
 }
@@ -114,7 +134,7 @@ export function DashboardTabProvider({ children }: { children: React.ReactNode }
   const [activeLevel, setActiveLevel] = React.useState<JlptLevel>('N5');
   const [levelVersion, setLevelVersion] = React.useState(0);
   const [levelError, setLevelError] = React.useState<string | null>(null);
-  const [vocabModeIntent, setVocabModeIntent] = React.useState<'CATALOG' | 'FLASHCARDS'>('CATALOG');
+  const [vocabModeIntent, setVocabModeIntent] = React.useState<VocabModeIntent>('CATALOG');
   const [coinsVersion, setCoinsVersion] = React.useState(0);
 
   const activeLevelRef = React.useRef<JlptLevel>('N5');
@@ -231,6 +251,7 @@ export function DashboardTabProvider({ children }: { children: React.ReactNode }
         <DashboardTabSync
           setActiveTabState={setActiveTabState}
           onSelectLevelFromQuery={handleSelectLevelFromQuery}
+          onSelectVocabModeFromQuery={setVocabModeIntent}
         />
       </React.Suspense>
       {children}

@@ -15,6 +15,7 @@ import { SearchModule } from './search/search.module';
 import { AiModule } from './ai/ai.module';
 import { TeacherModule } from './teacher/teacher.module';
 import { OAuthModule } from './oauth/oauth.module';
+import { VideosModule } from './videos/videos.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -43,6 +44,7 @@ import { AppService } from './app.service';
     SearchModule,
     AiModule,
     OAuthModule,
+    VideosModule,
   ],
   controllers: [AppController],
   providers: [
