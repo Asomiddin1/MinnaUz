@@ -3046,17 +3046,30 @@ const VALID_TABS = [
     'ai'
 ];
 const DashboardTabContext = /*#__PURE__*/ __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["createContext"](undefined);
-function DashboardTabSync({ setActiveTab, onSelectLevelFromQuery }) {
+function isDashboardHomePath(pathname) {
+    return Boolean(pathname && /^\/([a-z]{2}\/)?dashboard\/?$/.test(pathname));
+}
+function DashboardTabSync({ setActiveTabState, onSelectLevelFromQuery }) {
     _s();
     const searchParams = (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$navigation$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useSearchParams"])();
     const router = (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$navigation$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useRouter"])();
     const pathname = (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$navigation$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["usePathname"])();
+    const lastAppliedLevelParamRef = __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useRef"](null);
     __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useEffect"]({
         "DashboardTabSync.useEffect": ()=>{
             const tabParam = searchParams.get('tab');
             const levelParam = searchParams.get('level');
-            if (levelParam && isJlptLevel(levelParam.toUpperCase())) {
-                onSelectLevelFromQuery(levelParam.toUpperCase());
+            const onDashboardHome = isDashboardHomePath(pathname);
+            if (!onDashboardHome) {
+                lastAppliedLevelParamRef.current = null;
+            } else if (levelParam && isJlptLevel(levelParam.toUpperCase())) {
+                const normalizedLevel = levelParam.toUpperCase();
+                if (lastAppliedLevelParamRef.current !== normalizedLevel) {
+                    lastAppliedLevelParamRef.current = normalizedLevel;
+                    onSelectLevelFromQuery(normalizedLevel);
+                }
+            } else {
+                lastAppliedLevelParamRef.current = null;
             }
             if (tabParam === 'premium') {
                 const match = pathname ? pathname.match(/^\/([a-z]{2})\//) : null;
@@ -3065,26 +3078,26 @@ function DashboardTabSync({ setActiveTab, onSelectLevelFromQuery }) {
                 return;
             }
             if (tabParam === 'kana') {
-                setActiveTab('home');
+                setActiveTabState('home');
                 onSelectLevelFromQuery('BEGINNER');
                 return;
             }
             if (tabParam && VALID_TABS.includes(tabParam)) {
-                setActiveTab(tabParam);
-            } else if (!tabParam && pathname && /^\/([a-z]{2}\/)?dashboard\/?$/.test(pathname)) {
-                setActiveTab('home');
+                setActiveTabState(tabParam);
+            } else if (!tabParam && onDashboardHome) {
+                setActiveTabState('home');
             }
         }
     }["DashboardTabSync.useEffect"], [
         searchParams,
-        setActiveTab,
+        setActiveTabState,
         onSelectLevelFromQuery,
         router,
         pathname
     ]);
     return null;
 }
-_s(DashboardTabSync, "LHOpDQtt2VmxLld617QifV5/r+g=", false, function() {
+_s(DashboardTabSync, "A7r8J8hpJPRlMmexUr+0B4TfcnQ=", false, function() {
     return [
         __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$navigation$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useSearchParams"],
         __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$navigation$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useRouter"],
@@ -3094,7 +3107,7 @@ _s(DashboardTabSync, "LHOpDQtt2VmxLld617QifV5/r+g=", false, function() {
 _c = DashboardTabSync;
 function DashboardTabProvider({ children }) {
     _s1();
-    const [activeTab, setActiveTab] = __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useState"]('home');
+    const [activeTab, setActiveTabState] = __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useState"]('home');
     const [activeLevel, setActiveLevel] = __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useState"]('N5');
     const [levelVersion, setLevelVersion] = __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useState"](0);
     const [levelError, setLevelError] = __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useState"](null);
@@ -3163,12 +3176,39 @@ function DashboardTabProvider({ children }) {
             }
         }
     }["DashboardTabProvider.useCallback[changeLevel]"], []);
+    const setActiveTab = __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useCallback"]({
+        "DashboardTabProvider.useCallback[setActiveTab]": (tab)=>{
+            setActiveTabState(tab);
+            if (("TURBOPACK compile-time value", "object") !== 'undefined' && isDashboardHomePath(window.location.pathname)) {
+                const url = new URL(window.location.href);
+                if (tab === 'home') {
+                    url.searchParams.delete('tab');
+                } else {
+                    url.searchParams.set('tab', tab);
+                }
+                const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+                const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+                if (nextUrl !== currentUrl) {
+                    window.history.replaceState(window.history.state, '', nextUrl);
+                }
+            }
+        }
+    }["DashboardTabProvider.useCallback[setActiveTab]"], []);
+    const handleSelectLevelFromQuery = __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useCallback"]({
+        "DashboardTabProvider.useCallback[handleSelectLevelFromQuery]": (lvl)=>{
+            void changeLevel(lvl);
+        }
+    }["DashboardTabProvider.useCallback[handleSelectLevelFromQuery]"], [
+        changeLevel
+    ]);
     const openVocabReview = __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useCallback"]({
         "DashboardTabProvider.useCallback[openVocabReview]": ()=>{
             setVocabModeIntent('FLASHCARDS');
             setActiveTab('vocab');
         }
-    }["DashboardTabProvider.useCallback[openVocabReview]"], []);
+    }["DashboardTabProvider.useCallback[openVocabReview]"], [
+        setActiveTab
+    ]);
     const clearVocabModeIntent = __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useCallback"]({
         "DashboardTabProvider.useCallback[clearVocabModeIntent]": ()=>{
             setVocabModeIntent('CATALOG');
@@ -3201,29 +3241,27 @@ function DashboardTabProvider({ children }) {
             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Suspense"], {
                 fallback: null,
                 children: /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(DashboardTabSync, {
-                    setActiveTab: setActiveTab,
-                    onSelectLevelFromQuery: (lvl)=>{
-                        void changeLevel(lvl);
-                    }
+                    setActiveTabState: setActiveTabState,
+                    onSelectLevelFromQuery: handleSelectLevelFromQuery
                 }, void 0, false, {
                     fileName: "[project]/components/dashboard/tab-context.tsx",
-                    lineNumber: 193,
+                    lineNumber: 231,
                     columnNumber: 9
                 }, this)
             }, void 0, false, {
                 fileName: "[project]/components/dashboard/tab-context.tsx",
-                lineNumber: 192,
+                lineNumber: 230,
                 columnNumber: 7
             }, this),
             children
         ]
     }, void 0, true, {
         fileName: "[project]/components/dashboard/tab-context.tsx",
-        lineNumber: 175,
+        lineNumber: 213,
         columnNumber: 5
     }, this);
 }
-_s1(DashboardTabProvider, "L0DgIFjkIR4rGtQhIo/30XDXMuo=");
+_s1(DashboardTabProvider, "qD2ZahPUJknRlvAQXZOJmgG97pI=");
 _c1 = DashboardTabProvider;
 function useDashboardTab() {
     _s2();
