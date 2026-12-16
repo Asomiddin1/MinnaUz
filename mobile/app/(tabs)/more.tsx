@@ -1,7 +1,10 @@
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { ChevronRight, LogIn, UserRound } from 'lucide-react-native';
 
 import { useThemePreference } from '../../components/ThemeProvider';
+import { useAuth } from '../../lib/auth';
 import type { ThemePreference } from '../../lib/theme';
 
 const themeOptions: { label: string; value: ThemePreference }[] = [
@@ -12,6 +15,7 @@ const themeOptions: { label: string; value: ThemePreference }[] = [
 
 export default function MoreScreen() {
   const { preference, setPreference } = useThemePreference();
+  const { user } = useAuth();
   const insets = useSafeAreaInsets();
 
   return (
@@ -23,6 +27,27 @@ export default function MoreScreen() {
         paddingBottom: 24,
       }}>
       <Text className="text-[20px] font-bold text-[#101828] dark:text-[#f5f7fc]">Ko‘proq</Text>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={user ? 'Profil' : 'Hisobga kirish'}
+        onPress={() => router.push(user ? '/profile' : '/login')}
+        className="mt-4 flex-row items-center justify-between rounded-[26px] border border-[#e4e7ec] bg-white p-4 active:opacity-80 dark:border-[#233048] dark:bg-[#151e2e]">
+        <View className="flex-row items-center gap-3">
+          <View className="h-10 w-10 items-center justify-center rounded-2xl bg-[#fff1eb] dark:bg-[#31261f]">
+            {user ? <UserRound color="#ff5b28" size={19} /> : <LogIn color="#ff5b28" size={19} />}
+          </View>
+          <View>
+            <Text className="text-[14px] font-semibold text-[#101828] dark:text-[#f5f7fc]">
+              {user ? 'Profil' : 'Hisobga kirish'}
+            </Text>
+            <Text className="mt-0.5 text-[11px] text-[#667085] dark:text-[#a2aec4]">
+              {user ? user.email : 'Email orqali kod bilan kiring'}
+            </Text>
+          </View>
+        </View>
+        <ChevronRight color="#98a2b3" size={18} />
+      </Pressable>
 
       <View className="mt-4 rounded-[26px] border border-[#e4e7ec] bg-white p-4 dark:border-[#233048] dark:bg-[#151e2e]">
         <Text className="text-[14px] font-semibold text-[#101828] dark:text-[#f5f7fc]">

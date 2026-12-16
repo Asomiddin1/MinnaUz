@@ -1,7 +1,10 @@
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
 import { Play, Check, Layers, Trophy, Lock } from 'lucide-react-native';
+
+import { useAuth } from '../../lib/auth';
 
 // Download these into assets/images/home/ (see instructions in chat) and
 // swap these requires for the real files.
@@ -9,6 +12,9 @@ const avatar = require('../../assets/images/home/avatar.png');
 const foxMascot = require('../../assets/images/home/fox-mascot.png');
 
 export default function HomeScreen() {
+  const { user } = useAuth();
+  const firstName = user?.fullName?.trim().split(/\s+/)[0] || 'User';
+
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-[#0d1421]">
       <ScrollView
@@ -21,10 +27,17 @@ export default function HomeScreen() {
         {/* Salomlashuv — header */}
         <View className="flex-row items-center justify-between">
           <View className="flex-row items-center gap-3">
-            <Image source={avatar} className="h-[42px] w-[42px] rounded-full" />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Profil"
+              hitSlop={4}
+              onPress={() => router.push('/profile')}
+              className="active:opacity-80">
+              <Image source={avatar} className="h-[42px] w-[42px] rounded-full" />
+            </Pressable>
             <View>
               <Text className="text-[11px] font-medium text-[#a2aec4]">こんにちは</Text>
-              <Text className="text-[17px] font-bold text-[#f5f7fc]">User</Text>
+              <Text className="text-[17px] font-bold text-[#f5f7fc]">{firstName}</Text>
             </View>
           </View>
 
