@@ -21,6 +21,7 @@ import {
   Crown,
   GraduationCap,
   Video,
+  Megaphone,
 } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth-context';
@@ -106,6 +107,11 @@ export function AdminSidebar({
       label: t?.admin?.sidebar?.notifications || 'Xabarnomalar',
       href: `/${lang}/admin/notifications`,
       icon: Bell,
+    },
+    {
+      label: t?.admin?.sidebar?.banners || 'Bannerlar',
+      href: `/${lang}/admin/banners`,
+      icon: Megaphone,
     },
   ];
 

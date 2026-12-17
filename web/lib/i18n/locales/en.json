@@ -346,7 +346,8 @@
     "callbackLoading": "Signing in with Google...",
     "callbackChecking": "Checking your session, please wait",
     "callbackError": "Login error",
-    "backToLogin": "Back to login"
+    "backToLogin": "Back to login",
+    "googleNotConfigured": "Google sign-in is not configured yet. Please sign in with your email."
   },
   "notFound": {
     "title": "This page went missing.",
@@ -1673,10 +1674,10 @@
         "city": "Tashkent, Uzbekistan"
       },
       "legalLinks": [
-        { "label": "Terms of service", "href": "#faq" },
-        { "label": "Public offer", "href": "#pricing" },
-        { "label": "Privacy policy", "href": "#faq" },
-        { "label": "Payment terms", "href": "#pricing" }
+        { "label": "Terms of service", "href": "/terms" },
+        { "label": "Public offer", "href": "/offer" },
+        { "label": "Privacy policy", "href": "/privacy" },
+        { "label": "Payment terms", "href": "/offer#payment" }
       ],
       "rights": "© 2026 Minna.uz. All rights reserved.",
       "telegramFloating": "Telegram"

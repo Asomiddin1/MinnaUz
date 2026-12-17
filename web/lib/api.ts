@@ -247,6 +247,50 @@ export interface CreateNotificationDto {
   bannerImage?: string;
 }
 
+export type BannerActionType = 'LINK' | 'PLAN_MODAL' | 'NOTIFICATION_DETAIL';
+export type BannerAudience = 'ALL' | 'USER' | 'TEACHER';
+
+export interface BannerItem {
+  id: string;
+  title: string;
+  desc: string;
+  tag: string;
+  tagIcon: string;
+  image: string;
+  btnText: string;
+  btnUrl?: string | null;
+  btnIcon: string;
+  actionType: BannerActionType;
+  notificationId?: string | null;
+  notification?: NotificationItem | null;
+  order: number;
+  isActive: boolean;
+  isDismissible: boolean;
+  targetAudience: BannerAudience;
+  isDefault?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBannerDto {
+  title: string;
+  desc: string;
+  tag?: string;
+  tagIcon?: string;
+  image?: string;
+  btnText?: string;
+  btnUrl?: string;
+  btnIcon?: string;
+  actionType?: BannerActionType;
+  notificationId?: string;
+  order?: number;
+  isActive?: boolean;
+  isDismissible?: boolean;
+  targetAudience?: BannerAudience;
+}
+
+export type UpdateBannerDto = Partial<CreateBannerDto>;
+
 export interface DailyQuestItem {
   id: string;
   title: string;
@@ -1454,6 +1498,48 @@ class ApiClient {
     });
   }
 
+  // === BANNERS API ===
+  async getPublicBanners() {
+    return this.request<BannerItem[]>('/banners');
+  }
+
+  async getAllBannersAdmin() {
+    return this.request<BannerItem[]>('/banners/admin');
+  }
+
+  async createBanner(data: CreateBannerDto) {
+    return this.request<BannerItem>('/banners/admin', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateBanner(id: string, data: UpdateBannerDto) {
+    return this.request<BannerItem>(`/banners/admin/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async toggleBannerActive(id: string) {
+    return this.request<BannerItem>(`/banners/admin/${id}/toggle`, {
+      method: 'PATCH',
+    });
+  }
+
+  async reorderBanners(bannerIds: string[]) {
+    return this.request<{ success: boolean; message: string }>('/banners/admin/reorder', {
+      method: 'PUT',
+      body: JSON.stringify({ bannerIds }),
+    });
+  }
+
+  async deleteBanner(id: string) {
+    return this.request<{ success: boolean; message: string }>(`/banners/admin/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
   async getCourses() {
     return this.request<CourseListItem[]>('/courses');
   }
@@ -2407,10 +2493,52 @@ class ApiClient {
   }
 
   async generateDokkai(data: {
-    level: 'N5' | 'N4' | 'N3';
+    level: 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
     topic: string;
   }): Promise<GeneratedDokkaiResponse> {
     return this.request<GeneratedDokkaiResponse>('/ai/generate-dokkai', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getDokkaiHistory(): Promise<SavedDokkaiStory[]> {
+    return this.request<SavedDokkaiStory[]>('/ai/dokkai');
+  }
+
+  async completeDokkaiStory(id: string): Promise<SavedDokkaiStory> {
+    return this.request<SavedDokkaiStory>(`/ai/dokkai/${id}/complete`, {
+      method: 'POST',
+    });
+  }
+
+  async deleteDokkaiStory(id: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>(`/ai/dokkai/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async getKaiwaHistory(lessonId: string): Promise<AiKaiwaHistoryItem[]> {
+    const q = new URLSearchParams({ lessonId });
+    return this.request<AiKaiwaHistoryItem[]>(`/ai/kaiwa/history?${q.toString()}`);
+  }
+
+  async clearKaiwaHistory(lessonId: string): Promise<{ success: boolean }> {
+    const q = new URLSearchParams({ lessonId });
+    return this.request<{ success: boolean }>(`/ai/kaiwa/history?${q.toString()}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // ==========================================
+  // MINI-GAMES API
+  // ==========================================
+  async getGameStats(): Promise<GameStatsResponse> {
+    return this.request<GameStatsResponse>('/games/stats');
+  }
+
+  async submitGameScore(data: SubmitGameScoreDto): Promise<SubmitGameScoreResponse> {
+    return this.request<SubmitGameScoreResponse>('/games/score', {
       method: 'POST',
       body: JSON.stringify(data),
     });
@@ -3002,6 +3130,11 @@ export interface ExplainMistakeResponse {
 }
 
 export interface GeneratedDokkaiResponse {
+  id?: string;
+  level?: 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
+  topic?: string;
+  isCompleted?: boolean;
+  createdAt?: string;
   title: string;
   titleUz: string;
   readingTime: string;
@@ -3015,6 +3148,70 @@ export interface GeneratedDokkaiResponse {
     correctIndex: number;
     explanation: string;
   };
+}
+
+export interface SavedDokkaiStory extends GeneratedDokkaiResponse {
+  id: string;
+  level: 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
+  topic: string;
+  isCompleted: boolean;
+  createdAt: string;
+}
+
+export interface AiKaiwaHistoryItem {
+  id: string;
+  lessonId: string;
+  sender: 'ai' | 'user';
+  japanese: string;
+  romaji?: string | null;
+  uzbek?: string | null;
+  correction?: string | null;
+  encouragement?: string | null;
+  step: number;
+  createdAt: string;
+}
+
+export type GameKey = 'KANA_SPRINT' | 'KANJI_MATCH' | 'KOTOBA_RUSH';
+
+export interface GameScoreRecord {
+  id: string;
+  gameKey: GameKey;
+  modeKey: string;
+  highScore: number;
+  lastScore: number;
+  bestStreak: number;
+  gamesPlayed: number;
+  totalXp: number;
+  lastPlayedAt: string;
+}
+
+export interface GameStatsResponse {
+  records: GameScoreRecord[];
+  highScoresByGame: Record<string, number>;
+  totalXp: number;
+  totalGamesPlayed: number;
+  dailyCoinsEarned: number;
+  dailyCoinCap: number;
+  dailyCoinsRemaining: number;
+}
+
+export interface SubmitGameScoreDto {
+  gameKey: GameKey;
+  modeKey: string;
+  score: number;
+  bestStreak?: number;
+  correctCount?: number;
+  totalCount?: number;
+  durationSeconds?: number;
+}
+
+export interface SubmitGameScoreResponse {
+  record: GameScoreRecord;
+  isNewHighScore: boolean;
+  earnedXp: number;
+  coinsAwarded: number;
+  newBalance?: number;
+  stats: GameStatsResponse;
 }
 
 // === SUBSCRIPTIONS TYPES ===

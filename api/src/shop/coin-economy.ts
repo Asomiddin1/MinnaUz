@@ -34,6 +34,9 @@ export const COIN_ECONOMY = {
   TEST_EXCELLENT_COINS: 30,
   TEST_EXCELLENT_UPGRADE_COINS: 10,
   TEST_FAIL_COINS: 0,
+  GAME_SESSION_BASE_COINS: 2,
+  GAME_HIGHSCORE_BONUS_COINS: 2,
+  GAME_DAILY_COIN_CAP: 15,
 } as const;
 
 type PrismaLike = Pick<PrismaClient, 'userInventoryItem'>;

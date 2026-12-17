@@ -346,7 +346,8 @@
     "callbackLoading": "Googleアカウントでログイン中...",
     "callbackChecking": "セッションを確認しています。少々お待ちください",
     "callbackError": "ログインエラー",
-    "backToLogin": "ログイン画面に戻る"
+    "backToLogin": "ログイン画面に戻る",
+    "googleNotConfigured": "Googleログインは現在設定されていません。メールアドレスでログインしてください。"
   },
   "notFound": {
     "title": "ページが見つかりません。",
@@ -1673,10 +1674,10 @@
         "city": "タシケント・ウズベキスタン"
       },
       "legalLinks": [
-        { "label": "利用規約", "href": "#faq" },
-        { "label": "特定商取引法表記", "href": "#pricing" },
-        { "label": "プライバシーポリシー", "href": "#faq" },
-        { "label": "お支払いについて", "href": "#pricing" }
+        { "label": "利用規約", "href": "/terms" },
+        { "label": "特定商取引法表記", "href": "/offer" },
+        { "label": "プライバシーポリシー", "href": "/privacy" },
+        { "label": "お支払いについて", "href": "/offer#payment" }
       ],
       "rights": "© 2026 Minna.uz. All rights reserved.",
       "telegramFloating": "Telegram"

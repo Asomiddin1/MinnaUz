@@ -156,7 +156,7 @@ function MinnaScene({ line }: { line: string }) {
 function LoginForm() {
   const { t, lang } = useLang()
   const { theme, ref: themeBtnRef, toggleSwitchTheme } = useAnimatedTheme()
-  const { isAuthenticated, user, sendOtp, loginWithOtp, loginWithGoogle } = useAuth()
+  const { isAuthenticated, user, sendOtp, loginWithOtp } = useAuth()
   const router = useRouter()
 
   const [step, setStep] = useState<Step>('email')
@@ -309,36 +309,29 @@ function LoginForm() {
   }
 
   const google = () => {
-    setBusy('google')
     setError(null)
 
-    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID
+    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim()
 
-    if (clientId && typeof window !== 'undefined') {
-      const safeRedirect = getSafeRedirect()
-      if (safeRedirect) {
-        sessionStorage.setItem('minna_post_login_redirect', safeRedirect)
-      } else {
-        sessionStorage.removeItem('minna_post_login_redirect')
-      }
-      const redirectUri = `${window.location.origin}/auth/google/callback`
-      const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${encodeURIComponent(
-        redirectUri,
-      )}&response_type=id_token%20token&scope=openid%20email%20profile&nonce=${Date.now()}&prompt=select_account`
-
-      window.location.href = authUrl
+    if (!clientId || typeof window === 'undefined') {
+      setBusy(null)
+      setError(t.auth.googleNotConfigured)
       return
     }
 
-    loginWithGoogle('google-mock-token')
-      .then(() => {
-        setBusy(null)
-        setStep('done')
-      })
-      .catch((err: any) => {
-        setBusy(null)
-        setError(err.message || 'Google orqali kirishda xatolik yuz berdi')
-      })
+    setBusy('google')
+    const safeRedirect = getSafeRedirect()
+    if (safeRedirect) {
+      sessionStorage.setItem('minna_post_login_redirect', safeRedirect)
+    } else {
+      sessionStorage.removeItem('minna_post_login_redirect')
+    }
+    const redirectUri = `${window.location.origin}/auth/google/callback`
+    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${encodeURIComponent(
+      redirectUri,
+    )}&response_type=id_token%20token&scope=openid%20email%20profile&nonce=${Date.now()}&prompt=select_account`
+
+    window.location.href = authUrl
   }
 
   const progress = step === 'email' ? 1 : 2

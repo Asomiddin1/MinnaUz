@@ -19,6 +19,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
+import { api, type GameStatsResponse } from '@/lib/api';
 import { useDashboardTab, type JlptLevel } from '@/components/dashboard/tab-context';
 import { LEVEL_HERO_META } from '@/lib/lesson-path-data';
 
@@ -309,11 +310,20 @@ const KOTOBA_RUSH_BY_LEVEL: Record<
 
 export function GamesTab() {
   const { lang, t } = useLang();
-  const { activeLevel } = useDashboardTab();
+  const { activeLevel, refreshCoins } = useDashboardTab();
   const regionMeta = LEVEL_HERO_META[activeLevel];
   const KANJI_CARDS = KANJI_CARDS_BY_LEVEL[activeLevel];
   const KOTOBA_RUSH_DATA = KOTOBA_RUSH_BY_LEVEL[activeLevel];
   const [selectedGame, setSelectedGame] = React.useState<'speed' | 'kanji-match' | 'word-rush'>('speed');
+  const [gameStats, setGameStats] = React.useState<GameStatsResponse | null>(null);
+  const [lastReward, setLastReward] = React.useState<{
+    xp: number;
+    coins: number;
+    isNewHighScore: boolean;
+  } | null>(null);
+  const submittedSpeedRef = React.useRef(false);
+  const submittedMatchRef = React.useRef(false);
+  const submittedRushRef = React.useRef(false);
 
   // Sound effects state
   const [soundEnabled, setSoundEnabled] = React.useState(true);
@@ -357,13 +367,70 @@ export function GamesTab() {
     return [currentPair.romaji, ...randomThree].sort(() => 0.5 - Math.random());
   }, [currentIndex, currentPair, activeKanaPool]);
 
-  // Load high score from localStorage
+  // Load high score & stats from backend (migrate legacy localStorage score once if higher)
   React.useEffect(() => {
-    const saved = localStorage.getItem('kana_sprint_highscore');
-    if (saved) {
-      setHighScore(parseInt(saved, 10) || 0);
-    }
+    let active = true;
+    const legacyRaw =
+      typeof window !== 'undefined' ? localStorage.getItem('kana_sprint_highscore') : null;
+    const legacyScore = legacyRaw ? parseInt(legacyRaw, 10) || 0 : 0;
+
+    api
+      .getGameStats()
+      .then(async (stats) => {
+        if (!active) return;
+        setGameStats(stats);
+        const backendBest = stats.highScoresByGame?.KANA_SPRINT ?? 0;
+        if (legacyScore > backendBest) {
+          try {
+            const migrated = await api.submitGameScore({
+              gameKey: 'KANA_SPRINT',
+              modeKey: 'legacy',
+              score: legacyScore,
+            });
+            if (!active) return;
+            setGameStats(migrated.stats);
+            setHighScore(migrated.stats.highScoresByGame?.KANA_SPRINT ?? legacyScore);
+          } catch {
+            setHighScore(legacyScore);
+          }
+        } else {
+          setHighScore(backendBest);
+        }
+        if (legacyRaw) {
+          localStorage.removeItem('kana_sprint_highscore');
+        }
+      })
+      .catch(() => {
+        if (active && legacyScore > 0) {
+          setHighScore(legacyScore);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const syncGameScore = React.useCallback(
+    async (payload: Parameters<typeof api.submitGameScore>[0]) => {
+      try {
+        const res = await api.submitGameScore(payload);
+        setGameStats(res.stats);
+        setHighScore(res.stats.highScoresByGame?.KANA_SPRINT ?? 0);
+        setLastReward({
+          xp: res.earnedXp,
+          coins: res.coinsAwarded,
+          isNewHighScore: res.isNewHighScore,
+        });
+        if (res.coinsAwarded > 0) {
+          refreshCoins();
+        }
+      } catch {
+        // Ignore network errors cleanly so game flow stays responsive
+      }
+    },
+    [refreshCoins],
+  );
 
   // Multiplier based on streak
   const multiplier = streak >= 10 ? 4 : streak >= 6 ? 3 : streak >= 3 ? 2 : 1;
@@ -382,18 +449,36 @@ export function GamesTab() {
     return () => clearInterval(timer);
   }, [gameState, timeLeft, soundEnabled]);
 
-  // Update high score on game end
+  // Sync Kana Speed Sprint score on game end
   React.useEffect(() => {
-    if (gameState === 'ended') {
-      if (score > highScore) {
-        setHighScore(score);
-        localStorage.setItem('kana_sprint_highscore', score.toString());
-      }
+    if (gameState === 'ended' && !submittedSpeedRef.current) {
+      submittedSpeedRef.current = true;
+      void syncGameScore({
+        gameKey: 'KANA_SPRINT',
+        modeKey: `${kanaMode}:${gameDuration}`,
+        score,
+        bestStreak: maxStreak,
+        correctCount: correctAnswers,
+        totalCount: totalQuestions,
+        durationSeconds: Math.max(0, gameDuration - timeLeft),
+      });
     }
-  }, [gameState, score, highScore]);
+  }, [
+    gameState,
+    score,
+    kanaMode,
+    gameDuration,
+    maxStreak,
+    correctAnswers,
+    totalQuestions,
+    timeLeft,
+    syncGameScore,
+  ]);
 
   // Start Speed Sprint
   const startSpeedGame = () => {
+    submittedSpeedRef.current = false;
+    setLastReward(null);
     const shuffled = [...activeKanaPool].sort(() => 0.5 - Math.random());
     setShuffledList(shuffled);
     setScore(0);
@@ -486,6 +571,8 @@ export function GamesTab() {
   const [kanjiMatchWon, setKanjiMatchWon] = React.useState(false);
 
   const startKanjiMatch = () => {
+    submittedMatchRef.current = false;
+    setLastReward(null);
     const list: { id: string; type: 'kanji' | 'text'; text: string; matchKey: string }[] = [];
     KANJI_CARDS.forEach((c) => {
       list.push({ id: `k-${c.id}`, type: 'kanji', text: c.kanji, matchKey: c.matchId });
@@ -496,6 +583,20 @@ export function GamesTab() {
     setMatchedKeys([]);
     setKanjiMatchWon(false);
   };
+
+  React.useEffect(() => {
+    if (kanjiMatchWon && !submittedMatchRef.current) {
+      submittedMatchRef.current = true;
+      void syncGameScore({
+        gameKey: 'KANJI_MATCH',
+        modeKey: activeLevel,
+        score: KANJI_CARDS.length * 10,
+        correctCount: KANJI_CARDS.length,
+        totalCount: KANJI_CARDS.length,
+        durationSeconds: 20,
+      });
+    }
+  }, [kanjiMatchWon, activeLevel, KANJI_CARDS.length, syncGameScore]);
 
   React.useEffect(() => {
     if (selectedGame === 'kanji-match') {
@@ -558,12 +659,26 @@ export function GamesTab() {
   }, [rushPlaying, rushTime, soundEnabled]);
 
   const startKotobaRush = () => {
+    submittedRushRef.current = false;
+    setLastReward(null);
     setRushIdx(0);
     setRushScore(0);
     setRushTime(30);
     setRushPlaying(true);
     setRushEnded(false);
   };
+
+  React.useEffect(() => {
+    if (rushEnded && !submittedRushRef.current) {
+      submittedRushRef.current = true;
+      void syncGameScore({
+        gameKey: 'KOTOBA_RUSH',
+        modeKey: activeLevel,
+        score: rushScore,
+        durationSeconds: 30,
+      });
+    }
+  }, [rushEnded, activeLevel, rushScore, syncGameScore]);
 
   const handleRushAnswer = (choice: string) => {
     if (!rushPlaying) return;
@@ -606,7 +721,7 @@ export function GamesTab() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
             <div className="rounded-2xl border border-border bg-card/80 p-4 text-center min-w-[120px]">
               <Trophy className="mx-auto h-5 w-5 text-amber-500 mb-1" />
               <div className="text-xs text-muted-foreground">{t?.games?.bestScore || 'Eng yuqori ball'}</div>
@@ -614,8 +729,10 @@ export function GamesTab() {
             </div>
             <div className="rounded-2xl border border-border bg-card/80 p-4 text-center min-w-[120px]">
               <Flame className="mx-auto h-5 w-5 text-rose-500 mb-1 animate-pulse" />
-              <div className="text-xs text-muted-foreground">Sprint darajasi</div>
-              <div className="text-sm font-bold text-rose-500">{getRankBadge(highScore).title}</div>
+              <div className="text-xs text-muted-foreground">Jami oʻyin XP</div>
+              <div className="text-sm font-bold text-rose-500">
+                {gameStats ? `${gameStats.totalXp} XP · ${gameStats.dailyCoinsRemaining} tanga qoldi` : getRankBadge(highScore).title}
+              </div>
             </div>
           </div>
         </div>
@@ -886,10 +1003,17 @@ export function GamesTab() {
                   </div>
                 </div>
 
-                {score > highScore && (
+                {(lastReward?.isNewHighScore || score > highScore) && (
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-xs font-bold">
                     <Sparkles className="h-3.5 w-3.5" />
                     <span>Yangi Shaxsiy Rekord!</span>
+                  </div>
+                )}
+
+                {lastReward && (lastReward.xp > 0 || lastReward.coins > 0) && (
+                  <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
+                    <span>+{lastReward.xp} XP</span>
+                    {lastReward.coins > 0 && <span>· +{lastReward.coins} tanga qoʻshildi!</span>}
                   </div>
                 )}
 
@@ -938,12 +1062,20 @@ export function GamesTab() {
                 <Trophy className="h-16 w-16 text-amber-500 mx-auto" />
                 <h3 className="text-2xl font-bold text-foreground">Gʻalaba! Barcha Kanjilarni topdingiz! 🎉</h3>
                 <p className="text-xs text-muted-foreground">Kanjilarni yodlash tezligingiz oshdi.</p>
-                <button
-                  onClick={startKanjiMatch}
-                  className="px-8 py-3 rounded-2xl bg-primary text-primary-foreground font-semibold text-xs cursor-pointer shadow-md"
-                >
-                  Yana oʻynash
-                </button>
+                {lastReward && (lastReward.xp > 0 || lastReward.coins > 0) && (
+                  <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
+                    <span>+{lastReward.xp} XP</span>
+                    {lastReward.coins > 0 && <span>· +{lastReward.coins} tanga</span>}
+                  </div>
+                )}
+                <div>
+                  <button
+                    onClick={startKanjiMatch}
+                    className="px-8 py-3 rounded-2xl bg-primary text-primary-foreground font-semibold text-xs cursor-pointer shadow-md"
+                  >
+                    Yana oʻynash
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
@@ -1045,12 +1177,20 @@ export function GamesTab() {
                 <p className="text-sm text-muted-foreground">
                   Kotoba Rush boʻyicha <strong className="text-foreground">{rushScore} ball</strong> toʻpladingiz!
                 </p>
-                <button
-                  onClick={startKotobaRush}
-                  className="px-8 py-3.5 rounded-2xl bg-primary text-primary-foreground font-semibold text-sm shadow-md cursor-pointer"
-                >
-                  Qayta oʻynash
-                </button>
+                {lastReward && (lastReward.xp > 0 || lastReward.coins > 0) && (
+                  <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
+                    <span>+{lastReward.xp} XP</span>
+                    {lastReward.coins > 0 && <span>· +{lastReward.coins} tanga</span>}
+                  </div>
+                )}
+                <div>
+                  <button
+                    onClick={startKotobaRush}
+                    className="px-8 py-3.5 rounded-2xl bg-primary text-primary-foreground font-semibold text-sm shadow-md cursor-pointer"
+                  >
+                    Qayta oʻynash
+                  </button>
+                </div>
               </div>
             )}
           </div>

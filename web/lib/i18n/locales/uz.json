@@ -346,7 +346,8 @@
     "callbackLoading": "Google orqali ulanmoqda...",
     "callbackChecking": "Sessiyangiz tekshirilmoqda, iltimos kuting",
     "callbackError": "Kirishda xatolik",
-    "backToLogin": "Login sahifasiga qaytish"
+    "backToLogin": "Login sahifasiga qaytish",
+    "googleNotConfigured": "Google orqali kirish hozircha sozlanmagan. Iltimos, email orqali kiring."
   },
   "notFound": {
     "title": "Bu sahifa topilmadi.",
@@ -1673,10 +1674,10 @@
         "city": "Toshkent, Oʻzbekiston"
       },
       "legalLinks": [
-        { "label": "Foydalanish qoidalari", "href": "#faq" },
-        { "label": "Ommaviy oferta", "href": "#pricing" },
-        { "label": "Maxfiylik siyosati", "href": "#faq" },
-        { "label": "Toʻlov shartlari", "href": "#pricing" }
+        { "label": "Foydalanish qoidalari", "href": "/terms" },
+        { "label": "Ommaviy oferta", "href": "/offer" },
+        { "label": "Maxfiylik siyosati", "href": "/privacy" },
+        { "label": "Toʻlov shartlari", "href": "/offer#payment" }
       ],
       "rights": "© 2026 Minna.uz. Barcha huquqlar himoyalangan.",
       "telegramFloating": "Telegram"

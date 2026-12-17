@@ -1,12 +1,16 @@
 import {
   Body,
   Controller,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
+  Param,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   AiService,
   ExplainMistakeResponse,
@@ -19,6 +23,7 @@ import { KaiwaMessageDto } from './dto/kaiwa.dto';
 import { ExplainMistakeDto } from './dto/explain.dto';
 import { GenerateDokkaiDto } from './dto/dokkai.dto';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
 @ApiTags('AI')
@@ -51,6 +56,28 @@ export class AiController {
     return this.aiService.chatKaiwa(dto, userId);
   }
 
+  @Get('kaiwa/history')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'AI Sensei suhbat tarixini olish' })
+  async getKaiwaHistory(
+    @CurrentUser('id') userId: string,
+    @Query('lessonId') lessonId: string,
+  ) {
+    return this.aiService.getKaiwaHistory(userId, lessonId || 'ai-tutor-N5');
+  }
+
+  @Delete('kaiwa/history')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'AI Sensei suhbat tarixini tozalash' })
+  async clearKaiwaHistory(
+    @CurrentUser('id') userId: string,
+    @Query('lessonId') lessonId: string,
+  ) {
+    return this.aiService.clearKaiwaHistory(userId, lessonId || 'ai-tutor-N5');
+  }
+
   @Post('explain-mistake')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -64,6 +91,7 @@ export class AiController {
   }
 
   @Post('generate-dokkai')
+  @UseGuards(OptionalJwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
@@ -72,7 +100,38 @@ export class AiController {
   @ApiResponse({ status: 200, description: 'Generatsiya qilingan matn' })
   async generateDokkai(
     @Body() dto: GenerateDokkaiDto,
+    @CurrentUser('id') userId?: string,
   ): Promise<GeneratedDokkaiResponse> {
-    return this.aiService.generateDokkai(dto);
+    return this.aiService.generateDokkai(dto, userId);
+  }
+
+  @Get('dokkai')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Foydalanuvchi yaratgan Dokkai matnlari tarixi' })
+  async getDokkaiHistory(@CurrentUser('id') userId: string) {
+    return this.aiService.getDokkaiHistory(userId);
+  }
+
+  @Post('dokkai/:id/complete')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Dokkai matnini tugallangan deb belgilash' })
+  async markDokkaiCompleted(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+  ) {
+    return this.aiService.markDokkaiCompleted(userId, id);
+  }
+
+  @Delete('dokkai/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Saqlangan Dokkai matnini oʻchirish' })
+  async deleteDokkaiStory(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+  ) {
+    return this.aiService.deleteDokkaiStory(userId, id);
   }
 }

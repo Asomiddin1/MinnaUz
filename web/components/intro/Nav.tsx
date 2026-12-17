@@ -21,11 +21,11 @@ export default function Nav() {
   const navCopy = t.landing.nav
 
   const links = [
-    { label: navCopy.demo, href: '#demo' },
-    { label: navCopy.katakana, href: '#katakana' },
-    { label: navCopy.levels, href: '#levels' },
-    { label: navCopy.pricing, href: '#pricing' },
-    { label: navCopy.faq, href: '#faq' },
+    { label: navCopy.demo, href: `/${lang}#demo` },
+    { label: navCopy.katakana, href: `/${lang}#katakana` },
+    { label: navCopy.levels, href: `/${lang}#levels` },
+    { label: navCopy.pricing, href: `/${lang}#pricing` },
+    { label: navCopy.faq, href: `/${lang}#faq` },
   ]
 
   const authTarget = isAuthenticated
@@ -62,19 +62,19 @@ export default function Nav() {
             lifted ? 'px-6' : 'max-w-[1160px] px-5'
           }`}
         >
-          <a href="#top" aria-label="Minna.uz" className="shrink-0 flex items-center">
+          <Link href={`/${lang}`} aria-label="Minna.uz" className="shrink-0 flex items-center">
             <Logo />
-          </a>
+          </Link>
 
           <ul className="hidden items-center gap-6 lg:gap-8 md:flex">
             {links.map((l) => (
               <li key={l.href}>
-                <a
+                <Link
                   href={l.href}
                   className="text-[13.5px] font-medium text-muted-foreground transition-colors duration-200 hover:text-foreground"
                 >
                   {l.label}
-                </a>
+                </Link>
               </li>
             ))}
           </ul>

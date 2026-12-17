@@ -45,7 +45,7 @@ export default function AdminNotificationsPage() {
     isPublished: true,
     createBanner: false,
     bannerTag: 'Eʼlon',
-    bannerImage: '/banner_art.png',
+    bannerImage: '/new-default-banner.jpg',
   });
 
   const loadNotifications = React.useCallback(async () => {
@@ -85,7 +85,7 @@ export default function AdminNotificationsPage() {
       isPublished: true,
       createBanner: true,
       bannerTag: 'Yangi Eʼlon',
-      bannerImage: '/banner_art.png',
+      bannerImage: '/new-default-banner.jpg',
     });
     setModalOpen(true);
   };
