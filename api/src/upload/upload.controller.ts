@@ -9,6 +9,8 @@ import {
   UploadedFile,
   BadRequestException,
   ForbiddenException,
+  InternalServerErrorException,
+  Logger,
   NotFoundException,
   UseGuards,
 } from '@nestjs/common';
@@ -47,12 +49,15 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionStatus } from '@prisma/client';
 import {
+  InspectedImageFile,
   MAX_MCP_BASE64_IMAGE_BYTES,
   MAX_TEST_IMAGE_BYTES,
+  assertImageMetadataConsistency,
+  assertNotThumbnailOrPreview,
   decodeBase64Image,
   fetchImageWithSsrfProtection,
   normalizeImageFilename,
-  validateImageMagicBytes,
+  validateAndInspectImage,
 } from './image-security';
 
 interface AuthUser {
@@ -104,11 +109,66 @@ const ALLOWED_MIMES: Record<StorageCategory, string[]> = {
 @ApiTags('Fayl Yuklash (Cloudflare R2 Direct Upload)')
 @Controller('upload')
 export class UploadController {
+  private readonly logger = new Logger(UploadController.name);
+
   constructor(
     private readonly storage: CloudflareR2StorageService,
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
   ) {}
+
+  private async uploadAndVerifyOriginalImage(opts: {
+    buffer: Buffer;
+    inspected: InspectedImageFile;
+    safeFilename: string;
+    sourceKind: string;
+  }): Promise<{ objectKey: string; url: string; metadata: Record<string, unknown> }> {
+    const { buffer, inspected, safeFilename, sourceKind } = opts;
+    const { objectKey } = this.storage.generateObjectKey('images', safeFilename);
+    const url = await this.storage.upload(
+      'images',
+      objectKey,
+      buffer,
+      inspected.mimeType,
+    );
+
+    const verification = await this.storage.verifyObjectSha256(
+      objectKey,
+      inspected.sha256,
+      buffer.length,
+    );
+    if (!verification.verified) {
+      await this.storage.delete('images', objectKey).catch(() => {});
+      this.logger.error(
+        `R2 SHA-256 verification failed for ${objectKey}: expected=${inspected.sha256} (${buffer.length}B), actual=${verification.actualSha256} (${verification.actualSize}B)`,
+      );
+      throw new InternalServerErrorException(
+        'R2 saqlagichga yozilgan rasm SHA-256 tekshiruvidan oʻtmadi (fayl buzilgan)',
+      );
+    }
+
+    const verifiedAt = new Date().toISOString();
+    this.logger.log(
+      `Verified image upload [key=${objectKey}, size=${inspected.size}, dimensions=${inspected.width}x${inspected.height}, mime=${inspected.mimeType}, sha256=${inspected.sha256}]`,
+    );
+
+    return {
+      objectKey,
+      url,
+      metadata: {
+        sha256: inspected.sha256,
+        width: inspected.width,
+        height: inspected.height,
+        channels: inspected.channels,
+        hasAlpha: inspected.hasAlpha,
+        size: inspected.size,
+        mimeType: inspected.mimeType,
+        sourceKind,
+        r2Verified: true,
+        verifiedAt,
+      },
+    };
+  }
 
   private assertMcpCategoryScope(req: Request | undefined, category: string) {
     if (category === 'avatars') return;
@@ -309,16 +369,47 @@ export class UploadController {
       );
     }
 
-    // Rasmlar uchun R2 dan magic bytes imzosini tekshirish (SVG/HTML spoof ni bloklash)
+    // Rasmlar uchun R2 dan to'liq obyekt baytlarini o'qib, dekodlash, o'lcham va SHA-256 ni tekshirish
     let verifiedMime = fileRecord.mimeType;
+    let verifiedSize = fileRecord.size;
+    let imageMetadata: Record<string, unknown> | undefined;
     if (fileRecord.category === 'images' || fileRecord.category === 'avatars') {
-      const headBytes = await this.storage.getObjectHeadBytes(
-        fileRecord.objectKey,
-        64,
-      );
+      const maxCheckBytes =
+        fileRecord.category === 'images'
+          ? MAX_TEST_IMAGE_BYTES
+          : CATEGORY_LIMITS.avatars;
       try {
-        const verified = validateImageMagicBytes(headBytes);
-        verifiedMime = verified.mimeType;
+        const storedBytes = await this.storage.getObjectBuffer(
+          fileRecord.objectKey,
+          maxCheckBytes,
+        );
+        const inspected = await validateAndInspectImage(storedBytes);
+        assertImageMetadataConsistency(
+          fileRecord.originalName,
+          { mimeType: inspected.mimeType, ext: inspected.ext },
+          fileRecord.mimeType,
+        );
+        if (fileRecord.category === 'images') {
+          assertNotThumbnailOrPreview({
+            width: inspected.width,
+            height: inspected.height,
+            filename: fileRecord.originalName,
+          });
+        }
+        verifiedMime = inspected.mimeType;
+        verifiedSize = inspected.size;
+        imageMetadata = {
+          sha256: inspected.sha256,
+          width: inspected.width,
+          height: inspected.height,
+          channels: inspected.channels,
+          hasAlpha: inspected.hasAlpha,
+          size: inspected.size,
+          mimeType: inspected.mimeType,
+          sourceKind: 'presigned_put',
+          r2Verified: true,
+          verifiedAt: new Date().toISOString(),
+        };
       } catch (err) {
         await this.storage
           .delete(
@@ -344,7 +435,9 @@ export class UploadController {
       data: {
         status: 'COMPLETED',
         mimeType: verifiedMime,
+        size: verifiedSize,
         url: publicUrl,
+        ...(imageMetadata ? { metadata: imageMetadata as any } : {}),
       },
     });
 
@@ -354,7 +447,16 @@ export class UploadController {
       objectKey: updated.objectKey,
       url: updated.url,
       mimeType: updated.mimeType,
+      size: updated.size,
       isPublic,
+      ...(imageMetadata
+        ? {
+            width: imageMetadata.width,
+            height: imageMetadata.height,
+            sha256: imageMetadata.sha256,
+            r2Verified: true,
+          }
+        : {}),
     };
   }
 
@@ -508,21 +610,81 @@ export class UploadController {
       await this.verifyConfirmedImportSession(dto.importSessionId, user);
     }
 
-    const decoded = hasBase64
-      ? decodeBase64Image(dto.base64Data!, MAX_MCP_BASE64_IMAGE_BYTES)
-      : await fetchImageWithSsrfProtection(dto.sourceUrl!, MAX_TEST_IMAGE_BYTES);
+    let buffer: Buffer;
+    let inspected: InspectedImageFile;
+    if (hasBase64) {
+      const decoded = decodeBase64Image(
+        dto.base64Data!,
+        MAX_MCP_BASE64_IMAGE_BYTES,
+      );
+      buffer = decoded.buffer;
+      inspected = await validateAndInspectImage(buffer);
+    } else {
+      const fetched = await fetchImageWithSsrfProtection(
+        dto.sourceUrl!,
+        MAX_TEST_IMAGE_BYTES,
+      );
+      buffer = fetched.buffer;
+      inspected = fetched.inspected;
+    }
 
-    const safeFilename = normalizeImageFilename(
+    assertImageMetadataConsistency(
       dto.filename,
-      decoded.verified.ext,
+      { mimeType: inspected.mimeType, ext: inspected.ext },
+      dto.mimeType,
     );
-    const { objectKey } = this.storage.generateObjectKey('images', safeFilename);
-    const url = await this.storage.upload(
-      'images',
-      objectKey,
-      decoded.buffer,
-      decoded.verified.mimeType,
-    );
+    assertNotThumbnailOrPreview({
+      width: inspected.width,
+      height: inspected.height,
+      filename: dto.filename,
+      sourceUrl: dto.sourceUrl,
+      sourceKind: dto.sourceKind,
+      allowSmallImage: dto.allowSmallImage,
+    });
+
+    if (
+      dto.expectedSha256 &&
+      dto.expectedSha256.toLowerCase() !== inspected.sha256
+    ) {
+      throw new BadRequestException(
+        `SHA-256 mos kelmadi: kutilgan ${dto.expectedSha256}, haqiqiy ${inspected.sha256}`,
+      );
+    }
+    if (
+      dto.expectedByteSize !== undefined &&
+      dto.expectedByteSize !== inspected.size
+    ) {
+      throw new BadRequestException(
+        `Fayl hajmi mos kelmadi: kutilgan ${dto.expectedByteSize} bayt, haqiqiy ${inspected.size} bayt`,
+      );
+    }
+    if (
+      dto.expectedWidth !== undefined &&
+      dto.expectedWidth !== inspected.width
+    ) {
+      throw new BadRequestException(
+        `Rasm kengligi mos kelmadi: kutilgan ${dto.expectedWidth}px, haqiqiy ${inspected.width}px`,
+      );
+    }
+    if (
+      dto.expectedHeight !== undefined &&
+      dto.expectedHeight !== inspected.height
+    ) {
+      throw new BadRequestException(
+        `Rasm balandligi mos kelmadi: kutilgan ${dto.expectedHeight}px, haqiqiy ${inspected.height}px`,
+      );
+    }
+
+    const safeFilename = normalizeImageFilename(dto.filename, inspected.ext);
+    const sourceKind =
+      dto.sourceKind ?? (hasBase64 ? 'original_attachment' : 'original_url');
+
+    const { objectKey, url, metadata } = await this.uploadAndVerifyOriginalImage({
+      buffer,
+      inspected,
+      safeFilename,
+      sourceKind,
+    });
 
     const bucket = this.config.get<string>('R2_BUCKET', 'minnauz-storage');
     const stored = await this.prisma.storedFile.create({
@@ -532,11 +694,12 @@ export class UploadController {
         objectKey,
         bucket,
         category: 'images',
-        mimeType: decoded.verified.mimeType,
-        size: decoded.buffer.length,
+        mimeType: inspected.mimeType,
+        size: inspected.size,
         visibility: 'PUBLIC',
         status: 'COMPLETED',
         url,
+        metadata: metadata as any,
       },
     });
 
@@ -549,9 +712,13 @@ export class UploadController {
       fileId: stored.id,
       objectKey,
       url,
-      mimeType: decoded.verified.mimeType,
+      mimeType: inspected.mimeType,
       originalName: safeFilename,
-      size: decoded.buffer.length,
+      size: inspected.size,
+      width: inspected.width,
+      height: inspected.height,
+      sha256: inspected.sha256,
+      r2Verified: true,
     };
   }
 
@@ -919,16 +1086,20 @@ export class UploadController {
     @CurrentUser() user: AuthUser,
   ) {
     if (!file) throw new BadRequestException('Rasm fayli tanlanmadi');
-    const verified = validateImageMagicBytes(file.buffer);
-    const safeName = normalizeImageFilename(file.originalname, verified.ext);
-
-    const { objectKey } = this.storage.generateObjectKey('images', safeName);
-    const url = await this.storage.upload(
-      'images',
-      objectKey,
-      file.buffer,
-      verified.mimeType,
+    const inspected = await validateAndInspectImage(file.buffer);
+    assertImageMetadataConsistency(
+      file.originalname,
+      { mimeType: inspected.mimeType, ext: inspected.ext },
+      file.mimetype,
     );
+    const safeName = normalizeImageFilename(file.originalname, inspected.ext);
+
+    const { objectKey, url, metadata } = await this.uploadAndVerifyOriginalImage({
+      buffer: file.buffer,
+      inspected,
+      safeFilename: safeName,
+      sourceKind: 'multipart_upload',
+    });
 
     const bucket = this.config.get<string>('R2_BUCKET', 'minnauz-storage');
     const stored = await this.prisma.storedFile.create({
@@ -938,11 +1109,12 @@ export class UploadController {
         objectKey,
         bucket,
         category: 'images',
-        mimeType: verified.mimeType,
-        size: file.size,
+        mimeType: inspected.mimeType,
+        size: inspected.size,
         visibility: 'PUBLIC',
         status: 'COMPLETED',
         url,
+        metadata: metadata as any,
       },
     });
 
@@ -951,9 +1123,13 @@ export class UploadController {
       fileId: stored.id,
       objectKey,
       url,
-      mimeType: verified.mimeType,
+      mimeType: inspected.mimeType,
       originalName: safeName,
-      size: file.size,
+      size: inspected.size,
+      width: inspected.width,
+      height: inspected.height,
+      sha256: inspected.sha256,
+      r2Verified: true,
     };
   }
 }

@@ -3,6 +3,10 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { MinnaUzApiClient } from '../../services/api-client.js';
 import { McpSecurityError } from '../../core/security-context.js';
 import { ContextAccessor, registerProtectedTool } from '../../core/tool-registry.js';
+import {
+  assertFilenameAndPreviewSafety,
+  preflightBase64Image,
+} from './image-preflight.js';
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
 
@@ -351,7 +355,7 @@ export function registerAdminTestTools(
     server,
     getContext,
     'admin_upload_test_image',
-    'Upload an original test question image (PNG/JPEG/WebP/GIF only; SVG blocked; magic-byte verified) to Cloudflare R2 and return its public URL. Pass importSessionId from a confirmed session to upload without repeated confirmation per image; standalone calls require confirm=true. Max 3 MB raw via imageBase64 or 10 MB via HTTPS sourceUrl.',
+    'Upload an original test question image (PNG/JPEG/WebP/GIF only; SVG blocked; full-decode & SHA-256 verified) to Cloudflare R2 and return its public URL + diagnostics. Rejects truncated files, MIME/extension mismatches, and thumbnails/previews. Pass importSessionId from a confirmed session to upload without repeated confirmation per image; standalone calls require confirm=true. Max 3 MB raw via imageBase64 or 10 MB via HTTPS sourceUrl.',
     {
       tier: 4,
       requiredScopes: ['admin:tests'],
@@ -364,7 +368,7 @@ export function registerAdminTestTools(
         .string()
         .max(4_500_000)
         .optional()
-        .describe('Original binary image bytes encoded as base64 (max 3 MB raw). Never pass reconstructed/synthetic previews.'),
+        .describe('Original binary image bytes encoded as base64 (max 3 MB raw). Never pass reconstructed/synthetic previews or thumbnails.'),
       sourceUrl: z
         .string()
         .max(2000)
@@ -377,9 +381,48 @@ export function registerAdminTestTools(
         .string()
         .optional()
         .describe('Confirmed TestImportSession ID (avoids repeated confirmation per image and enables orphan cleanup)'),
+      expectedSha256: z
+        .string()
+        .regex(/^[a-fA-F0-9]{64}$/)
+        .optional()
+        .describe('Optional expected SHA-256 hex digest of original bytes for end-to-end verification'),
+      expectedByteSize: z
+        .number()
+        .int()
+        .min(1)
+        .max(10 * 1024 * 1024)
+        .optional()
+        .describe('Optional expected byte size of the original image'),
+      expectedWidth: z.number().int().min(1).max(20000).optional(),
+      expectedHeight: z.number().int().min(1).max(20000).optional(),
+      sourceKind: z
+        .enum(['original_attachment', 'original_url', 'preview'])
+        .optional()
+        .describe('Provenance declaration; preview is always rejected'),
+      allowSmallImage: z
+        .boolean()
+        .optional()
+        .describe('Set true only for genuinely tiny original symbols/icons (< 181 px)'),
       ...confirmShape,
     },
-    async ({ filename, imageBase64, sourceUrl, mimeType, importSessionId, confirm, confirmationToken }, context) => {
+    async (
+      {
+        filename,
+        imageBase64,
+        sourceUrl,
+        mimeType,
+        importSessionId,
+        expectedSha256,
+        expectedByteSize,
+        expectedWidth,
+        expectedHeight,
+        sourceKind,
+        allowSmallImage,
+        confirm,
+        confirmationToken,
+      },
+      context
+    ) => {
       if (!importSessionId && confirm !== true && !confirmationToken?.trim()) {
         throw new McpSecurityError(
           "Tool 'admin_upload_test_image' requires either an active confirmed importSessionId or explicit confirmation (confirm=true).",
@@ -387,9 +430,42 @@ export function registerAdminTestTools(
           { tool: 'admin_upload_test_image', error: 'confirmation_required' }
         );
       }
-      if (!imageBase64?.trim() && !sourceUrl?.trim()) {
-        throw new Error('Provide either imageBase64 or sourceUrl containing the original image.');
+      const hasBase64 = Boolean(imageBase64?.trim());
+      const hasUrl = Boolean(sourceUrl?.trim());
+      if (!hasBase64 && !hasUrl) {
+        throw new Error(
+          'Provide either imageBase64 or sourceUrl containing the original image. If original bytes are unavailable, mark the question with needsImageUpload=true and pendingImageAssets instead.'
+        );
       }
+      if (hasBase64 && hasUrl) {
+        throw new Error('Provide either imageBase64 or sourceUrl, not both.');
+      }
+
+      let verifiedSha256 = expectedSha256;
+      let verifiedByteSize = expectedByteSize;
+
+      if (hasBase64) {
+        const preflight = preflightBase64Image({
+          filename,
+          imageBase64: imageBase64!,
+          mimeType,
+          expectedSha256,
+          expectedByteSize,
+          expectedWidth,
+          expectedHeight,
+          sourceKind,
+          allowSmallImage,
+        });
+        verifiedSha256 = preflight.sha256;
+        verifiedByteSize = preflight.byteSize;
+      } else {
+        assertFilenameAndPreviewSafety({
+          filename,
+          sourceUrl,
+          sourceKind,
+        });
+      }
+
       return apiClient.adminUploadTestImage(
         {
           filename,
@@ -397,6 +473,12 @@ export function registerAdminTestTools(
           sourceUrl,
           mimeType,
           importSessionId,
+          expectedSha256: verifiedSha256,
+          expectedByteSize: verifiedByteSize,
+          expectedWidth,
+          expectedHeight,
+          sourceKind: sourceKind ?? (hasBase64 ? 'original_attachment' : 'original_url'),
+          allowSmallImage,
         },
         context.rawBearerToken!
       );
