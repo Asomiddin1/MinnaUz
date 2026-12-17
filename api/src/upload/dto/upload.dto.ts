@@ -4,11 +4,15 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEnum,
+  IsIn,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -89,6 +93,58 @@ export class UploadImageFromSourceDto {
   @IsString()
   @MaxLength(100)
   importSessionId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Kutilayotgan original rasm SHA-256 xeshi (64 belgili hex)',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-fA-F0-9]{64}$/, {
+    message: 'expectedSha256 64 belgili hex SHA-256 satri boʻlishi kerak',
+  })
+  expectedSha256?: string;
+
+  @ApiPropertyOptional({
+    description: 'Kutilayotgan original fayl hajmi (baytlarda)',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_TEST_IMAGE_BYTES)
+  expectedByteSize?: number;
+
+  @ApiPropertyOptional({
+    description: 'Kutilayotgan original rasm kengligi (px)',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20000)
+  expectedWidth?: number;
+
+  @ApiPropertyOptional({
+    description: 'Kutilayotgan original rasm balandligi (px)',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20000)
+  expectedHeight?: number;
+
+  @ApiPropertyOptional({
+    description: 'Rasm manba turi (preview rad etiladi)',
+    enum: ['original_attachment', 'original_url', 'preview'],
+  })
+  @IsOptional()
+  @IsIn(['original_attachment', 'original_url', 'preview'])
+  sourceKind?: 'original_attachment' | 'original_url' | 'preview';
+
+  @ApiPropertyOptional({
+    description: 'Kichik oʻlchamli haqiqiy rasm (masalan, belgi/ikonka) uchun cheklovni istisno qilish',
+  })
+  @IsOptional()
+  @IsBoolean()
+  allowSmallImage?: boolean;
 }
 
 export class ImageUploadTicketItemDto {

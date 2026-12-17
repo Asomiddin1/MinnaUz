@@ -13,7 +13,7 @@ import {
   GetObjectCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import {
   IStorageService,
   StorageCategory,
@@ -189,6 +189,59 @@ export class CloudflareR2StorageService implements IStorageService {
     }
   }
 
+  async getObjectBuffer(objectKey: string, maxBytes: number): Promise<Buffer> {
+    try {
+      const response = await this.s3Client.send(
+        new GetObjectCommand({
+          Bucket: this.bucketName,
+          Key: objectKey,
+        }),
+      );
+      if (!response.Body) {
+        return Buffer.alloc(0);
+      }
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+      for await (const chunk of response.Body as AsyncIterable<Uint8Array>) {
+        totalBytes += chunk.byteLength;
+        if (totalBytes > maxBytes) {
+          throw new BadRequestException(
+            `R2 obyekti ruxsat etilgan maksimal hajmdan (${maxBytes} bayt) oshib ketdi`,
+          );
+        }
+        chunks.push(chunk);
+      }
+      return Buffer.concat(chunks.map((c) => Buffer.from(c)));
+    } catch (error: unknown) {
+      if (error instanceof BadRequestException) throw error;
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`R2 obyektini o'qishda xatolik [${objectKey}]: ${msg}`);
+      return Buffer.alloc(0);
+    }
+  }
+
+  async verifyObjectSha256(
+    objectKey: string,
+    expectedSha256: string,
+    expectedSize: number,
+  ): Promise<{ verified: boolean; actualSha256: string; actualSize: number }> {
+    const storedBuffer = await this.getObjectBuffer(
+      objectKey,
+      Math.max(expectedSize + 4096, 4096),
+    );
+    const actualSha256 = createHash('sha256')
+      .update(storedBuffer)
+      .digest('hex');
+    const verified =
+      storedBuffer.length === expectedSize &&
+      actualSha256 === expectedSha256.toLowerCase();
+    return {
+      verified,
+      actualSha256,
+      actualSize: storedBuffer.length,
+    };
+  }
+
   getPublicUrl(objectKey: string): string {
     const cleanBase = this.publicBaseUrl.replace(/\/+$/, '');
     const cleanKey = objectKey.replace(/^\/+/, '');
@@ -230,12 +283,16 @@ export class CloudflareR2StorageService implements IStorageService {
       ? filename
       : `${category}/${randomUUID()}/${this.sanitizeFilename(filename)}`;
 
+    const contentMd5 = createHash('md5').update(buffer).digest('base64');
+
     try {
       await this.s3Client.send(
         new PutObjectCommand({
           Bucket: this.bucketName,
           Key: objectKey,
           Body: buffer,
+          ContentLength: buffer.length,
+          ContentMD5: contentMd5,
           ContentType: mimetype,
           ...(this.isPublicCategory(category)
             ? { ContentDisposition: 'inline' }

@@ -1180,6 +1180,12 @@ export class MinnaUzApiClient {
       sourceUrl?: string;
       mimeType?: string;
       importSessionId?: string;
+      expectedSha256?: string;
+      expectedByteSize?: number;
+      expectedWidth?: number;
+      expectedHeight?: number;
+      sourceKind?: 'original_attachment' | 'original_url' | 'preview';
+      allowSmallImage?: boolean;
     },
     token: string
   ) {
@@ -1187,7 +1193,10 @@ export class MinnaUzApiClient {
       const response = await this.client.post(
         resolveApiPath('/upload/image-from-source'),
         dto,
-        { headers: { Authorization: `Bearer ${token}` } }
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          timeout: Math.max(env.API_TIMEOUT_MS, 30_000),
+        }
       );
       return response.data;
     } catch (error) {

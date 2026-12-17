@@ -252,8 +252,8 @@ MANDATORY CLIENT-SIDE WORKFLOW (All document & image understanding happens here 
      - For images <= 3 MB raw: upload via \`admin_upload_test_image\` (imageBase64 + importSessionId, PNG/JPEG/WebP/GIF only; SVG is rejected).
      - For images 3–10 MB raw: use \`admin_create_image_upload_tickets\` -> direct PUT -> \`admin_complete_image_upload\`.
      - Include the returned Cloudflare R2 public URLs in \`imageUrl\` / \`imageUrls\`.
-   - **CRITICAL HONESTY RULE**: If your AI client (e.g., sandboxed web chat) CANNOT transfer original raw binary bytes from the ZIP/PDF to MCP tools:
-     - **NEVER** redraw, screenshot-reconstruct, synthesize, or claim an original image was uploaded.
+   - **CRITICAL HONESTY RULE**: If your AI client (e.g., sandboxed web chat) CANNOT transfer original raw binary bytes from the ZIP/PDF to MCP tools, or only has a downscaled thumbnail/preview (e.g., 160x160 px):
+     - **NEVER** redraw, screenshot-reconstruct, downscale, truncate base64, or upload a thumbnail/preview (the server verifies full pixel decoding, dimensions, and R2 SHA-256 and will reject previews/truncated files).
      - Instead, set \`"needsImageUpload": true\`, \`"needsReview": true\`, \`"pendingImageAssets": ["<original filename or PDF page reference>"]\`, and \`"reviewNote": "Original image cannot be transferred by AI client; upload via Admin Panel"\`.
 7. **Stage and validate in batches (<= 200 questions per batch)**:
    - Call \`admin_stage_test_import_batch\` for batchNumber 1..totalBatches, preserving original \`questionNumber\` and \`order\`. Retries with the same payload are idempotent.
