@@ -1,4 +1,10 @@
-import { Injectable, Logger, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  HttpException,
+  HttpStatus,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { KaiwaMessageDto } from './dto/kaiwa.dto';
@@ -37,6 +43,11 @@ export interface ExplainMistakeResponse {
 }
 
 export interface GeneratedDokkaiResponse {
+  id?: string;
+  level?: string;
+  topic?: string;
+  isCompleted?: boolean;
+  createdAt?: string;
   title: string;
   titleUz: string;
   readingTime: string;
@@ -393,8 +404,43 @@ JAVOBNI FAQAT SHU JSON FORMATIDA QAYTARING:
       summary: parsed.summary || undefined,
     };
 
-    // Agar so'nggi qadam bo'lsa va foydalanuvchi tizimga kirgan bo'lsa, faqat birinchi marta shu dars uchun tanga berish (atomik tranzaksiya)
-    if (response.isCompleted && userId && dto.lessonId) {
+    // AI suhbat tarixini bazada saqlash (foydalanuvchi tizimga kirgan bo'lsa)
+    if (userId && dto.lessonId) {
+      try {
+        await this.prisma.aiKaiwaMessage.createMany({
+          data: [
+            {
+              userId,
+              lessonId: dto.lessonId,
+              sender: 'user',
+              japanese: dto.userMessage,
+              step: dto.step,
+            },
+            {
+              userId,
+              lessonId: dto.lessonId,
+              sender: 'ai',
+              japanese: response.japanese,
+              romaji: response.romaji || null,
+              uzbek: response.uzbek || null,
+              correction: response.correction || null,
+              encouragement: response.encouragement || null,
+              step: dto.step,
+            },
+          ],
+        });
+      } catch (e) {
+        this.logger.warn('Failed to persist kaiwa history', e);
+      }
+    }
+
+    // Agar so'nggi qadam bo'lsa va bu real dars bo'lsa, faqat birinchi marta tanga berish (atomik tranzaksiya)
+    if (
+      response.isCompleted &&
+      userId &&
+      dto.lessonId &&
+      !dto.lessonId.startsWith('ai-tutor-')
+    ) {
       try {
         const rewardResult = await this.prisma.$transaction(async (tx) => {
           const progress = await tx.userLessonProgress.findUnique({
@@ -489,6 +535,21 @@ JAVOBNI FAQAT SHU JSON FORMATIDA QAYTARING:
     return response;
   }
 
+  async getKaiwaHistory(userId: string, lessonId: string) {
+    return this.prisma.aiKaiwaMessage.findMany({
+      where: { userId, lessonId },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+    });
+  }
+
+  async clearKaiwaHistory(userId: string, lessonId: string) {
+    await this.prisma.aiKaiwaMessage.deleteMany({
+      where: { userId, lessonId },
+    });
+    return { success: true };
+  }
+
   // === 3. TEST EXPLAINER ("Nega bu javob xato?") ===
   async explainMistake(
     dto: ExplainMistakeDto,
@@ -531,16 +592,21 @@ FAQAT SHU JSON FORMATIDA QAYTARING.`;
     }
   }
 
-  // === 4. DOKKAI GENERATOR ===
+  // === 4. DOKKAI GENERATOR & HISTORY ===
   async generateDokkai(
     dto: GenerateDokkaiDto,
+    userId?: string,
   ): Promise<GeneratedDokkaiResponse> {
     const systemPrompt = `Siz Yapon tili bo'yicha JLPT mutaxassisisiz.
 ${dto.level} darajasiga mos qiziqarli o'qish (Dokkai) matni yaratib bering.
 Mavzu: "${dto.topic}".
 
 TALABLAR:
-- Matn ${dto.level} darajasidagi grammatika va so'zlarga to'liq mos kelishi kerak.
+- Matn ${dto.level} darajasidagi grammatika va so'zlarga to'liq mos kelishi kerak.${
+      dto.level === 'BEGINNER'
+        ? " Boshlang'ich daraja uchun faqat oddiy hiragana, katakana va eng sodda so'zlardan foydalaning."
+        : ''
+    }
 - Hajmi 4-6 ta mazmunli gapdan iborat bo'lsin.
 - Kanjilarning furigana o'qilishini bering.
 - Matndan 4 ta asosiy yangi so'zni ajrating.
@@ -567,14 +633,79 @@ JAVOBNI FAQAT QUYIDAGI JSON FORMATIDA QAYTARING:
 }`;
 
     const raw = await this.callGroq(systemPrompt, 'Matn yarat.', 0.4);
+    let parsed: GeneratedDokkaiResponse;
     try {
-      return this.cleanJson(raw);
+      parsed = this.cleanJson(raw);
     } catch {
       throw new HttpException(
         "Dokkai matnini yaratishda xatolik yuz berdi. Iltimos qaytadan urinib ko'ring.",
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
     }
+
+    if (userId) {
+      try {
+        const saved = await this.prisma.userDokkaiStory.create({
+          data: {
+            userId,
+            level: dto.level as any,
+            topic: dto.topic,
+            title: parsed.title || 'Yaponcha matn',
+            titleUz: parsed.titleUz || dto.topic,
+            readingTime: parsed.readingTime || '3 daqiqa',
+            japaneseText: parsed.japaneseText || '',
+            furiganaText: parsed.furiganaText || parsed.japaneseText || '',
+            uzbekTranslation: parsed.uzbekTranslation || '',
+            vocabulary: Array.isArray(parsed.vocabulary) ? parsed.vocabulary : [],
+            question: parsed.question || {},
+          },
+        });
+        return {
+          ...parsed,
+          id: saved.id,
+          level: saved.level,
+          topic: saved.topic,
+          isCompleted: saved.isCompleted,
+          createdAt: saved.createdAt.toISOString(),
+        };
+      } catch (e) {
+        this.logger.warn('Failed to persist generated dokkai story', e);
+      }
+    }
+
+    return parsed;
+  }
+
+  async getDokkaiHistory(userId: string) {
+    return this.prisma.userDokkaiStory.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+  }
+
+  async markDokkaiCompleted(userId: string, id: string) {
+    const existing = await this.prisma.userDokkaiStory.findFirst({
+      where: { id, userId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Dokkai matni topilmadi');
+    }
+    return this.prisma.userDokkaiStory.update({
+      where: { id },
+      data: { isCompleted: true },
+    });
+  }
+
+  async deleteDokkaiStory(userId: string, id: string) {
+    const existing = await this.prisma.userDokkaiStory.findFirst({
+      where: { id, userId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Dokkai matni topilmadi');
+    }
+    await this.prisma.userDokkaiStory.delete({ where: { id } });
+    return { success: true };
   }
 
   // === 5. AI-ASSISTED VIDEO METADATA & LEARNING POINTS ===

@@ -2,18 +2,18 @@
 
 import * as React from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { useAuth } from '@/lib/auth-context';
-import { useLang } from '@/lib/i18n';
 import Link from 'next/link';
+import { useAuth } from '@/lib/auth-context';
+import { useLang, normalizeLang } from '@/lib/i18n';
 
 export default function GoogleCallbackPage() {
   const router = useRouter();
   const params = useParams();
   const { loginWithGoogle } = useAuth();
-  const { lang } = useLang();
+  const { lang, t } = useLang();
   const [error, setError] = React.useState<string | null>(null);
 
-  const currentLang = (params?.locale as string) || lang || 'uz';
+  const currentLang = normalizeLang((params?.locale as string) || lang);
   const processedRef = React.useRef(false);
 
   React.useEffect(() => {
@@ -23,16 +23,19 @@ export default function GoogleCallbackPage() {
     const processGoogleResponse = async () => {
       try {
         if (typeof window === 'undefined') return;
+        const savedLang = localStorage.getItem('minna-lang');
+        const targetLang = savedLang ? normalizeLang(savedLang) : currentLang;
 
-        // Extract tokens from URL hash (#id_token=...&access_token=...)
         const hash = window.location.hash.substring(1);
-        const params = new URLSearchParams(hash);
-        const idToken = params.get('id_token');
-        const accessToken = params.get('access_token');
+        const hashParams = new URLSearchParams(hash);
+        const idToken = hashParams.get('id_token');
+        const accessToken = hashParams.get('access_token');
 
-        // Also check search params if response_mode was query
         const queryParams = new URLSearchParams(window.location.search);
-        const tokenFromQuery = queryParams.get('id_token') || queryParams.get('access_token') || queryParams.get('credential');
+        const tokenFromQuery =
+          queryParams.get('id_token') ||
+          queryParams.get('access_token') ||
+          queryParams.get('credential');
 
         const token = idToken || accessToken || tokenFromQuery;
 
@@ -41,20 +44,25 @@ export default function GoogleCallbackPage() {
         }
 
         await loginWithGoogle(token);
+
         const postRedirect = sessionStorage.getItem('minna_post_login_redirect');
         sessionStorage.removeItem('minna_post_login_redirect');
         if (postRedirect && postRedirect.startsWith('/') && !postRedirect.startsWith('//')) {
           router.replace(postRedirect);
           return;
         }
-        router.replace(`/${currentLang}/dashboard`);
-      } catch (err: any) {
+        router.replace(`/${targetLang}/dashboard`);
+      } catch (err: unknown) {
         console.error('Google auth callback error:', err);
-        setError(err.message || "Google orqali kirishda xatolik yuz berdi.");
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Google orqali kirishda xatolik yuz berdi.',
+        );
       }
     };
 
-    processGoogleResponse();
+    void processGoogleResponse();
   }, [loginWithGoogle, router, currentLang]);
 
   return (
@@ -66,7 +74,7 @@ export default function GoogleCallbackPage() {
               ✕
             </div>
             <h2 className="headline text-[20px] font-semibold text-foreground">
-              Kirishda xatolik
+              {t?.auth?.callbackError || 'Kirishda xatolik'}
             </h2>
             <p className="text-[14px] text-muted-foreground leading-relaxed">
               {error}
@@ -76,7 +84,7 @@ export default function GoogleCallbackPage() {
                 href={`/${currentLang}/auth/login`}
                 className="inline-flex items-center justify-center rounded-full bg-[#0071e3] px-6 py-2.5 text-[14px] font-semibold text-white transition-opacity hover:opacity-90"
               >
-                Login sahifasiga qaytish
+                {t?.auth?.backToLogin || 'Login sahifasiga qaytish'}
               </Link>
             </div>
           </div>
@@ -84,10 +92,10 @@ export default function GoogleCallbackPage() {
           <div className="space-y-4">
             <div className="mx-auto h-10 w-10 animate-spin rounded-full border-3 border-[#0071e3] border-t-transparent" />
             <h2 className="headline text-[20px] font-semibold text-foreground">
-              Google orqali ulanmoqda...
+              {t?.auth?.callbackLoading || 'Google orqali ulanmoqda...'}
             </h2>
             <p className="text-[13px] text-muted-foreground">
-              Sessiyangiz tekshirilmoqda, iltimos kuting
+              {t?.auth?.callbackChecking || 'Sessiyangiz tekshirilmoqda, iltimos kuting'}
             </p>
           </div>
         )}

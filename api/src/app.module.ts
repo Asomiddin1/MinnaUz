@@ -16,6 +16,8 @@ import { AiModule } from './ai/ai.module';
 import { TeacherModule } from './teacher/teacher.module';
 import { OAuthModule } from './oauth/oauth.module';
 import { VideosModule } from './videos/videos.module';
+import { BannersModule } from './banners/banners.module';
+import { GamesModule } from './games/games.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -45,6 +47,8 @@ import { AppService } from './app.service';
     AiModule,
     OAuthModule,
     VideosModule,
+    BannersModule,
+    GamesModule,
   ],
   controllers: [AppController],
   providers: [

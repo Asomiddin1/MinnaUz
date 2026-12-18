@@ -71,12 +71,12 @@ export default function Footer() {
             <ul className="mt-4 space-y-2.5">
               {f.platformLinks.map((link) => (
                 <li key={link.label}>
-                  <a
-                    href={link.href}
+                  <Link
+                    href={`/${lang}${link.href}`}
                     className="text-[14px] text-foreground/80 transition-colors hover:text-[var(--torii)]"
                   >
                     {link.label}
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -123,12 +123,12 @@ export default function Footer() {
             <ul className="mt-4 space-y-2.5">
               {f.legalLinks.map((link) => (
                 <li key={link.label}>
-                  <a
-                    href={link.href}
+                  <Link
+                    href={`/${lang}${link.href}`}
                     className="text-[14px] text-foreground/80 transition-colors hover:text-[var(--torii)]"
                   >
                     {link.label}
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>

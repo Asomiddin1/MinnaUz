@@ -61,6 +61,12 @@ export function AdminHeader({
         sub: t?.admin?.header?.breadcrumbs?.notificationsSub || 'Ommaviy bildirishnomalar yuborish',
       };
     }
+    if (pathname.includes('/admin/banners')) {
+      return {
+        title: t?.admin?.header?.breadcrumbs?.banners || 'Bannerlar',
+        sub: t?.admin?.header?.breadcrumbs?.bannersSub || 'Eʼlonlar va aksiyalar boshqaruvi',
+      };
+    }
     return {
       title: t?.admin?.header?.breadcrumbs?.dashboard || 'Boshqaruv paneli',
       sub: t?.admin?.header?.breadcrumbs?.dashboardSub || 'Platforma statistikasi va umumiy koʻrsatkichlar',

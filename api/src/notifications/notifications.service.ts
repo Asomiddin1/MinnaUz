@@ -190,7 +190,7 @@ export class NotificationsService {
           desc: dto.message,
           tag: dto.bannerTag || (dto.type === 'PROMO' ? 'Aksiya' : 'Eʼlon'),
           tagIcon: dto.videoUrl ? 'PlayCircle' : 'Sparkles',
-          image: dto.bannerImage || dto.imageUrl || '/banner_art.png',
+          image: dto.bannerImage || dto.imageUrl || '/new-default-banner.jpg',
           btnText:
             dto.actionText ||
             (dto.videoUrl ? 'Videoni koʻrish' : 'Batafsil oʻqish'),

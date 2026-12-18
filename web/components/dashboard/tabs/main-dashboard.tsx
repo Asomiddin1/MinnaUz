@@ -10,6 +10,7 @@ import {
 } from '@/lib/api';
 import { OnboardingWizard } from '@/components/dashboard/onboarding-wizard';
 import { HeroBanner, HeroBannerSkeleton } from '@/components/dashboard/hero-banner';
+import { AnnouncementBanner } from '@/components/dashboard/announcement-banner';
 import { LessonPath } from '@/components/dashboard/lesson-path';
 import { KanaAlphabetView } from '@/components/dashboard/kanji/kana-alphabet-view';
 import { useDashboardTab, isJlptLevel, type JlptLevel } from '@/components/dashboard/tab-context';
@@ -233,6 +234,8 @@ export function MainDashboard() {
           }}
         />
       )}
+
+      <AnnouncementBanner lang={lang} />
 
       {activeLevel === 'BEGINNER' && !loading && stages.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 shadow-2xs">

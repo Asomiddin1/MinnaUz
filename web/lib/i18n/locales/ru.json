@@ -346,7 +346,8 @@
     "callbackLoading": "Вход через Google...",
     "callbackChecking": "Проверка вашей сессии, пожалуйста подождите",
     "callbackError": "Ошибка при входе",
-    "backToLogin": "Вернуться на страницу входа"
+    "backToLogin": "Вернуться на страницу входа",
+    "googleNotConfigured": "Вход через Google временно не настроен. Пожалуйста, войдите по email."
   },
   "notFound": {
     "title": "Страница не найдена.",
@@ -1673,10 +1674,10 @@
         "city": "Ташкент, Узбекистан"
       },
       "legalLinks": [
-        { "label": "Правила использования", "href": "#faq" },
-        { "label": "Публичная оферта", "href": "#pricing" },
-        { "label": "Конфиденциальность", "href": "#faq" },
-        { "label": "Условия оплаты", "href": "#pricing" }
+        { "label": "Правила использования", "href": "/terms" },
+        { "label": "Публичная оферта", "href": "/offer" },
+        { "label": "Конфиденциальность", "href": "/privacy" },
+        { "label": "Условия оплаты", "href": "/offer#payment" }
       ],
       "rights": "© 2026 Minna.uz. Все права защищены.",
       "telegramFloating": "Telegram"

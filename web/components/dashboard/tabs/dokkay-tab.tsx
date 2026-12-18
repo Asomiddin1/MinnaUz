@@ -14,8 +14,9 @@ import {
   Plus,
   RotateCcw,
   Bot,
+  Trash2,
 } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, type SavedDokkaiStory } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
 import { useDashboardTab, type JlptLevel } from '@/components/dashboard/tab-context';
 import { LEVEL_HERO_META } from '@/lib/lesson-path-data';
@@ -37,9 +38,54 @@ interface DokkaiStory {
     explanation: string;
   };
   isAiGenerated?: boolean;
+  isCompleted?: boolean;
 }
 
 const SAMPLE_STORIES: DokkaiStory[] = [
+  {
+    id: 'dokkai-b1',
+    title: 'あさの あいさつ',
+    titleUz: 'Ertalabki salomlashish (Boshlangʻich)',
+    level: 'BEGINNER',
+    readingTime: '2 daqiqa',
+    japaneseText: 'おはようございます。わたしは アリです。まいあさ パンと おちゃを たべます。にほんごは たのしいです。',
+    furiganaText: 'おはようございます。わたしは アリです。まいあさ パンと おちゃを たべます。にほんごは たのしいです。',
+    uzbekTranslation: 'Xayrli tong! Men Aliman. Har kuni ertalab non yeyman va choy ichaman. Yapon tili juda qiziqarli.',
+    vocabulary: [
+      { word: 'まいあさ', meaning: 'Har kuni ertalab' },
+      { word: 'パン', meaning: 'Non (Katakana)' },
+      { word: 'おちゃ', meaning: 'Choy' },
+      { word: 'たのしい', meaning: 'Qiziqarli / maroqli' },
+    ],
+    question: {
+      prompt: 'アリさんは まいあさ なにを たべますか？ (Ali har tong nima isteʼmol qiladi?)',
+      options: ['パンと おちゃ (Non va choy)', 'ラーメン (Ramen)', 'りんご (Olma)', 'コーヒー (Qahva)'],
+      correctIndex: 0,
+      explanation: 'Matnda «まいあさ パンと おちゃを たべます» deb aniq yozilgan.',
+    },
+  },
+  {
+    id: 'dokkai-b2',
+    title: 'わたしの ねこと いぬ',
+    titleUz: 'Mening mushugim va itim (Boshlangʻich)',
+    level: 'BEGINNER',
+    readingTime: '2 daqiqa',
+    japaneseText: 'わたしの いえに ねこと いぬが います。ねこの なまえは ミケです。いぬは とても げんきです。こうえんで いっしょに あそびます。',
+    furiganaText: 'わたしの いえに ねこと いぬが います。ねこの なまえは ミケです。いぬは とても げんきです。こうえんで いっしょに あそびます。',
+    uzbekTranslation: 'Mening uyimda mushuk va it bor. Mushukning ismi Mike. It juda chaqqon. Bogʻda birga oʻynaymiz.',
+    vocabulary: [
+      { word: 'ねこ', meaning: 'Mushuk' },
+      { word: 'いぬ', meaning: 'It' },
+      { word: 'なまえ', meaning: 'Ism' },
+      { word: 'げんき', meaning: 'Tetik / chaqqon' },
+    ],
+    question: {
+      prompt: 'ねこの なまえは なんですか？ (Mushukning ismi nima?)',
+      options: ['アリ (Ali)', 'ミケ (Mike)', 'さくら (Sakura)', 'ポチ (Pochi)'],
+      correctIndex: 1,
+      explanation: 'Matnda «ねこの なまえは ミケです» deb koʻrsatilgan.',
+    },
+  },
   {
     id: 'dokkai-1',
     title: '私の家族と日曜日',
@@ -176,12 +222,45 @@ export function DokkayTab() {
 
   // AI Generator state
   const [isGenModalOpen, setIsGenModalOpen] = React.useState(false);
-  const [genLevel, setGenLevel] = React.useState<'N5' | 'N4' | 'N3'>(
-    activeLevel === 'N4' || activeLevel === 'N3' ? activeLevel : 'N5',
-  );
+  const [genLevel, setGenLevel] = React.useState<JlptLevel>(activeLevel);
   const [genTopic, setGenTopic] = React.useState('');
   const [isGenerating, setIsGenerating] = React.useState(false);
   const [genError, setGenError] = React.useState<string | null>(null);
+  const [historyLoaded, setHistoryLoaded] = React.useState(false);
+
+  // Load persisted AI Dokkai stories from backend
+  React.useEffect(() => {
+    let active = true;
+    api
+      .getDokkaiHistory()
+      .then((saved: SavedDokkaiStory[]) => {
+        if (!active || !Array.isArray(saved)) return;
+        const mapped: DokkaiStory[] = saved.map((s) => ({
+          id: s.id,
+          title: s.title,
+          titleUz: s.titleUz,
+          level: (s.level || 'N5') as JlptLevel,
+          readingTime: s.readingTime || '3 daqiqa',
+          japaneseText: s.japaneseText,
+          furiganaText: s.furiganaText,
+          uzbekTranslation: s.uzbekTranslation,
+          vocabulary: Array.isArray(s.vocabulary) ? s.vocabulary : [],
+          question: s.question,
+          isAiGenerated: true,
+          isCompleted: s.isCompleted,
+        }));
+        setStories([...mapped, ...SAMPLE_STORIES]);
+      })
+      .catch(() => {
+        // Offline or guest fallback keeps SAMPLE_STORIES
+      })
+      .finally(() => {
+        if (active) setHistoryLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   React.useEffect(() => {
     const match = stories.find((s) => s.level === activeLevel) || stories[0];
@@ -191,9 +270,7 @@ export function DokkayTab() {
       setIsAnswerSubmitted(false);
       setShowTranslation(false);
     }
-    if (activeLevel === 'N5' || activeLevel === 'N4' || activeLevel === 'N3') {
-      setGenLevel(activeLevel);
-    }
+    setGenLevel(activeLevel);
   }, [activeLevel, stories]);
 
   const handleSelectStory = (story: DokkaiStory) => {
@@ -225,7 +302,7 @@ export function DokkayTab() {
       });
 
       const newStory: DokkaiStory = {
-        id: `ai-dokkai-${Date.now()}`,
+        id: res.id || `ai-dokkai-${Date.now()}`,
         title: res.title,
         titleUz: res.titleUz,
         level: genLevel,
@@ -236,6 +313,7 @@ export function DokkayTab() {
         vocabulary: res.vocabulary,
         question: res.question,
         isAiGenerated: true,
+        isCompleted: Boolean(res.isCompleted),
       };
 
       setStories((prev) => [newStory, ...prev]);
@@ -246,6 +324,29 @@ export function DokkayTab() {
       setGenError(e.message || 'AI hikoyasini yaratishda xatolik yuz berdi.');
     } finally {
       setIsGenerating(false);
+    }
+  };
+
+  const handleDeleteStory = async (e: React.MouseEvent, story: DokkaiStory) => {
+    e.stopPropagation();
+    setStories((prev) => prev.filter((s) => s.id !== story.id));
+    if (!story.id.startsWith('dokkai-') && !story.id.startsWith('ai-dokkai-')) {
+      api.deleteDokkaiStory(story.id).catch(() => {});
+    }
+  };
+
+  const handleSubmitAnswer = () => {
+    setIsAnswerSubmitted(true);
+    if (
+      selectedOption === selectedStory.question.correctIndex &&
+      selectedStory.isAiGenerated &&
+      !selectedStory.isCompleted &&
+      !selectedStory.id.startsWith('ai-dokkai-')
+    ) {
+      setStories((prev) =>
+        prev.map((s) => (s.id === selectedStory.id ? { ...s, isCompleted: true } : s)),
+      );
+      api.completeDokkaiStory(selectedStory.id).catch(() => {});
     }
   };
 
@@ -320,19 +421,19 @@ export function DokkayTab() {
             {/* Level selection */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-foreground">JLPT Darajasi:</label>
-              <div className="grid grid-cols-3 gap-2">
-                {(['N5', 'N4', 'N3'] as const).map((lvl) => (
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                {(['BEGINNER', 'N5', 'N4', 'N3', 'N2', 'N1'] as const).map((lvl) => (
                   <button
                     key={lvl}
                     type="button"
                     onClick={() => setGenLevel(lvl)}
-                    className={`py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                    className={`py-2 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
                       genLevel === lvl
                         ? 'border-purple-500 bg-purple-500/15 text-purple-600 dark:text-purple-400'
                         : 'border-border bg-secondary/30 text-muted-foreground hover:bg-secondary'
                     }`}
                   >
-                    {lvl}
+                    {lvl === 'BEGINNER' ? 'Kana' : lvl}
                   </button>
                 ))}
               </div>
@@ -403,7 +504,9 @@ export function DokkayTab() {
         {/* Story List Sidebar */}
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-muted-foreground px-1">
-            <span>Hikoyalar ({stories.length})</span>
+            <span>
+              Hikoyalar ({stories.length}){!historyLoaded ? ' ...' : ''}
+            </span>
             <button
               type="button"
               onClick={() => setIsGenModalOpen(true)}
@@ -417,9 +520,17 @@ export function DokkayTab() {
             {stories.map((story) => {
               const isSelected = selectedStory.id === story.id;
               return (
-                <button
+                <div
                   key={story.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => handleSelectStory(story)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSelectStory(story);
+                    }
+                  }}
                   className={`w-full text-left p-4 rounded-2xl border transition-all cursor-pointer ${
                     isSelected
                       ? 'border-primary bg-primary/5 shadow-xs ring-1 ring-primary/20'
@@ -429,23 +540,38 @@ export function DokkayTab() {
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <div className="flex items-center gap-1.5">
                       <span className="px-2 py-0.5 rounded-md bg-secondary text-[11px] font-bold text-foreground">
-                        {story.level}
+                        {story.level === 'BEGINNER' ? 'Kana' : story.level}
                       </span>
                       {story.isAiGenerated && (
                         <span className="px-1.5 py-0.5 rounded-md bg-purple-500/10 text-[10px] font-bold text-purple-600 dark:text-purple-400 flex items-center gap-1">
                           <Sparkles className="h-2.5 w-2.5" /> AI
                         </span>
                       )}
+                      {story.isCompleted && (
+                        <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
+                      )}
                     </div>
-                    <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                      <Clock className="h-3 w-3" /> {story.readingTime}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                        <Clock className="h-3 w-3" /> {story.readingTime}
+                      </span>
+                      {story.isAiGenerated && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteStory(e, story)}
+                          aria-label="Hikoyani oʻchirish"
+                          className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <h4 className="font-bold text-foreground text-sm truncate font-japanese">
                     {story.title}
                   </h4>
                   <p className="text-xs text-muted-foreground truncate">{story.titleUz}</p>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -603,7 +729,7 @@ export function DokkayTab() {
               {!isAnswerSubmitted ? (
                 <button
                   disabled={selectedOption === null}
-                  onClick={() => setIsAnswerSubmitted(true)}
+                  onClick={handleSubmitAnswer}
                   className="px-6 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold shadow-xs hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
                 >
                   Javobni tekshirish

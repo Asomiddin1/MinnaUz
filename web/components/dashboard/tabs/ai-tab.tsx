@@ -110,6 +110,8 @@ export function AiLiveCallTab() {
   const [messagesByLevel, setMessagesByLevel] = React.useState<
     Partial<Record<JlptLevel, ChatTurn[]>>
   >({});
+  const [historyLoading, setHistoryLoading] = React.useState(false);
+  const loadedLevelsRef = React.useRef<Set<JlptLevel>>(new Set());
   const [input, setInput] = React.useState('');
   const [sending, setSending] = React.useState(false);
   const idCounterRef = React.useRef(1);
@@ -118,6 +120,43 @@ export function AiLiveCallTab() {
     idCounterRef.current += 1;
     return `${prefix}-${idCounterRef.current}`;
   };
+
+  React.useEffect(() => {
+    if (loadedLevelsRef.current.has(activeLevel)) return;
+    loadedLevelsRef.current.add(activeLevel);
+
+    let active = true;
+    const lessonId = `ai-tutor-${activeLevel}`;
+    setHistoryLoading(true);
+
+    api
+      .getKaiwaHistory(lessonId)
+      .then((rows) => {
+        if (!active || !Array.isArray(rows) || rows.length === 0) return;
+        const turns: ChatTurn[] = rows.map((r) => ({
+          id: r.id,
+          sender: r.sender === 'user' ? 'user' : 'kitsune',
+          japanese: r.japanese,
+          romaji: r.romaji || undefined,
+          uzbek: r.uzbek || undefined,
+          correction: r.correction || undefined,
+        }));
+        setMessagesByLevel((prev) => ({
+          ...prev,
+          [activeLevel]: turns,
+        }));
+      })
+      .catch(() => {
+        // Guest or offline fallback keeps default starter message
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeLevel]);
 
   const messages: ChatTurn[] = React.useMemo(() => {
     return (
@@ -202,7 +241,7 @@ export function AiLiveCallTab() {
     }
   };
 
-  const resetChat = () => {
+  const resetChat = async () => {
     setMessagesByLevel((prev) => ({
       ...prev,
       [activeLevel]: [
@@ -216,6 +255,7 @@ export function AiLiveCallTab() {
       ],
     }));
     setInput('');
+    api.clearKaiwaHistory(`ai-tutor-${activeLevel}`).catch(() => {});
   };
 
   return (
@@ -268,6 +308,12 @@ export function AiLiveCallTab() {
 
       {/* Chat Workspace */}
       <div className="rounded-[16px] border border-border bg-card p-5 sm:p-6 space-y-5 shadow-xs">
+        {historyLoading && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FF5A1F]" />
+            <span>Suhbat tarixi yuklanmoqda...</span>
+          </div>
+        )}
         <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
           {messages.map((msg) => (
             <div
