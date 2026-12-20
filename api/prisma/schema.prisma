@@ -114,6 +114,8 @@ model User {
   gameScores         UserGameScore[]
   dokkaiStories      UserDokkaiStory[]
   kaiwaMessages      AiKaiwaMessage[]
+  liveSessions       AiLiveSession[]
+  liveMemories       AiLiveMemory[]
 
   @@map("users")
 }
@@ -1286,6 +1288,96 @@ model AiKaiwaMessage {
 
   @@index([userId, lessonId, createdAt])
   @@map("ai_kaiwa_messages")
+}
+
+enum AiLiveSessionMode {
+  PROGRESS_REVIEW
+  FREE_TALK
+  SCENARIO
+  JLPT_MOCK
+  LESSON_PRACTICE
+}
+
+enum AiLiveSessionStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+model AiLiveSession {
+  id                     String              @id @default(uuid())
+  userId                 String
+  tutorScope             String              @default("GLOBAL_MENTOR") // GLOBAL_MENTOR | LESSON_STRICT
+  mode                   AiLiveSessionMode   @default(PROGRESS_REVIEW)
+  level                  CourseLevel         @default(N5)
+  selectedLevel          CourseLevel?
+  realLevel              CourseLevel?
+  persona                String              @default("kitsune")
+  topic                  String
+  lessonId               String?
+  modelName              String              @default("gemini-4-live")
+  pricingVersion         String              @default("2026-12-v1")
+  durationSeconds        Int                 @default(0)
+  status                 AiLiveSessionStatus @default(ACTIVE)
+  transcript             Json                @default("[]")
+  assessment             Json?
+  coinsAwarded           Int                 @default(0)
+  audioInputTokens       Int                 @default(0)
+  textInputTokens        Int                 @default(0)
+  audioOutputTokens      Int                 @default(0)
+  textOutputTokens       Int                 @default(0)
+  cachedAudioTokens      Int                 @default(0)
+  cachedTextTokens       Int                 @default(0)
+  toolUseTokens          Int                 @default(0)
+  retrievalTokens        Int                 @default(0)
+  retrievalCallsCount    Int                 @default(0)
+  assessmentInputTokens  Int                 @default(0)
+  assessmentOutputTokens Int                 @default(0)
+  promptTokensEstimate   Int                 @default(0)
+  avgResponseLatencyMs   Int                 @default(0)
+  errorCount             Int                 @default(0)
+  estimatedCostUsd       Decimal             @default(0) @db.Decimal(12, 6)
+  retrievedKeys          Json                @default("[]")
+  startedAt              DateTime            @default(now())
+  endedAt                DateTime?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  user                   User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, status])
+  @@index([tutorScope, createdAt])
+  @@map("ai_live_sessions")
+}
+
+model AiLiveMemory {
+  id                    String   @id @default(uuid())
+  userId                String
+  scopeKey              String   @default("GLOBAL") // "GLOBAL" or "LESSON:<lessonId>" (never nullable)
+  scope                 String   @default("GLOBAL") // GLOBAL | LESSON
+  lessonId              String?
+  memoryKey             String   // Normalized key e.g. WEAK_GRAMMAR:wa_vs_ga
+  category              String   // WEAK_GRAMMAR | PRONUNCIATION | INTEREST | GOAL | VOCAB_NOTE | HABIT
+  summary               String
+  sourceSessionId       String?
+  occurrenceCount       Int      @default(1)
+  correctStreak         Int      @default(0)
+  requiredMasteryStreak Int      @default(3)
+  lastConfirmedSessionId String?
+  priorityScore         Int      @default(50)
+  status                String   @default("ACTIVE") // ACTIVE | RESOLVED
+  verifiedByEvidence    Boolean  @default(false)
+  lastSeenAt            DateTime @default(now())
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, scopeKey, memoryKey])
+  @@index([userId, scopeKey, status, priorityScore])
+  @@index([userId, createdAt])
+  @@map("ai_live_memories")
 }
 
 

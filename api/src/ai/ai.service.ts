@@ -286,6 +286,15 @@ export class AiService {
     return JSON.parse(cleaned);
   }
 
+  async generateJsonWithGroq(
+    systemPrompt: string,
+    userPrompt: string,
+    temperature = 0.25,
+  ): Promise<any> {
+    const raw = await this.callGroq(systemPrompt, userPrompt, temperature);
+    return this.cleanJson(raw);
+  }
+
   // === 1. TRANSLATE ===
   async translate(
     text: string,

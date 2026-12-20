@@ -10,6 +10,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserQueryDto } from './dto/user-query.dto';
 import { Role } from '../auth/roles.enum';
+import { LIVE_BUDGETS } from '../ai/ai-live.config';
 
 @Injectable()
 export class AdminService {
@@ -292,6 +293,165 @@ export class AdminService {
     return {
       success: true,
       message: 'Qurilma sessiyasi bekor qilindi',
+    };
+  }
+
+  // 8. AI Live Token, Latency, Cost & Memory Quality Monitoring
+  async getAiMonitoring(days = 30) {
+    const safeDays = Math.min(Math.max(1, Number(days) || 30), 365);
+    const since = new Date(Date.now() - safeDays * 86_400_000);
+
+    const [sessions, memoryAgg] = await Promise.all([
+      this.prisma.aiLiveSession.findMany({
+        where: { createdAt: { gte: since } },
+        orderBy: { createdAt: 'desc' },
+        take: 150,
+        include: {
+          user: { select: { id: true, fullName: true, email: true } },
+        },
+      }),
+      this.prisma.aiLiveMemory.groupBy({
+        by: ['scope', 'status'],
+        _count: { _all: true },
+      }),
+    ]);
+
+    const summarizeScope = (scopeFilter?: string) => {
+      const subset = scopeFilter
+        ? sessions.filter((s) => s.tutorScope === scopeFilter)
+        : sessions;
+      const count = subset.length;
+      const completed = subset.filter((s) => s.status === 'COMPLETED');
+
+      const audioInputTokens = subset.reduce((a, s) => a + s.audioInputTokens, 0);
+      const textInputTokens = subset.reduce((a, s) => a + s.textInputTokens, 0);
+      const audioOutputTokens = subset.reduce((a, s) => a + s.audioOutputTokens, 0);
+      const textOutputTokens = subset.reduce((a, s) => a + s.textOutputTokens, 0);
+      const cachedAudioTokens = subset.reduce((a, s) => a + s.cachedAudioTokens, 0);
+      const cachedTextTokens = subset.reduce((a, s) => a + s.cachedTextTokens, 0);
+      const toolUseTokens = subset.reduce((a, s) => a + s.toolUseTokens, 0);
+      const retrievalTokens = subset.reduce((a, s) => a + s.retrievalTokens, 0);
+      const assessmentInputTokens = subset.reduce(
+        (a, s) => a + s.assessmentInputTokens,
+        0,
+      );
+      const assessmentOutputTokens = subset.reduce(
+        (a, s) => a + s.assessmentOutputTokens,
+        0,
+      );
+      const totalInputTokens = audioInputTokens + textInputTokens;
+      const totalOutputTokens = audioOutputTokens + textOutputTokens;
+      const totalCachedTokens = cachedAudioTokens + cachedTextTokens;
+      const totalTokens =
+        totalInputTokens +
+        totalOutputTokens +
+        toolUseTokens +
+        assessmentInputTokens +
+        assessmentOutputTokens;
+
+      const totalCostUsd = subset.reduce(
+        (a, s) => a + Number(s.estimatedCostUsd || 0),
+        0,
+      );
+      const latencySamples = subset.filter((s) => s.avgResponseLatencyMs > 0);
+      const avgResponseLatencyMs =
+        latencySamples.length > 0
+          ? Math.round(
+              latencySamples.reduce((a, s) => a + s.avgResponseLatencyMs, 0) /
+                latencySamples.length,
+            )
+          : 0;
+      const totalErrors = subset.reduce((a, s) => a + s.errorCount, 0);
+      const avgPromptTokensEstimate =
+        count > 0
+          ? Math.round(
+              subset.reduce((a, s) => a + s.promptTokensEstimate, 0) / count,
+            )
+          : 0;
+      const avgRetrievalTokens =
+        count > 0 ? Math.round(retrievalTokens / count) : 0;
+
+      const cacheDenominator = totalInputTokens + totalCachedTokens;
+      const cacheHitRatePercent =
+        cacheDenominator > 0
+          ? Math.round((totalCachedTokens / cacheDenominator) * 100)
+          : 0;
+
+      const tokenSavingsVsBaselinePercent =
+        avgPromptTokensEstimate > 0
+          ? Math.max(
+              0,
+              Math.round(
+                ((LIVE_BUDGETS.BASELINE_FULL_CURRICULUM_TOKENS_ESTIMATE -
+                  avgPromptTokensEstimate) /
+                  LIVE_BUDGETS.BASELINE_FULL_CURRICULUM_TOKENS_ESTIMATE) *
+                  100,
+              ),
+            )
+          : 0;
+
+      return {
+        sessionsCount: count,
+        completedCount: completed.length,
+        totalInputTokens,
+        totalOutputTokens,
+        totalCachedTokens,
+        totalTokens,
+        audioInputTokens,
+        textInputTokens,
+        audioOutputTokens,
+        textOutputTokens,
+        cachedAudioTokens,
+        cachedTextTokens,
+        toolUseTokens,
+        retrievalTokens,
+        avgRetrievalTokens,
+        avgPromptTokensEstimate,
+        baselinePromptTokens: LIVE_BUDGETS.BASELINE_FULL_CURRICULUM_TOKENS_ESTIMATE,
+        tokenSavingsVsBaselinePercent,
+        cacheHitRatePercent,
+        avgResponseLatencyMs,
+        totalErrors,
+        totalCostUsd: totalCostUsd.toFixed(6),
+        avgCostPerSessionUsd:
+          count > 0 ? (totalCostUsd / count).toFixed(6) : '0.000000',
+      };
+    };
+
+    return {
+      periodDays: safeDays,
+      overall: summarizeScope(),
+      byTutorScope: {
+        GLOBAL_MENTOR: summarizeScope('GLOBAL_MENTOR'),
+        LESSON_STRICT: summarizeScope('LESSON_STRICT'),
+      },
+      memoryStats: memoryAgg.map((row) => ({
+        scope: row.scope,
+        status: row.status,
+        count: row._count._all,
+      })),
+      recentSessions: sessions.slice(0, 25).map((s) => ({
+        id: s.id,
+        tutorScope: s.tutorScope,
+        modelName: s.modelName,
+        pricingVersion: s.pricingVersion,
+        level: s.level,
+        persona: s.persona,
+        topic: s.topic,
+        status: s.status,
+        durationSeconds: s.durationSeconds,
+        userName: s.user?.fullName || s.user?.email || 'Talaba',
+        inputTokens: s.audioInputTokens + s.textInputTokens,
+        outputTokens: s.audioOutputTokens + s.textOutputTokens,
+        cachedTokens: s.cachedAudioTokens + s.cachedTextTokens,
+        retrievalTokens: s.retrievalTokens,
+        retrievalCallsCount: s.retrievalCallsCount,
+        promptTokensEstimate: s.promptTokensEstimate,
+        avgResponseLatencyMs: s.avgResponseLatencyMs,
+        errorCount: s.errorCount,
+        estimatedCostUsd: Number(s.estimatedCostUsd || 0).toFixed(6),
+        createdAt: s.createdAt,
+      })),
     };
   }
 }
