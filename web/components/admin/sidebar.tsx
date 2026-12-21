@@ -22,6 +22,7 @@ import {
   GraduationCap,
   Video,
   Megaphone,
+  Cpu,
 } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth-context';
@@ -107,6 +108,11 @@ export function AdminSidebar({
       label: t?.admin?.sidebar?.notifications || 'Xabarnomalar',
       href: `/${lang}/admin/notifications`,
       icon: Bell,
+    },
+    {
+      label: 'AI Monitoring',
+      href: `/${lang}/admin/ai`,
+      icon: Cpu,
     },
     {
       label: t?.admin?.sidebar?.banners || 'Bannerlar',

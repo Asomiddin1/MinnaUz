@@ -2531,6 +2531,70 @@ class ApiClient {
   }
 
   // ==========================================
+  // GEMINI 4 LIVE TUTOR API (PRO)
+  // ==========================================
+  async getLiveContextPreview(
+    level?: string,
+    signal?: AbortSignal,
+  ): Promise<AiLiveContextPreviewResponse> {
+    const query = level ? `?level=${encodeURIComponent(level)}` : '';
+    return this.request<AiLiveContextPreviewResponse>(`/ai/live/context-preview${query}`, {
+      signal,
+    });
+  }
+
+  async createLiveSession(data: CreateLiveSessionDto): Promise<CreateLiveSessionResponse> {
+    return this.request<CreateLiveSessionResponse>('/ai/live/sessions', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async executeLiveTool(
+    sessionId: string,
+    toolName: string,
+    args?: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>(`/ai/live/sessions/${sessionId}/tool`, {
+      method: 'POST',
+      body: JSON.stringify({ toolName, args }),
+    });
+  }
+
+  async completeLiveSession(
+    sessionId: string,
+    data: CompleteLiveSessionDto,
+  ): Promise<CompleteLiveSessionResponse> {
+    return this.request<CompleteLiveSessionResponse>(`/ai/live/sessions/${sessionId}/complete`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getLiveSessions(): Promise<AiLiveSessionHistoryItem[]> {
+    return this.request<AiLiveSessionHistoryItem[]>('/ai/live/sessions');
+  }
+
+  async getLiveSessionDetail(sessionId: string): Promise<AiLiveSessionDetail> {
+    return this.request<AiLiveSessionDetail>(`/ai/live/sessions/${sessionId}`);
+  }
+
+  async resumeLiveSession(sessionId: string): Promise<{
+    token: string;
+    expiresAt: string;
+    model: string;
+  }> {
+    return this.request(`/ai/live/sessions/${sessionId}/resume`, {
+      method: 'POST',
+    });
+  }
+
+  async getAdminAiMonitoring(days = 30): Promise<AdminAiMonitoringResponse> {
+    const q = new URLSearchParams({ days: String(days) });
+    return this.request<AdminAiMonitoringResponse>(`/admin/ai/monitoring?${q.toString()}`);
+  }
+
+  // ==========================================
   // MINI-GAMES API
   // ==========================================
   async getGameStats(): Promise<GameStatsResponse> {
@@ -3743,6 +3807,236 @@ export interface AiSubtitleTranslationResponse {
   video: MediaVideoDetail;
   translatedCount: number;
   batchesProcessed: number;
+}
+
+export type AiLiveMode =
+  | 'PROGRESS_REVIEW'
+  | 'FREE_TALK'
+  | 'SCENARIO'
+  | 'JLPT_MOCK'
+  | 'LESSON_PRACTICE';
+
+export type AiLivePersonaId = 'kitsune' | 'haruka' | 'kenji';
+
+export interface AiLivePersonaProfile {
+  id: AiLivePersonaId;
+  name: string;
+  titleUz: string;
+  descriptionUz: string;
+  voiceName: string;
+  accentColor: string;
+  avatarSrc: string;
+  bestForUz: string;
+}
+
+export interface AiLiveDossierSummary {
+  studentName: string;
+  selectedLevel: string;
+  targetLevel: string;
+  realLevel: string;
+  currentLevel: string;
+  isChallengeMode: boolean;
+  hasPublishedCoursesAtLevel: boolean;
+  coursesCountAtLevel: number;
+  activeCourseTitle: string | null;
+  completedLessons: number;
+  totalLessons: number;
+  courseProgressPercent: number;
+  nextLessonTitle: string | null;
+  nextLessonId: string | null;
+  streakDays: number;
+  todayMinutes: number;
+  weeklyMinutes: number;
+  totalStudyHours: number;
+  wordsMastered: number;
+  wordsLearning: number;
+  personalVocabCount: number;
+  kanjiMastered: number;
+  kanjiLearning: number;
+  hiraganaLearned: number;
+  katakanaLearned: number;
+  testsTaken: number;
+  avgTestPercentage: number;
+  dokkaiCompleted: number;
+  videosWatched: number;
+  memoriesCount: number;
+}
+
+export interface AiLiveRecommendedTopic {
+  id: string;
+  mode: AiLiveMode;
+  title: string;
+  subtitle: string;
+  topicPrompt: string;
+  lessonId?: string;
+}
+
+export interface AiLiveContextPreviewResponse {
+  isPro: boolean;
+  recentSessionsCount: number;
+  dossierSummary: AiLiveDossierSummary;
+  recommendedTopics: AiLiveRecommendedTopic[];
+  recentMemories: { id: string; category: string; summary: string }[];
+  personas: AiLivePersonaProfile[];
+}
+
+export interface CreateLiveSessionDto {
+  tutorScope?: 'GLOBAL_MENTOR' | 'LESSON_STRICT';
+  mode?: AiLiveMode;
+  level?: 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
+  persona?: AiLivePersonaId;
+  topic?: string;
+  lessonId?: string;
+}
+
+export interface CreateLiveSessionResponse {
+  sessionId: string;
+  tutorScope: 'GLOBAL_MENTOR' | 'LESSON_STRICT';
+  token: string;
+  model: string;
+  apiVersion?: string;
+  expiresAt: string;
+  persona: AiLivePersonaProfile;
+  mode: AiLiveMode;
+  level: 'BEGINNER' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
+  topic: string;
+  lessonId?: string;
+  dossierSummary?: AiLiveDossierSummary;
+  promptTokensEstimate?: number;
+}
+
+export interface LiveTranscriptTurn {
+  role: 'user' | 'model';
+  text: string;
+  timestampMs?: number;
+}
+
+export interface LiveUsageTelemetryDto {
+  audioInputTokens?: number;
+  textInputTokens?: number;
+  audioOutputTokens?: number;
+  textOutputTokens?: number;
+  cachedAudioTokens?: number;
+  cachedTextTokens?: number;
+  toolUseTokens?: number;
+  avgResponseLatencyMs?: number;
+  errorCount?: number;
+}
+
+export interface CompleteLiveSessionDto {
+  durationSeconds: number;
+  transcript: LiveTranscriptTurn[];
+  status?: 'COMPLETED' | 'CANCELLED';
+  telemetry?: LiveUsageTelemetryDto;
+}
+
+export interface LiveSpeakingAssessment {
+  overallScore: number;
+  fluencyScore: number;
+  grammarScore: number;
+  vocabularyScore: number;
+  pronunciationScore: number;
+  summaryUz: string;
+  strengths: string[];
+  weakPoints: string[];
+  corrections: {
+    spoken: string;
+    better: string;
+    explanationUz: string;
+  }[];
+  extractedVocabulary: {
+    word: string;
+    reading: string;
+    romaji: string;
+    meaningUz: string;
+  }[];
+  nextGoal: string;
+}
+
+export interface CompleteLiveSessionResponse {
+  session: AiLiveSessionDetail;
+  assessment: LiveSpeakingAssessment;
+  coinsAwarded: number;
+  newBalance?: number;
+  minutesLogged: number;
+  lessonCompleted?: boolean;
+}
+
+export interface AdminAiScopeSummary {
+  sessionsCount: number;
+  completedCount: number;
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalCachedTokens: number;
+  totalTokens: number;
+  audioInputTokens: number;
+  textInputTokens: number;
+  audioOutputTokens: number;
+  textOutputTokens: number;
+  cachedAudioTokens: number;
+  cachedTextTokens: number;
+  toolUseTokens: number;
+  retrievalTokens: number;
+  avgRetrievalTokens: number;
+  avgPromptTokensEstimate: number;
+  baselinePromptTokens: number;
+  tokenSavingsVsBaselinePercent: number;
+  cacheHitRatePercent: number;
+  avgResponseLatencyMs: number;
+  totalErrors: number;
+  totalCostUsd: string;
+  avgCostPerSessionUsd: string;
+}
+
+export interface AdminAiMonitoringResponse {
+  periodDays: number;
+  overall: AdminAiScopeSummary;
+  byTutorScope: {
+    GLOBAL_MENTOR: AdminAiScopeSummary;
+    LESSON_STRICT: AdminAiScopeSummary;
+  };
+  memoryStats: { scope: string; status: string; count: number }[];
+  recentSessions: {
+    id: string;
+    tutorScope: string;
+    modelName: string;
+    pricingVersion: string;
+    level: string;
+    persona: string;
+    topic: string;
+    status: string;
+    durationSeconds: number;
+    userName: string;
+    inputTokens: number;
+    outputTokens: number;
+    cachedTokens: number;
+    retrievalTokens: number;
+    retrievalCallsCount: number;
+    promptTokensEstimate: number;
+    avgResponseLatencyMs: number;
+    errorCount: number;
+    estimatedCostUsd: string;
+    createdAt: string;
+  }[];
+}
+
+export interface AiLiveSessionHistoryItem {
+  id: string;
+  tutorScope?: 'GLOBAL_MENTOR' | 'LESSON_STRICT';
+  status?: 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+  mode: AiLiveMode;
+  level: string;
+  persona: AiLivePersonaId;
+  topic: string;
+  durationSeconds: number;
+  assessment: LiveSpeakingAssessment | null;
+  coinsAwarded: number;
+  startedAt: string;
+  endedAt: string | null;
+}
+
+export interface AiLiveSessionDetail extends AiLiveSessionHistoryItem {
+  transcript: LiveTranscriptTurn[];
 }
 
 export const api = new ApiClient();
